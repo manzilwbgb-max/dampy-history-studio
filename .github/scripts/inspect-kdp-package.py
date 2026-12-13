@@ -71,13 +71,18 @@ with zipfile.ZipFile(archive) as z:
     manifest = z.read("05_ILLUSTRATIONS/60_Plate_Production_Manifest.txt").decode("utf-8")
     entries = re.findall(r"^\d{3} \| Chapter", manifest, re.M)
     assert len(entries) == 60, f"Expected 60 manifest rows, found {len(entries)}"
+    assert "QA_TEST_ONLY_low_resolution" not in manifest, "Low-resolution asset must not be selected for the proof"
+    assert manifest.count("QA_TEST_ONLY_plate_") == 60, "Proof must select every qualified plate"
+    assert any("QA_TEST_ONLY_low_resolution" in n for n in names), "Unused imported asset should still be included for reference"
+    assert package_status["counts"]["platesUsedInProof"] == 60
+    assert package_status["counts"]["minimumPlacedPlatePpi"] >= 300
     actual_plate_files = [n for n in names if n.startswith("05_ILLUSTRATIONS/Plates/") and n.lower().endswith((".jpg",".jpeg",".png",".webp"))]
     qa_only_plate_files = [n for n in actual_plate_files if "QA_TEST_ONLY" in n]
     production_plate_files = [n for n in actual_plate_files if n not in qa_only_plate_files]
     interiors = [n for n in names if re.search(r"(interior|print.*pdf)", n, re.I) and n.lower().endswith(".pdf")]
 
     limitations = [
-      "No production historical/AI illustration set is supplied; the QA ZIP contains 60 synthetic QA test plates, not publication assets. The 60 real plate assets are still missing.",
+      "No production historical/AI illustration set is supplied; the QA ZIP contains 60 selected synthetic plates and one rejected low-resolution fixture, not publication assets. The 60 real plate assets are still missing.",
       "Only rasterized 300-DPI interior proof PDFs are generated. Final embedded-font production interiors and KDP Previewer approval remain outstanding.",
       "Paperback wrap uses estimated spine/bleed dimensions; it is not validated against a current KDP template.",
       "Hardcover wrap dimensions in this test are placeholders and must be replaced with exact dimensions from the user's KDP template.",
