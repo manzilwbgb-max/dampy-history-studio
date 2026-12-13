@@ -108,6 +108,17 @@ try {
     set('pubHcHeight', '10.500');
     set('pubPlateProvenance', 'QA ONLY: synthetic test pixel, not a publication asset.');
   });
+  await page.locator('[data-tab="production"]').click();
+  const epubDownload=page.waitForEvent('download',{timeout:30000});
+  await page.locator('#pubExportEpub').click();
+  await (await epubDownload).saveAs(path.join(out,'standalone-kindle.epub'));
+  const printSettings=await page.evaluate(()=>{
+    document.getElementById('pubTrimWidth').value='7';
+    const p=pubReadInputs();
+    document.getElementById('pubTrimWidth').value='6';
+    return {width:p.trimW,height:p.trimH,gutters:[128,301,501].map(pubPrintGutter)};
+  });
+  if(printSettings.width!==6||printSettings.height!==9||JSON.stringify(printSettings.gutters)!==JSON.stringify([.5,.625,.75]))throw Error('No-bleed profile/gutter regression');
   const testPlates = await page.evaluate(() => {
     const out=[];
     for(let i=0;i<60;i++){
