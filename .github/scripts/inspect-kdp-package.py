@@ -45,6 +45,8 @@ with zipfile.ZipFile(archive) as z:
         ns = {"h": "http://www.w3.org/1999/xhtml"}
         illustrations = [image for name in epub_chapters for image in ET.fromstring(epub.read(name)).findall(".//h:figure/h:img", ns)]
         assert len(illustrations) == 60 and all(x.get("alt") for x in illustrations), "All 60 illustrations must have alt text and figure markup"
+        assert any("Bibliography" in epub.read(n).decode() for n in epub_chapters)
+        assert any("https://example.org/qa-source" in epub.read(n).decode() for n in epub_chapters)
         assert package_status["counts"]["epubIllustrations"] == 60
         toc = epub.read("OEBPS/nav.xhtml").decode("utf-8")
         assert "The Hidden City" in toc and "The Evidence" in toc, "EPUB navigation TOC is missing chapter links"
@@ -129,5 +131,13 @@ with zipfile.ZipFile(review_zip) as review:
     for member in ("02_PAPERBACK/Interior_6x9_No_Bleed.pdf", "02_PAPERBACK/Cover_Full_Wrap.pdf", "03_HARDCOVER/Interior_6x9_No_Bleed.pdf", "03_HARDCOVER/Cover_Full_Wrap.pdf"):
         assert review.read(member).startswith(b"%PDF-")
     assert review.read("02_PAPERBACK/Cover_Full_Wrap.pdf") != review.read("03_HARDCOVER/Cover_Full_Wrap.pdf")
+    refs = json.loads(review.read("05_METADATA/Bibliography.json"))
+    assert len(refs) >= 2 and all(r["url"].startswith("https://") and r["citation"] for r in refs)
+    credits = json.loads(review.read("05_METADATA/Illustration_Credits.json"))
+    assert len(credits) == 60 and all(x["credit"] and x["caption"] for x in credits)
+    assert any(x["origin"] == "ai" and x["caption"].startswith("AI reconstruction") for x in credits)
+    aplus = json.loads(review.read("04_A_PLUS/Image_Specs_and_Alt_Text.json"))
+    assert aplus[0]["width"] >= 970 and aplus[0]["height"] >= 300
+    assert 0 < aplus[0]["bytes"] < 2000000 and aplus[0]["alt"]
     assert "01_KINDLE/Book.epub" in review.namelist()
     (root / "assembled-review.epub").write_bytes(review.read("01_KINDLE/Book.epub"))
