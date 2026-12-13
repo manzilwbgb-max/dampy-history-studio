@@ -20,7 +20,7 @@ adb install "$debug"
 adb install "$tests"
 adb shell am instrument -w -r com.dampy.history.test/androidx.test.runner.AndroidJUnitRunner | tr -d '\r' | tee "$out/native-export-instrumentation.txt"
 grep -Eq 'OK \(1 test\)' "$out/native-export-instrumentation.txt"
-for name in dampy-android-export-qa.epub dampy-android-export-qa-6x9-no-bleed-interior.pdf dampy-android-export-qa-kdp-review.zip; do
+for name in dampy-android-export-qa.epub dampy-android-export-qa-6x9-no-bleed-interior.pdf dampy-android-export-qa-kdp-review.zip dampy-native-stream-fixture.zip; do
   remote="$(adb shell find /sdcard/Download /sdcard/Documents -type f -name "$name" 2>/dev/null | tr -d '\r' | head -n 1 || true)"
   test -n "$remote" || { echo "DocumentsUI did not persist $name in shared storage"; exit 1; }
   adb pull "$remote" "$out/$name"
@@ -29,7 +29,7 @@ python3 - <<'PY'
 from pathlib import Path
 from zipfile import ZipFile
 from io import BytesIO
-import json,re
+import hashlib,json,re
 base=Path("smoke-test")
 with ZipFile(base/"dampy-android-export-qa.epub") as z:
     assert z.testzip() is None
@@ -60,4 +60,10 @@ with ZipFile(bundle) as review:
         assert epub.testzip() is None
         assert len([n for n in epub.namelist() if n.startswith("OEBPS/images/plate-")])==60
 print(f"PASS: Native Android multi-chunk review ZIP persisted intact ({bundle.stat().st_size} bytes).")
+with ZipFile(base/"dampy-native-stream-fixture.zip") as streamed:
+    assert streamed.testzip() is None
+    actual=streamed.read("fixture.bin")
+    expected=bytes((i*31+7)&255 for i in range(256))*(16*1024*1024//256)
+    assert len(actual)==len(expected) and hashlib.sha256(actual).digest()==hashlib.sha256(expected).digest()
+print("PASS: Android persisted the exact 16 MiB streaming payload.")
 PY
