@@ -1024,6 +1024,17 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         <div id="pubAplusList" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
         <textarea id="pubAplusCopy" rows="3" class="w-full rounded-lg bg-slate-950 border border-slate-700 p-3 text-sm text-white" placeholder="Write A+ module headlines, image captions and comparison-table copy..."></textarea>
       </div>
+      <div class="surface-card rounded-xl p-4 space-y-3">
+        <h3 class="font-bold text-amber-200">6. Assemble files for final KDP review</h3>
+        <p class="text-xs text-slate-300">After building the interior, use its page count in Amazon’s calculator to make separate print covers. Import both finished wraps here. The app verifies single-page PDF dimensions; only the official template and Print Previewer can verify the actual hinge, guides and artwork placement.</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <label class="text-xs text-slate-300">Finished paperback wrap PDF<input id="pubPaperbackCoverPdf" class="block w-full mt-1" type="file" accept="application/pdf,.pdf"></label>
+          <label class="text-xs text-slate-300">Finished hardcover wrap PDF<input id="pubHardcoverCoverPdf" class="block w-full mt-1" type="file" accept="application/pdf,.pdf"></label>
+        </div>
+        <label class="flex items-start gap-2 text-xs text-slate-300"><input type="checkbox" id="pubAplusReviewed"> I checked A+ copy, alt text and image sizes against the intended Amazon modules.</label>
+        <label class="flex items-start gap-2 text-xs text-slate-300"><input type="checkbox" id="pubWrapReviewed"> I used the separate official templates for this exact page count, paper and bindings and removed the reference guides from the PDFs.</label>
+        <button type="button" id="pubExportReviewBundle" class="dampy-outline rounded-xl px-5 py-3 text-sm font-bold">Assemble KDP review ZIP</button>
+      </div>
       <div class="flex flex-col sm:flex-row gap-2">
         <button type="button" id="pubExportPrintInterior" class="dampy-outline rounded-xl px-5 py-3 text-sm font-bold">Build 6 × 9 print interior</button>
         <button type="button" id="pubExportEpub" class="dampy-outline rounded-xl px-5 py-3 text-sm font-bold">Download Kindle EPUB</button>
@@ -3145,6 +3156,8 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       document.getElementById('pubGenerateZip').addEventListener('click',pubGeneratePackage);
       document.getElementById('pubExportEpub').addEventListener('click',pubExportEpub);
       document.getElementById('pubExportPrintInterior').addEventListener('click',pubExportPrintInterior);
+      document.getElementById('pubExportReviewBundle').addEventListener('click',pubExportReviewBundle);
+      ['pubPaperbackCoverPdf','pubHardcoverCoverPdf','pubHcWidth','pubHcHeight','pubManuscript','pubPlateTarget'].forEach(id=>document.getElementById(id).addEventListener('input',()=>{document.getElementById('pubWrapReviewed').checked=false;}));
       ['pubPlateTarget','pubPageCount'].forEach(id=>document.getElementById(id).addEventListener('input',pubRenderPlates));
       refresh();pubRenderPlates();
     }
@@ -3269,26 +3282,75 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       const result=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Could not encode '+asset.name)),'image/jpeg',.93));
       return new Uint8Array(await result.arrayBuffer());
     }
-    async function pubExportPrintInterior(){
-      const p=pubReadInputs(),status=document.getElementById('pubStatus'),btn=document.getElementById('pubExportPrintInterior');
+    function pubCheckedPrintConfig(p){
       const take=Math.max(12,Math.min(200,p.plateTarget||60));
       const plates=pubPlateAssets.filter(a=>Math.max(a.width,a.height)>=1200&&Math.min(a.width,a.height)>=720).slice(0,take);
       const missing=plates.findIndex(a=>!String(a.caption||'').trim());
-      if(!p.manuscript.trim()){status.textContent='Add the complete manuscript before building a print interior.';return;}
-      if(plates.length<take){status.textContent='Add '+take+' print illustrations at least 1200 × 720 pixels (either orientation) before building this interior.';return;}
-      if(missing>=0){status.textContent='Add a caption for print plate '+(missing+1)+' before export.';return;}
-      if(!document.getElementById('pubPrintRights').checked||!document.getElementById('pubPlateProvenance').value.trim()){
-        status.textContent='Record plate provenance and confirm rights before print export.';return;
-      }
+      if(!p.manuscript.trim())throw Error('Add the complete manuscript before building a print interior.');
+      if(plates.length<take)throw Error('Add '+take+' print illustrations at least 1200 × 720 pixels (either orientation) before building this interior.');
+      if(missing>=0)throw Error('Add a caption for print plate '+(missing+1)+' before export.');
+      if(!document.getElementById('pubPrintRights').checked||!document.getElementById('pubPlateProvenance').value.trim())throw Error('Record plate provenance and confirm rights before print export.');
+      return {title:state.pkg.title,author:state.pkg.author,chapters:pubSplitChapters(p.manuscript),plates,prepareImage:pubPreparePrintJpeg};
+    }
+    async function pubExportPrintInterior(){
+      const p=pubReadInputs(),status=document.getElementById('pubStatus'),btn=document.getElementById('pubExportPrintInterior');
       btn.disabled=true;
       status.textContent='Typesetting a selectable-text interior with embedded font…';
       try{
-        const out=await DampyProductionPDF.build({title:state.pkg.title,author:state.pkg.author,chapters:pubSplitChapters(p.manuscript),plates,prepareImage:pubPreparePrintJpeg});
+        const out=await DampyProductionPDF.build(pubCheckedPrintConfig(p));
         const slug=(state.pkg.title||'dampy-book').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||'dampy-book';
         const forCover=Math.ceil(out.pageCount/2)*2;
         saveBlob(new Blob([out.bytes],{type:'application/pdf'}),slug+'-6x9-no-bleed-interior.pdf',()=>showToast('Selectable-text interior saved.'));
         status.textContent='Print interior: '+out.pageCount+' PDF pages, '+out.platesUsed+' illustrations, 6 × 9 no bleed. KDP rounds to '+forCover+' pages for cover planning. '+(forCover<24?'Below the paperback minimum. ':forCover<75?'Below the hardcover minimum; do not use this PDF for hardcover. ':'Check eligibility for the selected paper and binding. ')+'Verify the final cover and interior in KDP Print Previewer before publication.';
       }catch(err){status.textContent='Could not build print interior: '+err.message;}
+      finally{btn.disabled=false;}
+    }
+
+    async function pubReadCoverWrap(file,widthIn,heightIn,label){
+      if(!file||file.size>45*1024*1024)throw Error(label+' cover must be a PDF no larger than 45 MB for on-device validation.');
+      if(!Number.isFinite(widthIn)||!Number.isFinite(heightIn)||widthIn<=0||heightIn<=0)throw Error('Enter the official '+label+' cover width and height.');
+      const bytes=new Uint8Array(await file.arrayBuffer());
+      let pdf;
+      try{pdf=await PDFLib.PDFDocument.load(bytes,{updateMetadata:false});}
+      catch(e){throw Error(label+' cover cannot be read as an unlocked PDF.');}
+      if(pdf.isEncrypted||pdf.getPageCount()!==1)throw Error(label+' cover must be an unlocked one-page wrap PDF.');
+      const page=pdf.getPage(0), {width,height}=page.getSize();
+      if(page.getRotation().angle!==0||Math.abs(width-widthIn*72)>.72||Math.abs(height-heightIn*72)>.72)
+        throw Error(label+' is '+(width/72).toFixed(3)+' × '+(height/72).toFixed(3)+' in; expected '+widthIn.toFixed(3)+' × '+heightIn.toFixed(3)+' in from the selected print settings.');
+      return bytes;
+    }
+    async function pubExportReviewBundle(){
+      const p=pubReadInputs(),status=document.getElementById('pubStatus'),btn=document.getElementById('pubExportReviewBundle');
+      btn.disabled=true;
+      try{
+        if(p.interior!=='premium')throw Error('Use the 6 × 9 Premium Color profile for the combined paperback and hardcover package.');
+        const pb=document.getElementById('pubPaperbackCoverPdf').files[0],hc=document.getElementById('pubHardcoverCoverPdf').files[0];
+        if(!pb||!hc)throw Error('Import both finished paperback and hardcover PDF wraps.');
+        if(!document.getElementById('pubWrapReviewed').checked)throw Error('Confirm you used both official KDP templates for this exact page count.');
+        if(!p.aplus.trim()||!pubAplusAssets.length||!document.getElementById('pubAplusReviewed').checked)throw Error('Add A+ copy and images, then confirm module dimensions and alt text.');
+        const kindlePlates=pubSelectEpubPlates(p);
+        if(!kindlePlates.length)throw Error('Enable illustrated Kindle export before assembling the premium combination package.');
+        if(!pubCoverDataUrl)throw Error('Upload the front artwork for the Kindle cover.');
+        status.textContent='Rebuilding the interior and checking both cover PDFs against the resulting page count…';
+        const ready=pubCheckedPrintConfig(p),out=await DampyProductionPDF.build(ready),pages=Math.ceil(out.pageCount/2)*2;
+        if(pages<75||pages>550)throw Error('Formatted page count '+pages+' is outside the 75–550 hardcover range.');
+        const paperbackWidth=12.25+pubSpineWidth({...p,pages}),paperbackHeight=9.25;
+        const paperback=await pubReadCoverWrap(pb,paperbackWidth,paperbackHeight,'Paperback');
+        const hardcover=await pubReadCoverWrap(hc,p.hcW,p.hcH,'Hardcover');
+        const art=new Image();
+        await new Promise((yes,no)=>{art.onload=yes;art.onerror=()=>no(Error('Could not decode Kindle cover artwork.'));art.src=pubCoverDataUrl;});
+        const cover=pubCanvasJpeg(pubDrawCover(1600,2560,art,true));
+        const epub=await pubBuildEpub(p.manuscript,cover,kindlePlates);
+        const review={status:'FILES_ASSEMBLED_MANUAL_KDP_REVIEW_REQUIRED',print:{trim:'6x9',bleed:false,pdfPages:out.pageCount,coverPlanningPages:pages,fontsEmbedded:true,plates:out.platesUsed},kindle:{reflowable:true,plates:kindlePlates.length},coverChecks:{singlePageAndDimensions:true,hingesArtworkBarcodeNotVerified:true},manualChecks:['Validate THIS title’s EPUB in W3C EPUBCheck and Kindle Previewer.','Validate BOTH print editions in Amazon Print Previewer.','Verify illustration rights, AI disclosures and A+ module image fit.'],amazonSubmitted:false};
+        const meta={title:ready.title,author:ready.author,description:state.pkg.description||'',keywords:state.pkg.keywords||[],plateProvenance:document.getElementById('pubPlateProvenance').value};
+        const files=[{name:'01_KINDLE/Book.epub',data:new Uint8Array(await epub.arrayBuffer())},{name:'01_KINDLE/Front_Cover.jpg',data:cover},{name:'02_PAPERBACK/Interior_6x9_No_Bleed.pdf',data:out.bytes},{name:'02_PAPERBACK/Cover_Full_Wrap.pdf',data:paperback},{name:'03_HARDCOVER/Interior_6x9_No_Bleed.pdf',data:out.bytes},{name:'03_HARDCOVER/Cover_Full_Wrap.pdf',data:hardcover},{name:'04_A_PLUS/Copy.txt',data:p.aplus},{name:'05_METADATA/Book_Metadata.json',data:JSON.stringify(meta,null,2)},{name:'PACKAGE_REVIEW.json',data:JSON.stringify(review,null,2)}];
+        pubAplusAssets.forEach((a,i)=>files.push({name:'04_A_PLUS/Module_'+(i+1)+'_'+a.name.replace(/[^a-zA-Z0-9._-]/g,'_'),data:dataUriToBytes(a.data)}));
+        const zip=createZipBlob(files);
+        if(zip.size>125*1024*1024)throw Error('This review ZIP exceeds the mobile export limit. Export editions separately or optimize the assets.');
+        const slug=ready.title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||'dampy-book';
+        saveBlob(zip,slug+'-kdp-review.zip',()=>showToast('KDP review package assembled.'));
+        status.textContent='Review ZIP assembled. Complete Kindle Previewer and both KDP Print Previewer checks manually. This app has not uploaded or published anything.';
+      }catch(err){status.textContent='Could not assemble review ZIP: '+err.message;}
       finally{btn.disabled=false;}
     }
 
