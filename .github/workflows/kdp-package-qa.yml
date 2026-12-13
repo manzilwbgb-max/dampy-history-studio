@@ -41,6 +41,20 @@ jobs:
         run: node .github/scripts/kdp-package-qa.mjs
       - name: Validate ZIP, EPUB, PDFs and KDP requirements
         run: python3 .github/scripts/inspect-kdp-package.py
+      - name: Verify the selectable-text print interior
+        run: |
+          command -v pdffonts >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils)
+          file=qa-output/embedded-font-print-interior.pdf
+          pdfinfo "$file" | tee qa-output/print-interior-info.txt
+          pdffonts "$file" | tee qa-output/print-interior-fonts.txt
+          pdfimages -list "$file" | tee qa-output/print-interior-images.txt
+          pdftotext "$file" qa-output/print-interior-text.txt
+          grep -Eq '^Page size: +432 x 648 pts' qa-output/print-interior-info.txt
+          grep -Eq '^Encrypted: +no' qa-output/print-interior-info.txt
+          awk 'NR>2 { if ($(NF-4)!="yes") bad=1; n++ } END{exit(bad||n==0)}' qa-output/print-interior-fonts.txt
+          awk 'NR>2 && $3=="image" { if ($13<300||$14<300) bad=1; n++ } END{exit(bad||n!=60)}' qa-output/print-interior-images.txt
+          grep -q 'The Hidden City' qa-output/print-interior-text.txt
+          grep -q 'The Evidence' qa-output/print-interior-text.txt
       - name: Validate Kindle EPUB exports with W3C EPUBCheck 5.3.0
         run: |
           tool_dir="$(mktemp -d)"
