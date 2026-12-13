@@ -20,7 +20,8 @@ try {
   for(const [tab,section] of [['trends','view-trends'],['builder','view-builder'],['production','publishing-production-studio'],['home','view-home']]){
     await page.locator('[data-tab="'+tab+'"]').click();
     await page.locator('#'+section).waitFor({state:'visible'});
-    if(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+2))throw Error('Horizontal overflow in '+tab);
+    const overflow=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,offenders:[...document.querySelectorAll('main *')].filter(el=>{const b=el.getBoundingClientRect();return b.width>0&&b.right>innerWidth+2&&getComputedStyle(el).position!=='absolute';}).map(el=>({tag:el.tagName,id:el.id,classes:String(el.className).slice(0,160),right:Math.round(el.getBoundingClientRect().right)})).slice(0,15)}));
+    if(overflow.scrollWidth>overflow.width+2){await page.screenshot({path:path.join(out,'overflow-'+tab+'.png'),fullPage:true});throw Error('Horizontal overflow in '+tab+': '+JSON.stringify(overflow));}
   }
   await page.locator('#dampyMore').click();
   await page.locator('[data-tab="sources"]').click();
