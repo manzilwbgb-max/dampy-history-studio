@@ -29,7 +29,11 @@ try {
     set('pubAplusCopy', 'QA A+ headline: Discover the Lost Cities\nSupporting copy: Test-only A+ content copy.');
     set('pubHcWidth', '13.250');
     set('pubHcHeight', '10.500');
+    set('pubPlateProvenance', 'QA ONLY: synthetic test pixel, not a publication asset.');
   });
+  const testPixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aWQAAAAASUVORK5CYII=', 'base64');
+  await page.locator('#pubPlateUpload').setInputFiles({ name: 'QA_TEST_ONLY.png', mimeType: 'image/png', buffer: testPixel });
+  await page.waitForFunction(() => document.querySelector('#pubPlateStatus')?.textContent?.includes('1 images imported'), { timeout: 15000 });
 
   const defaults = await page.evaluate(() => ({
     trimW: document.querySelector('#pubTrimWidth').value,
