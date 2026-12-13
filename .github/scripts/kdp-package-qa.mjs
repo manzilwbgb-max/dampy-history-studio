@@ -146,6 +146,16 @@ try {
   await page.waitForFunction(() => document.querySelector('#pubPlateStatus')?.textContent?.includes('1 images imported'));
   await page.locator('#pubPlateUpload').setInputFiles(files);
   await page.waitForFunction(() => document.querySelector('#pubPlateStatus')?.textContent?.includes('61 images imported • 60 meet 300 PPI'), { timeout: 60000 });
+  await page.locator('#pubExportPrintInterior').click();
+  if(!(await page.locator('#pubStatus').textContent()).includes('caption'))throw Error('Print export must stop for missing captions');
+  await page.locator('[data-plate-caption]').evaluateAll(nodes=>nodes.forEach((node,i)=>{node.value='QA synthetic plate '+i;node.dispatchEvent(new Event('input',{bubbles:true}));}));
+  await page.locator('#pubExportPrintInterior').click();
+  if(!(await page.locator('#pubStatus').textContent()).includes('confirm rights'))throw Error('Print export must stop for missing rights confirmation');
+  await page.locator('#pubPrintRights').check();
+  const printDownload=page.waitForEvent('download',{timeout:120000});
+  await page.locator('#pubExportPrintInterior').click();
+  await (await printDownload).saveAs(path.join(out,'embedded-font-print-interior.pdf'));
+  if(!(await page.locator('#pubStatus').textContent()).includes('60 illustrations, 6 × 9 no bleed'))throw Error('Print export page/plate report missing');
   const shortage=await page.evaluate(async()=>{
     try { await pubBuildInteriorProof({...pubReadInputs(),pages:100}); return ''; }
     catch(e) { return e.message; }
