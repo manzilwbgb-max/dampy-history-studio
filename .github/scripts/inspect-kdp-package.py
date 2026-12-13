@@ -16,10 +16,14 @@ with zipfile.ZipFile(archive) as z:
       "04_A_PLUS_CONTENT/Aplus_Content_Copy.txt",
       "05_ILLUSTRATIONS/60_Plate_Production_Manifest.txt",
       "05_ILLUSTRATIONS/Plate_Asset_Register.csv",
-      "README_KDP_VALIDATION.txt"
+      "README_KDP_VALIDATION.txt",
+      "PACKAGE_STATUS.json"
     ]
     missing = [x for x in required if x not in names]
     assert not missing, f"Missing expected package files: {missing}"
+    package_status = json.loads(z.read("PACKAGE_STATUS.json").decode("utf-8"))
+    assert package_status.get("status") == "INCOMPLETE_NOT_KDP_UPLOAD_READY", "Package readiness status must be explicit and conservative"
+    assert package_status.get("checks", {}).get("amazonSubmission") is False, "QA must never submit to Amazon"
 
     epub_bytes = z.read("01_KINDLE/Kindle_Manuscript.epub")
     (root / "sample.epub").write_bytes(epub_bytes)
@@ -59,6 +63,7 @@ with zipfile.ZipFile(archive) as z:
       "result": "STRUCTURAL EXPORT PASS — NOT KDP UPLOAD READY",
       "zipIntegrity": "PASS",
       "requiredFiles": "PASS",
+      "packageStatusJson": package_status,
       "epubZipAndXml": "PASS",
       "epubChapterFiles": len(epub_chapters),
       "pdfSignatures": "PASS",
