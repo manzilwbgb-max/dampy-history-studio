@@ -4,6 +4,9 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 import android.os.SystemClock;
+import android.os.ParcelFileDescriptor;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebView;
@@ -55,6 +58,7 @@ public class NativeExportTest {
             assertEquals("true",prepared);
             eval(screen,"document.getElementById('pubExportEpub').click(); true");
             saveInDownloads(dev, "Kindle EPUB");
+            waitForPersistedExports(1);
 
             String plates = eval(screen, """
                 (() => {
@@ -75,6 +79,7 @@ public class NativeExportTest {
             assertEquals("12",plates);
             eval(screen,"document.getElementById('pubExportPrintInterior').click(); true");
             saveInDownloads(dev, "6 x 9 print interior");
+            waitForPersistedExports(2);
 
             assertEquals("\"started\"",eval(screen, """
                 (() => {
@@ -120,6 +125,17 @@ public class NativeExportTest {
             assertEquals("Android full bundle fixture did not prepare","\"ready\"",state);
             eval(screen,"document.getElementById('pubExportReviewBundle').click(); true");
             saveInDownloads(dev, "full KDP review ZIP");
+            waitForPersistedExports(3);
+            eval(screen, """
+                (() => {
+                  const data=new Uint8Array(16*1024*1024);
+                  for(let i=0;i<data.length;i++)data[i]=(i*31+7)&255;
+                  saveBlob(createZipBlob([{name:'fixture.bin',data}]),'dampy-native-stream-fixture.zip');
+                  return true;
+                })()
+                """);
+            saveInDownloads(dev, "16 MB streamed export");
+            waitForPersistedExports(4);
         }
     }
 
@@ -156,6 +172,21 @@ public class NativeExportTest {
             SystemClock.sleep(300);
         } while(SystemClock.elapsedRealtime()<stop);
         return false;
+    }
+
+    private static void waitForPersistedExports(int expected) throws Exception {
+        long until=SystemClock.elapsedRealtime()+20_000;
+        do {
+            int completed=0;
+            ParcelFileDescriptor fd=InstrumentationRegistry.getInstrumentation().getUiAutomation()
+                .executeShellCommand("logcat -d -s DampyWeb:I");
+            try(BufferedReader in=new BufferedReader(new InputStreamReader(new ParcelFileDescriptor.AutoCloseInputStream(fd)))){
+                for(String line;(line=in.readLine())!=null;)if(line.endsWith("DAMPY_EXPORT_SAVED"))completed++;
+            }
+            if(completed>=expected)return;
+            SystemClock.sleep(400);
+        }while(SystemClock.elapsedRealtime()<until);
+        throw new AssertionError("Android destination did not confirm completed export "+expected);
     }
 
     private static String eval(ActivityScenario<MainActivity> screen,String js) throws Exception {
