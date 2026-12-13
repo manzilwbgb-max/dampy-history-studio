@@ -333,11 +333,12 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
   <div class="dampy-eyebrow">Research only · no publishing access</div>
   <h2 class="text-xl font-extrabold text-white">Book Opportunity Assistant</h2>
   <p class="text-sm text-slate-300">Compare three ideas in one market. Check search interest and comparable books first; the score uses your observations, not estimated Amazon sales.</p>
-  <label class="text-xs text-slate-300">Research market<select id="launchMarket" class="block w-full mt-1 p-3"><option value="US">United States</option><option value="IN">India</option></select></label>
+  <label class="text-xs text-slate-300">Research market<select id="launchMarket" class="block w-full mt-1 p-3"><option value="US">United States</option><option value="GB">United Kingdom</option><option value="CA">Canada</option><option value="AU">Australia</option><option value="IN">India</option><option value="DE">Germany</option><option value="FR">France</option><option value="ES">Spain</option><option value="IT">Italy</option><option value="NL">Netherlands</option><option value="JP">Japan</option><option value="BR">Brazil</option><option value="MX">Mexico</option><option value="WW">Worldwide / other markets</option></select></label>
   <div id="launchCandidates" class="grid grid-cols-1 lg:grid-cols-3 gap-3"></div>
   <p id="launchRecommendation" class="dampy-readiness break-words" role="status"></p>
   <p id="launchMarketNote" class="text-xs text-slate-300"></p>
-  <div class="dampy-research-links"><button type="button" class="dampy-outline" data-dampy-go="revenue">Check pricing and costs</button><a class="dampy-outline" href="https://kdp.amazon.com/en_US/help/topic/GK7ZLSRK7P8B9TV7" target="_blank" rel="noopener noreferrer">India Kindle rules ↗</a><a class="dampy-outline" href="https://kdp.amazon.com/en_US/help/topic/GK2MKZUL6U3SFBPZ" target="_blank" rel="noopener noreferrer">Royalty payment timing ↗</a></div>
+  <p id="launchCoverage" class="text-xs text-slate-300 break-words"></p>
+  <div class="dampy-research-links"><button type="button" class="dampy-outline" data-dampy-go="revenue">Check pricing and costs</button><a class="dampy-outline" href="https://kdp.amazon.com/en_US/help/topic/GK7ZLSRK7P8B9TV7" target="_blank" rel="noopener noreferrer">India Kindle rules ↗</a><a class="dampy-outline" href="https://kdp.amazon.com/en_US/help/topic/G200652410" target="_blank" rel="noopener noreferrer">Worldwide Kindle rights ↗</a><a class="dampy-outline" href="https://kdp.amazon.com/en_US/help/topic/GK2MKZUL6U3SFBPZ" target="_blank" rel="noopener noreferrer">Royalty payment timing ↗</a></div>
   <p class="text-xs text-slate-400">A shortlist is not a viral or revenue forecast. Validate print costs and audience willingness to pay before spending. KDP sales and royalty deposits happen on different timelines.</p>
 </div>
 <div class="surface-card rounded-2xl p-4 sm:p-6 space-y-4" id="keywordLab">
@@ -346,7 +347,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
   <p class="text-sm text-slate-300">Research phrases people might use to find this book. Search signals are not Amazon sales or guaranteed ranking. Check relevance to the actual manuscript.</p>
   <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
     <label class="text-xs text-slate-300">Research phrase<input id="kwSeed" class="block w-full mt-1 p-3" type="text" placeholder="e.g. Bronze Age maritime archaeology" maxlength="150"></label>
-    <label class="text-xs text-slate-300">Marketplace<select id="kwMarket" class="block w-full mt-1 p-3"><option value="US">United States</option><option value="GB">United Kingdom</option><option value="IN">India</option></select></label>
+    <label class="text-xs text-slate-300">Marketplace<select id="kwMarket" class="block w-full mt-1 p-3"><option value="US">United States</option><option value="GB">United Kingdom</option><option value="CA">Canada</option><option value="AU">Australia</option><option value="IN">India</option><option value="DE">Germany</option><option value="FR">France</option><option value="ES">Spain</option><option value="IT">Italy</option><option value="NL">Netherlands</option><option value="JP">Japan</option><option value="BR">Brazil</option><option value="MX">Mexico</option><option value="WW">Worldwide / other markets</option></select></label>
   </div>
   <div class="dampy-research-links"><a id="kwTrends" class="dampy-outline" target="_blank" rel="noopener noreferrer">Google Trends ↗</a><a id="kwAmazon" class="dampy-outline" target="_blank" rel="noopener noreferrer">Amazon Books ↗</a><a id="kwGoogle" class="dampy-outline" target="_blank" rel="noopener noreferrer">Google Books ↗</a><a class="dampy-outline" href="https://kdp.amazon.com/en_US/help/topic/G201298500" target="_blank" rel="noopener noreferrer">KDP keyword rules ↗</a></div>
   <div class="dampy-readiness">Inspect related/rising searches, Amazon autocomplete and relevant competing titles. Add the observed signal and date yourself. A high Google Trends index is not Amazon search volume. Do not enter unrelated viral topics or competitor names.</div>
@@ -2191,8 +2192,8 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
         links();
       };
       function links(){
-        const q=encodeURIComponent(seed.value.trim()||state.pkg.title||'history books'),geo=market.value,host={US:'www.amazon.com',GB:'www.amazon.co.uk',IN:'www.amazon.in'}[geo];
-        document.getElementById('kwTrends').href='https://trends.google.com/trends/explore?date=today%2012-m&geo='+geo+'&q='+q;
+        const q=encodeURIComponent(seed.value.trim()||state.pkg.title||'history books'),geo=market.value,host=launchStoreHost(geo);
+        document.getElementById('kwTrends').href=launchTrendsUrl(geo,q);
         document.getElementById('kwAmazon').href='https://'+host+'/s?i=stripbooks&k='+q;
         document.getElementById('kwGoogle').href='https://books.google.com/books?q='+q;
       }
@@ -2214,6 +2215,14 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       document.querySelectorAll('[data-tab="trends"],[data-dampy-go="trends"]').forEach(btn=>btn.addEventListener('click',()=>{if(seed.dataset.title!==state.pkg.title){reset();seed.dataset.title=state.pkg.title;}}));
       seed.dataset.title=state.pkg.title;
     }
+    const launchMarkets=Object.freeze({"US":{"name":"United States","host":"www.amazon.com"},"GB":{"name":"United Kingdom","host":"www.amazon.co.uk"},"CA":{"name":"Canada","host":"www.amazon.ca"},"AU":{"name":"Australia","host":"www.amazon.com.au"},"IN":{"name":"India","host":"www.amazon.in"},"DE":{"name":"Germany","host":"www.amazon.de"},"FR":{"name":"France","host":"www.amazon.fr"},"ES":{"name":"Spain","host":"www.amazon.es"},"IT":{"name":"Italy","host":"www.amazon.it"},"NL":{"name":"Netherlands","host":"www.amazon.nl"},"JP":{"name":"Japan","host":"www.amazon.co.jp"},"BR":{"name":"Brazil","host":"www.amazon.com.br"},"MX":{"name":"Mexico","host":"www.amazon.com.mx"},"WW":{"name":"Worldwide / other markets","host":"www.amazon.com"}});
+    function launchStoreHost(code, now=Date.now()){
+      if(code==='IN'&&now>=Date.parse('2027-02-27T00:00:00+05:30'))return launchMarkets.US.host;
+      return (launchMarkets[code]||launchMarkets.US).host;
+    }
+    function launchTrendsUrl(code,q){
+      return 'https://trends.google.com/trends/explore?date=today%203-m'+(code==='WW'?'':'&geo='+code)+'&q='+q;
+    }
     function launchAssess(items,now=Date.now()){
       const ageLimit=30*86400000;
       return items.map((x,i)=>{
@@ -2231,7 +2240,7 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       const key='dampy_launch_shortlist_v1', fields=['topic','demand','comps','date','momentum','gap','readiness','visual'];
       let drafts={};
       try {const x=JSON.parse(localStorage.getItem(key)||'{}');if(x&&typeof x==='object')drafts=x;}catch(e){}
-      market.value=drafts.market==='IN'?'IN':'US';
+      market.value=Object.hasOwn(launchMarkets,drafts.market)?drafts.market:'US';
       const options=(names)=>'<option value="">Choose</option>'+names.map((n,i)=>'<option value="'+i+'">'+n+'</option>').join('');
       const show=()=>{
         const latest=[];
@@ -2240,8 +2249,8 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
           for(const f of fields)row[f]=document.getElementById('launch-'+i+'-'+f).value;
           latest.push(row);
           const q=encodeURIComponent(row.topic.trim());
-          document.getElementById('launch-'+i+'-trends').href='https://trends.google.com/trends/explore?date=today%203-m&geo='+market.value+'&q='+q;
-          document.getElementById('launch-'+i+'-store').href=(market.value==='IN'?'https://www.amazon.in':'https://www.amazon.com')+'/s?i=stripbooks&k='+q;
+          document.getElementById('launch-'+i+'-trends').href=launchTrendsUrl(market.value,q);
+          document.getElementById('launch-'+i+'-store').href='https://'+launchStoreHost(market.value)+'/s?i=digital-text&k='+q;
         }
         drafts[market.value]=latest;drafts.market=market.value;
         try{localStorage.setItem(key,JSON.stringify(drafts));}catch(e){}
@@ -2256,7 +2265,10 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
         }
         document.getElementById('launchMarketNote').textContent=market.value==='IN'?
           'India: from February 27, 2027, Kindle purchases move to Amazon.com where distribution rights permit. Do not count India Kindle Unlimited reads after February 26. Amazon.in Books can still be a research source.':
-          'United States: verify actual KDP terms and print costs. Keep Kindle Unlimited page-read assumptions separate from unit sales.';
+          market.value==='WW'?'Worldwide Trends is a broad clue, not proof of demand in each store. Use the appropriate distribution territories and check local availability.':
+          launchMarkets[market.value].name+': compare English-language listings, local categories and prices. Keep local evidence separate; verify your actual KDP terms.';
+        const covered=Object.entries(launchMarkets).filter(([code])=>code!=='WW'&&Array.isArray(drafts[code])&&launchAssess(drafts[code]).length).map(([,v])=>v.name);
+        document.getElementById('launchCoverage').textContent='Markets with a current ranked candidate: '+(covered.length?covered.join(', '):'none yet')+'. One market’s signal is not copied to another.';
       };
       const build=()=>{
         list.innerHTML=Array.from({length:3},(_,i)=>{
@@ -2269,7 +2281,7 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
             select('gap','Opportunity to stand out',options(['Crowded','Narrow gap','Clear gap','Strong unmet angle']))+
             select('readiness','Production readiness',options(['Idea only','Outline','Manuscript or artwork ready','Manuscript and main assets ready']))+
             select('visual','Do illustrations drive the value?','<option value="no">Not essential</option><option value="yes">Yes</option>')+
-            '<div class="dampy-research-links"><a class="dampy-outline" id="'+p+'trends" target="_blank" rel="noopener noreferrer">Google Trends ↗</a><a class="dampy-outline" id="'+p+'store" target="_blank" rel="noopener noreferrer">Amazon Books ↗</a></div></div>';
+            '<div class="dampy-research-links"><a class="dampy-outline" id="'+p+'trends" target="_blank" rel="noopener noreferrer">Google Trends ↗</a><a class="dampy-outline" id="'+p+'store" target="_blank" rel="noopener noreferrer">Amazon Kindle ↗</a></div></div>';
         }).join('');
         for(let i=0;i<3;i++)for(const f of fields){
           const el=document.getElementById('launch-'+i+'-'+f), v=drafts[market.value]?.[i]?.[f];
