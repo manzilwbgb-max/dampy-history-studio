@@ -157,6 +157,46 @@ try {
   await page.locator('#pubExportPrintInterior').click();
   await (await printDownload).saveAs(path.join(out,'embedded-font-print-interior.pdf'));
   if(!(await page.locator('#pubStatus').textContent()).includes('60 illustrations, 6 × 9 no bleed'))throw Error('Print export page/plate report missing');
+  await page.locator('#pubExportReviewBundle').click();
+  if(!(await page.locator('#pubStatus').textContent()).includes('Import both finished'))throw Error('Missing print covers must block review ZIP');
+  const coverChecks=await page.evaluate(async()=>{
+    const doc=await PDFLib.PDFDocument.create();
+    doc.addPage([903.6,666]);
+    const cover=new File([await doc.save()],'qa-cover.pdf',{type:'application/pdf'});
+    const good=(await pubReadCoverWrap(cover,903.6/72,9.25,'Paperback')).length>0;
+    let bad=false;try{await pubReadCoverWrap(cover,13.5,9.25,'Paperback');}catch(e){bad=e.message.includes('expected');}
+    doc.addPage([903.6,666]);
+    let multi=false;try{await pubReadCoverWrap(new File([await doc.save()],'qa-two-pages.pdf'),903.6/72,9.25,'Paperback');}catch(e){multi=e.message.includes('one-page');}
+    return good&&bad&&multi;
+  });
+  if(!coverChecks)throw Error('Paperback cover PDF preflight regression');
+  const originalManuscript=await page.locator('#pubManuscript').inputValue();
+  await page.locator('#pubManuscript').fill(Array.from({length:4},()=>originalManuscript).join('\n\n'));
+  const sizedCovers=await page.evaluate(async()=>{
+    const p=pubReadInputs(), interior=await DampyProductionPDF.build(pubCheckedPrintConfig(p)), pages=Math.ceil(interior.pageCount/2)*2;
+    const out={pages};
+    for(const [key,w,h] of [['paper',12.25+pubSpineWidth({...p,pages}),9.25],['hard',p.hcW,p.hcH]]){
+      const doc=await PDFLib.PDFDocument.create();
+      doc.addPage([w*72,h*72]);
+      out[key]=Array.from(await doc.save());
+    }
+    return out;
+  });
+  if(sizedCovers.pages<75||sizedCovers.pages>550)throw Error('Synthetic review fixture outside hardcover range: '+sizedCovers.pages);
+  for(const [id,key] of [['pubPaperbackCoverPdf','paper'],['pubHardcoverCoverPdf','hard']]){
+    await page.locator('#'+id).setInputFiles({name:'QA_ONLY_'+key+'.pdf',mimeType:'application/pdf',buffer:Buffer.from(sizedCovers[key])});
+  }
+  const exampleImage={name:'QA_ONLY_art.jpg',mimeType:'image/jpeg',buffer:Buffer.from(testPlates[0].split(',')[1],'base64')};
+  await page.locator('#pubCoverUpload').setInputFiles(exampleImage);
+  await page.locator('#pubAplusUpload').setInputFiles(exampleImage);
+  await page.waitForFunction(()=>Boolean(pubCoverDataUrl)&&pubAplusAssets.length>0);
+  await page.locator('#pubWrapReviewed').check();
+  await page.locator('#pubAplusReviewed').check();
+  const review=page.waitForEvent('download',{timeout:150000});
+  await page.locator('#pubExportReviewBundle').click();
+  await (await review).saveAs(path.join(out,'assembled-review.zip'));
+  if(!(await page.locator('#pubStatus').textContent()).includes('has not uploaded or published'))throw Error('Review package must not imply Amazon submission');
+  await page.locator('#pubManuscript').fill(originalManuscript);
   const shortage=await page.evaluate(async()=>{
     try { await pubBuildInteriorProof({...pubReadInputs(),pages:100}); return ''; }
     catch(e) { return e.message; }
