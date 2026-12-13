@@ -1,0 +1,42 @@
+name: KDP package QA (local, protected deployment untouched)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [qa/kdp-package-validation]
+
+permissions:
+  contents: read
+
+jobs:
+  package-qa:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install browser test dependencies
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Start local app
+        run: |
+          python3 -m http.server 8080 > /tmp/dampy-http.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8080/ >/dev/null && break
+            sleep 1
+          done
+      - name: Generate a sample package in Chromium
+        run: node .github/scripts/kdp-package-qa.mjs
+      - name: Validate ZIP, EPUB, PDFs and KDP requirements
+        run: python3 .github/scripts/inspect-kdp-package.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kdp-package-qa-report
+          path: qa-output/
+          if-no-files-found: warn
