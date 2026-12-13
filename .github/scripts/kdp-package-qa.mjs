@@ -171,7 +171,7 @@ try {
   });
   if(!coverChecks)throw Error('Paperback cover PDF preflight regression');
   const originalManuscript=await page.locator('#pubManuscript').inputValue();
-  await page.locator('#pubManuscript').fill(Array.from({length:4},()=>originalManuscript).join('\n\n'));
+  await page.locator('#pubManuscript').fill(Array.from({length:8},()=>originalManuscript).join('\n\n'));
   const sizedCovers=await page.evaluate(async()=>{
     const p=pubReadInputs(), interior=await DampyProductionPDF.build(pubCheckedPrintConfig(p)), pages=Math.ceil(interior.pageCount/2)*2;
     const out={pages};
