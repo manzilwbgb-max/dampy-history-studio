@@ -13,6 +13,20 @@ page.on('console', m => { if (m.type() === 'error') externalWarnings.push(m.text
 
 try {
   await page.goto('http://127.0.0.1:8080/', { waitUntil: 'networkidle', timeout: 60000 });
+  // Test browser-enforced CSP using a harmless blocked request and a blocked inline frame.
+  const security=await page.evaluate(async()=>{
+    const events=[];
+    const listener=e=>events.push(e.effectiveDirective);
+    document.addEventListener('securitypolicyviolation',listener);
+    let requestBlocked=false;
+    try{await fetch('https://example.invalid/dampy-security-probe');}catch(e){requestBlocked=true;}
+    const frame=document.createElement('iframe');frame.src='data:text/html,probe';document.body.append(frame);
+    await new Promise(r=>setTimeout(r,300));frame.remove();
+    document.removeEventListener('securitypolicyviolation',listener);
+    return {requestBlocked,events,unsafeUrlAccepted:isSafeHttpUrl('javascript:void(0)'),cleartextAccepted:isSafeHttpUrl('http://example.invalid'),credentialUrlAccepted:isSafeHttpUrl('https://user:password@example.invalid'),httpsAccepted:isSafeHttpUrl('https://example.invalid')};
+  });
+  if(!security.requestBlocked||!security.events.includes('connect-src')||!security.events.includes('frame-src')||security.unsafeUrlAccepted||security.cleartextAccepted||security.credentialUrlAccepted||!security.httpsAccepted)throw Error('Browser security regression: '+JSON.stringify(security));
+  await fs.writeFile(path.join(out,'security-baseline.json'),JSON.stringify(security,null,2));
   // Exercise mobile navigation before running the existing package regression.
   await page.setViewportSize({width:390,height:844});
   await page.locator('#view-home').waitFor({state:'visible'});
