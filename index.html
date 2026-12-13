@@ -18,6 +18,10 @@
   <link rel="stylesheet" href="vendor/tailwind.css" />
   <script src="vendor/chart.umd.js"></script>
   <script src="vendor/lucide.min.js"></script>
+  <script src="vendor/pdf-lib.min.js" defer></script>
+  <script src="vendor/fontkit.umd.min.js" defer></script>
+  <script src="vendor/dampy-print-font.js" defer></script>
+  <script src="vendor/dampy-production-pdf.js" defer></script>
   <style>
     :root {
       --bg-base: #0b0f17;
@@ -1000,6 +1004,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         <label class="block text-xs text-slate-400">Rights / provenance statement for uploaded plates
           <textarea id="pubPlateProvenance" rows="2" class="w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 p-3 text-sm text-white" placeholder="Record the source, licence or AI reconstruction disclosure. Add item-level credits in the exported register."></textarea>
         </label>
+        <label class="flex items-start gap-2 text-xs text-slate-300"><input id="pubPrintRights" type="checkbox"> I have rights to reproduce the selected plates and have labelled any reconstructions in their captions.</label>
         <p class="text-[10px] text-slate-500">Files are kept in this browser session until ZIP export; large sets may use substantial device memory. This importer does not verify copyright ownership or generate images.</p>
       </div>
       <div class="surface-card rounded-xl p-4 space-y-3">
@@ -1019,6 +1024,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         <textarea id="pubAplusCopy" rows="3" class="w-full rounded-lg bg-slate-950 border border-slate-700 p-3 text-sm text-white" placeholder="Write A+ module headlines, image captions and comparison-table copy..."></textarea>
       </div>
       <div class="flex flex-col sm:flex-row gap-2">
+        <button type="button" id="pubExportPrintInterior" class="dampy-outline rounded-xl px-5 py-3 text-sm font-bold">Build 6 × 9 print interior</button>
         <button type="button" id="pubExportEpub" class="dampy-outline rounded-xl px-5 py-3 text-sm font-bold">Download Kindle EPUB</button>
         <button type="button" id="pubGenerateZip" class="gold-btn rounded-xl px-5 py-3 text-sm font-extrabold">Generate publishing proof ZIP</button>
         <button type="button" id="pubSaveInputs" class="rounded-xl px-5 py-3 text-sm font-bold bg-slate-800 border border-slate-600 text-white">Save My Inputs on This Device</button>
@@ -3130,6 +3136,7 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       document.getElementById('pubSaveInputs').addEventListener('click',pubSaveLocal);
       document.getElementById('pubGenerateZip').addEventListener('click',pubGeneratePackage);
       document.getElementById('pubExportEpub').addEventListener('click',pubExportEpub);
+      document.getElementById('pubExportPrintInterior').addEventListener('click',pubExportPrintInterior);
       ['pubPlateTarget','pubPageCount'].forEach(id=>document.getElementById(id).addEventListener('input',pubRenderPlates));
       refresh();pubRenderPlates();
     }
@@ -3152,7 +3159,8 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       const qualified=pubSelectProofPlates(trimW,200,pages).length;
       status.textContent=pubPlateAssets.length+' images imported • '+qualified+' meet 300 PPI at proof placement • '+target+' required';
       status.className='text-xs '+(pubPlateAssets.length>=target&&qualified>=target?'text-emerald-300':'text-amber-200');
-      el.innerHTML=pubPlateAssets.map((a,i)=>'<div class="rounded-lg bg-slate-950 p-2"><img src="'+a.data+'" class="w-full aspect-[2/3] object-cover rounded" alt="Plate '+(i+1)+'"/><div class="text-[10px] text-slate-300 truncate mt-1">'+pubEsc(a.name)+'</div><div class="text-[10px] text-slate-500">'+a.width+'×'+a.height+' px • '+pubPlatePpi(a,trimW,pages).toFixed(1)+' PPI at proof placement</div><button type="button" data-remove-plate="'+i+'" class="text-[10px] text-rose-300 mt-1">Remove</button></div>').join('');
+      el.innerHTML=pubPlateAssets.map((a,i)=>'<div class="rounded-lg bg-slate-950 p-2"><img src="'+a.data+'" class="w-full aspect-[2/3] object-cover rounded" alt="Plate '+(i+1)+'"/><div class="text-[10px] text-slate-300 truncate mt-1">'+pubEsc(a.name)+'</div><div class="text-[10px] text-slate-500">'+a.width+'×'+a.height+' px • '+pubPlatePpi(a,trimW,pages).toFixed(1)+' PPI at proof placement</div><label class="block text-[10px] text-slate-300">Print caption<input type="text" maxlength="180" data-plate-caption="'+i+'" class="block w-full mt-1 p-1" value="'+pubEsc(a.caption||'')+'"></label><button type="button" data-remove-plate="'+i+'" class="text-[10px] text-rose-300 mt-1">Remove</button></div>').join('');
+      el.querySelectorAll('[data-plate-caption]').forEach(node=>node.addEventListener('input',()=>{ const plate=pubPlateAssets[Number(node.dataset.plateCaption)];if(plate)plate.caption=node.value; }));
       el.querySelectorAll('[data-remove-plate]').forEach(b=>b.addEventListener('click',()=>{pubPlateAssets.splice(Number(b.dataset.removePlate),1);pubRenderPlates();}));
     }
     function pubRenderAplus(){const el=document.getElementById('pubAplusList');if(!el)return;el.innerHTML=pubAplusAssets.map((a,i)=>'<div class="rounded-lg bg-slate-950 p-2"><img src="'+a.data+'" class="w-full aspect-video object-cover rounded" alt="A+ module '+(i+1)+'"/><div class="text-[10px] text-slate-300 truncate mt-1">'+pubEsc(a.name)+'</div><button type="button" data-remove-aplus="'+i+'" class="text-[10px] text-rose-300 mt-1">Remove</button></div>').join('');el.querySelectorAll('[data-remove-aplus]').forEach(b=>b.addEventListener('click',()=>{pubAplusAssets.splice(Number(b.dataset.removeAplus),1);pubRenderAplus();}));}
@@ -3239,6 +3247,41 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       const total=chunks.reduce((a,b)=>a+b.length,0),out=new Uint8Array(total);let pos=0;
       chunks.forEach(b=>{out.set(b,pos);pos+=b.length;});
       return {data:out,pageCount:p.pages,widthIn:p.trimW,heightIn:p.trimH,renderDpi:300,platesUsed:qualified.length,selectedPlates:qualified,fontsEmbedded:false,bleed:false};
+    }
+
+    async function pubPreparePrintJpeg(asset){
+      const im=new Image();
+      await new Promise((resolve,reject)=>{im.onload=resolve;im.onerror=()=>reject(new Error('Could not read illustration '+asset.name));im.src=asset.data;});
+      const s=Math.min(1,2000/Math.max(im.naturalWidth,im.naturalHeight));
+      const canvas=document.createElement('canvas');
+      canvas.width=Math.max(1,Math.round(im.naturalWidth*s));canvas.height=Math.max(1,Math.round(im.naturalHeight*s));
+      const c=canvas.getContext('2d',{alpha:false});
+      if(!c)throw Error('Image preparation is unavailable on this device.');
+      c.fillStyle='#fff';c.fillRect(0,0,canvas.width,canvas.height);c.drawImage(im,0,0,canvas.width,canvas.height);
+      const result=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Could not encode '+asset.name)),'image/jpeg',.93));
+      return new Uint8Array(await result.arrayBuffer());
+    }
+    async function pubExportPrintInterior(){
+      const p=pubReadInputs(),status=document.getElementById('pubStatus'),btn=document.getElementById('pubExportPrintInterior');
+      const take=Math.max(12,Math.min(200,p.plateTarget||60));
+      const plates=pubPlateAssets.filter(a=>Math.max(a.width,a.height)>=1200&&Math.min(a.width,a.height)>=720).slice(0,take);
+      const missing=plates.findIndex(a=>!String(a.caption||'').trim());
+      if(!p.manuscript.trim()){status.textContent='Add the complete manuscript before building a print interior.';return;}
+      if(plates.length<take){status.textContent='Add '+take+' print illustrations at least 1200 × 720 pixels (either orientation) before building this interior.';return;}
+      if(missing>=0){status.textContent='Add a caption for print plate '+(missing+1)+' before export.';return;}
+      if(!document.getElementById('pubPrintRights').checked||!document.getElementById('pubPlateProvenance').value.trim()){
+        status.textContent='Record plate provenance and confirm rights before print export.';return;
+      }
+      btn.disabled=true;
+      status.textContent='Typesetting a selectable-text interior with embedded font…';
+      try{
+        const out=await DampyProductionPDF.build({title:state.pkg.title,author:state.pkg.author,chapters:pubSplitChapters(p.manuscript),plates,prepareImage:pubPreparePrintJpeg});
+        const slug=(state.pkg.title||'dampy-book').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||'dampy-book';
+        const forCover=Math.ceil(out.pageCount/2)*2;
+        saveBlob(new Blob([out.bytes],{type:'application/pdf'}),slug+'-6x9-no-bleed-interior.pdf',()=>showToast('Selectable-text interior saved.'));
+        status.textContent='Print interior: '+out.pageCount+' PDF pages, '+out.platesUsed+' illustrations, 6 × 9 no bleed. KDP rounds to '+forCover+' pages for cover planning. '+(forCover<24?'Below the paperback minimum. ':forCover<75?'Below the hardcover minimum; do not use this PDF for hardcover. ':'Check eligibility for the selected paper and binding. ')+'Verify the final cover and interior in KDP Print Previewer before publication.';
+      }catch(err){status.textContent='Could not build print interior: '+err.message;}
+      finally{btn.disabled=false;}
     }
 
     async function pubExportEpub(){
