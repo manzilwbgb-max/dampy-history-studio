@@ -50,6 +50,7 @@ public class MainActivity extends Activity {
     static final String APP_HOST = "appassets.androidplatform.net";
     static final String START_URL = "https://" + APP_HOST + "/index.html";
     private static final String TAG = "DampyWeb";
+    private static final int MAX_EXPORT_BYTES = 128 * 1024 * 1024;
     private static final int REQUEST_SAVE_FILE = 4201;
     private static final int REQUEST_PICK_FILES = 4202;
     private static final String DEFAULT_BACKGROUND = "#0B0F17";
@@ -86,6 +87,8 @@ public class MainActivity extends Activity {
         settings.setDatabaseEnabled(true);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
+        settings.setAllowFileAccessFromFileURLs(false);
+        settings.setAllowUniversalAccessFromFileURLs(false);
         settings.setSupportMultipleWindows(false);
         settings.setMediaPlaybackRequiresUserGesture(true);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
@@ -117,8 +120,10 @@ public class MainActivity extends Activity {
 
             @Override
             public boolean onConsoleMessage(ConsoleMessage message) {
-                Log.i(TAG, message.messageLevel() + " " + message.message()
+                // Do not log manuscript text, search terms or URLs from release builds.
+                if (debuggable) Log.i(TAG, message.messageLevel() + " " + message.message()
                         + " (" + message.sourceId() + ":" + message.lineNumber() + ")");
+                else if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) Log.e(TAG, "Web console error at line " + message.lineNumber());
                 return true;
             }
         });
@@ -272,6 +277,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void saveFile(String fileName, String mimeType, String base64Data) {
             final byte[] bytes;
+            if (base64Data == null || base64Data.length() > (long) MAX_EXPORT_BYTES * 4 / 3 + 8) { showLongToast("Export exceeds the device safety limit"); return; }
             try {
                 bytes = Base64.decode(base64Data, Base64.DEFAULT);
             } catch (IllegalArgumentException e) {
@@ -297,7 +303,9 @@ public class MainActivity extends Activity {
                     return false;
                 }
                 try {
+                    if (base64Chunk == null || base64Chunk.length() > 1024 * 1024) throw new IllegalArgumentException("Chunk too large");
                     byte[] part = Base64.decode(base64Chunk, Base64.DEFAULT);
+                    if ((long) incomingFile.size() + part.length > MAX_EXPORT_BYTES) throw new IllegalArgumentException("Export too large");
                     incomingFile.write(part, 0, part.length);
                     return true;
                 } catch (IllegalArgumentException | OutOfMemoryError e) {
@@ -317,7 +325,7 @@ public class MainActivity extends Activity {
                 if (incomingFile == null) {
                     return;
                 }
-                bytes = incomingFile.toByteArray();
+                try { bytes = incomingFile.toByteArray(); } catch (OutOfMemoryError e) { incomingFile = null; showLongToast("Not enough memory to finish export"); return; }
                 name = incomingFileName;
                 type = incomingFileType;
                 incomingFile = null;
@@ -344,14 +352,19 @@ public class MainActivity extends Activity {
     /** Serves the bundled web files and sends every other link to the browser. */
     private final class AppWebViewClient extends WebViewClient {
 
+        private boolean isLocal(Uri uri) {
+            return "https".equalsIgnoreCase(uri.getScheme())
+                    && APP_HOST.equalsIgnoreCase(uri.getHost())
+                    && uri.getUserInfo() == null
+                    && (uri.getPort() == -1 || uri.getPort() == 443);
+        }
+
         @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             Uri uri = request.getUrl();
-            if (APP_HOST.equals(uri.getHost())) {
-                return false;
-            }
-            String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
-            if (scheme.equals("http") || scheme.equals("https") || scheme.equals("mailto") || scheme.equals("tel")) {
+            if (isLocal(uri)) return !request.isForMainFrame();
+            if (!request.isForMainFrame()) return true;
+            if ("https".equalsIgnoreCase(uri.getScheme()) && uri.getUserInfo() == null) {
                 openExternally(uri);
             }
             return true;
@@ -360,9 +373,11 @@ public class MainActivity extends Activity {
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
             Uri uri = request.getUrl();
-            if (!APP_HOST.equals(uri.getHost()) || !"GET".equalsIgnoreCase(request.getMethod())) {
-                return null;
+            if (!isLocal(uri)) {
+                if (request.isForMainFrame()) return notFound();
+                return null; // Page CSP restricts network requests to approved catalogue hosts.
             }
+            if (!"GET".equalsIgnoreCase(request.getMethod())) return notFound();
             String path = uri.getPath();
             if (path == null || path.isEmpty() || path.equals("/")) {
                 path = "/index.html";
@@ -377,6 +392,9 @@ public class MainActivity extends Activity {
                 WebResourceResponse response = new WebResourceResponse(mime, text ? "utf-8" : null, stream);
                 Map<String, String> headers = new HashMap<>();
                 headers.put("Cache-Control", "no-cache");
+                headers.put("X-Content-Type-Options", "nosniff");
+                headers.put("Referrer-Policy", "no-referrer");
+                headers.put("X-Frame-Options", "DENY");
                 headers.put("Access-Control-Allow-Origin", "https://" + APP_HOST);
                 response.setResponseHeaders(headers);
                 return response;
