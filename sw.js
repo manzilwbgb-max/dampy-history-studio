@@ -1,10 +1,11 @@
 // Offline cache for the DAMPY web app. Bump CACHE when the app files change.
-const CACHE = 'dampy-v1';
+const CACHE = 'dampy-history-shell-v2';
 const APP_FILES = [
   './',
   'index.html',
   'manifest.webmanifest',
   'icon.svg',
+  'brand-logo.svg',
   'icon-192.png',
   'icon-512.png',
   'vendor/tailwind.css',

@@ -9,7 +9,7 @@ def generatedWebAssets = layout.buildDirectory.dir('generated/webassets')
 
 def copyWebAssets = tasks.register('copyWebAssets', Sync) {
     from(webRoot) {
-        include 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'vendor/**'
+        include 'index.html', 'manifest.webmanifest', 'icon.svg', 'brand-logo.svg', 'icon-192.png', 'icon-512.png', 'vendor/**'
     }
     into generatedWebAssets.map { it.dir('www') }
 }
