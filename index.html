@@ -2528,5 +2528,15 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       if (window.lucide) lucide.createIcons();
     });
   </script>
+
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("/sw.js").catch((error) => {
+          console.warn("DAMPY offline support could not be enabled:", error);
+        });
+      });
+    }
+  </script>
 </body>
 </html>
