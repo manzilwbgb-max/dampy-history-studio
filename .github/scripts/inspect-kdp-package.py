@@ -40,6 +40,12 @@ with zipfile.ZipFile(archive) as z:
             assert x in epub_names, f"Missing EPUB member: {x}"
         for x in ["META-INF/container.xml", "OEBPS/content.opf", "OEBPS/chapter01.xhtml", "OEBPS/chapter02.xhtml", "OEBPS/nav.xhtml"]:
             ET.fromstring(epub.read(x))
+        images = [n for n in epub_names if re.fullmatch(r"OEBPS/images/plate-\d{3}\.jpg", n)]
+        assert len(images) == 60, f"Expected 60 optimized EPUB illustrations, found {len(images)}"
+        ns = {"h": "http://www.w3.org/1999/xhtml"}
+        illustrations = [image for name in epub_chapters for image in ET.fromstring(epub.read(name)).findall(".//h:figure/h:img", ns)]
+        assert len(illustrations) == 60 and all(x.get("alt") for x in illustrations), "All 60 illustrations must have alt text and figure markup"
+        assert package_status["counts"]["epubIllustrations"] == 60
         toc = epub.read("OEBPS/nav.xhtml").decode("utf-8")
         assert "The Hidden City" in toc and "The Evidence" in toc, "EPUB navigation TOC is missing chapter links"
 
