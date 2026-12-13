@@ -152,6 +152,7 @@ try {
   await page.locator('#pubExportPrintInterior').click();
   if(!(await page.locator('#pubStatus').textContent()).includes('confirm rights'))throw Error('Print export must stop for missing rights confirmation');
   await page.locator('#pubPrintRights').check();
+  await page.locator('#pubIllustratedEpub').check();
   const printDownload=page.waitForEvent('download',{timeout:120000});
   await page.locator('#pubExportPrintInterior').click();
   await (await printDownload).saveAs(path.join(out,'embedded-font-print-interior.pdf'));
