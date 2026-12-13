@@ -5,15 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0b0f17" />
   <meta name="description" content="Discover history book topics, organize research sources, build Kindle Direct Publishing book plans, and prepare promotional publishing materials." />
-  <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Dampy History" />
   <title>Dampy History KDP Studio — Trend Analyzer &amp; Premium Color Package Builder</title>
-  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <!-- Libraries are bundled locally so the app also works offline and inside the Android app. -->
+  <link rel="stylesheet" href="vendor/tailwind.css" />
+  <script src="vendor/chart.umd.js"></script>
+  <script src="vendor/lucide.min.js"></script>
   <style>
     :root {
       --bg-base: #0b0f17;
@@ -149,7 +151,7 @@
     <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3 min-w-0">
         <div class="flex items-center min-w-0">
-          <img src="/brand-logo.svg" alt="DAMPY — Documentary Archaeology &amp; History" class="w-[min(66vw,360px)] h-auto max-h-16 object-contain object-left" />
+          <img src="brand-logo.svg" alt="DAMPY — Documentary Archaeology &amp; History" class="w-[min(66vw,360px)] h-auto max-h-16 object-contain object-left" />
         </div>
       </div>
 
@@ -1380,6 +1382,13 @@
     }
 
     function copyText(text, label) {
+      if (window.DampyAndroid && typeof window.DampyAndroid.copyText === 'function') {
+        try {
+          window.DampyAndroid.copyText(String(text), String(label));
+          showToast(label + ' copied to clipboard!');
+          return;
+        } catch (e) { /* fall through to web clipboard */ }
+      }
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(text).then(() => {
           showToast(label + ' copied to clipboard!');
@@ -1403,6 +1412,35 @@
         showToast('Copy not supported in this browser.');
       }
       document.body.removeChild(ta);
+    }
+
+    // Saves a generated file. In the Android app the browser download attribute
+    // does nothing, so the file is handed to the app, which asks where to save it.
+    function saveBlob(blob, filename, onDone) {
+      if (window.DampyAndroid && typeof window.DampyAndroid.saveFile === 'function') {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const dataUrl = String(reader.result || '');
+          const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+          try {
+            window.DampyAndroid.saveFile(filename, blob.type || 'application/octet-stream', base64);
+          } catch (e) {
+            showToast('Could not save ' + filename + ': ' + e.message);
+          }
+        };
+        reader.onerror = () => showToast('Could not prepare ' + filename + ' for saving.');
+        reader.readAsDataURL(blob);
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      if (onDone) onDone();
     }
 
     function escapeHtml(str) {
@@ -2118,15 +2156,8 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       }
 
       const zipBlob = createZipBlob(files);
-      const url = URL.createObjectURL(zipBlob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${slug}-week${state.activeWeekNumber}-kdp-planning-package.zip`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      showToast(`Downloaded ${slug}-week${state.activeWeekNumber}-kdp-planning-package.zip (${files.length} files)!`);
+      const zipName = `${slug}-week${state.activeWeekNumber}-kdp-planning-package.zip`;
+      saveBlob(zipBlob, zipName, () => showToast(`Downloaded ${zipName} (${files.length} files)!`));
     }
 
     function renderWeeklyPipeline() {
@@ -2190,15 +2221,7 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
 
     function downloadFile(filename, content, mime) {
       const blob = new Blob([content], { type: mime });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(url), 500);
-      showToast('Downloaded ' + filename);
+      saveBlob(blob, filename, () => showToast('Downloaded ' + filename));
     }
 
     function applyTrendBlueprint(trendId) {
@@ -2219,6 +2242,27 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
     }
 
     // ==================== FREE LIVE BOOK DISCOVERY ====================
+    async function searchOpenLibrary(cleanQuery) {
+      const params = new URLSearchParams({
+        q: cleanQuery + ' subject:history',
+        limit: '10',
+        fields: 'title,author_name,first_publish_year,publisher,edition_count,key'
+      });
+      const response = await fetch('https://openlibrary.org/search.json?' + params.toString(), { headers: { 'Accept': 'application/json' } });
+      if (!response.ok) throw new Error('Catalogue request failed (' + response.status + ').');
+      const data = await response.json();
+      const docs = Array.isArray(data.docs) ? data.docs : [];
+      return docs.map(d => ({
+        volumeInfo: {
+          title: d.title,
+          authors: Array.isArray(d.author_name) ? d.author_name : undefined,
+          publishedDate: d.first_publish_year ? String(d.first_publish_year) : undefined,
+          publisher: Array.isArray(d.publisher) && d.publisher.length ? d.publisher[0] : undefined,
+          description: d.edition_count ? d.edition_count + ' editions listed in the Open Library catalogue.' : undefined,
+          infoLink: d.key ? 'https://openlibrary.org' + d.key : undefined
+        }
+      }));
+    }
     async function searchLiveBooks(query) {
       const status = document.getElementById('liveBookSearchStatus');
       const results = document.getElementById('liveBookResults');
@@ -2231,16 +2275,25 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       status.textContent = 'Searching the Google Books catalogue…';
       results.innerHTML = '';
       try {
-        const endpoint = 'https://www.googleapis.com/books/v1/volumes?q=' + encodeURIComponent(cleanQuery + ' subject:history') + '&maxResults=10&orderBy=relevance&printType=books';
-        const response = await fetch(endpoint, { headers: { 'Accept': 'application/json' } });
-        if (!response.ok) throw new Error('Catalogue request failed (' + response.status + ').');
-        const data = await response.json();
-        const items = Array.isArray(data.items) ? data.items : [];
+        let items = [];
+        let catalogueName = 'Google Books';
+        try {
+          const endpoint = 'https://www.googleapis.com/books/v1/volumes?q=' + encodeURIComponent(cleanQuery + ' subject:history') + '&maxResults=10&orderBy=relevance&printType=books';
+          const response = await fetch(endpoint, { headers: { 'Accept': 'application/json' } });
+          if (!response.ok) throw new Error('Catalogue request failed (' + response.status + ').');
+          const data = await response.json();
+          items = Array.isArray(data.items) ? data.items : [];
+        } catch (googleError) {
+          // Google Books limits requests made without an API key, so fall back to the free Open Library catalogue.
+          status.textContent = 'Google Books is busy, trying the Open Library catalogue…';
+          items = await searchOpenLibrary(cleanQuery);
+          catalogueName = 'Open Library';
+        }
         if (!items.length) {
           status.textContent = 'No catalogue matches found. Try a broader topic.';
           return;
         }
-        status.textContent = `Found ${items.length} catalogue records. Publication dates and descriptions are publisher/catalogue metadata—not sales or demand metrics.`;
+        status.textContent = `Found ${items.length} ${catalogueName} catalogue records. Publication dates and descriptions are publisher/catalogue metadata—not sales or demand metrics.`;
         results.innerHTML = items.map(item => {
           const v = item.volumeInfo || {};
           const title = v.title || 'Untitled';
@@ -2521,16 +2574,14 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       searchLiveBooks(document.getElementById('liveBookSearchInput').value);
       if (window.lucide) lucide.createIcons();
     });
-  </script>
 
-  <script>
-    if ("serviceWorker" in navigator) {
-      window.addEventListener("load", () => {
-        navigator.serviceWorker.register("/sw.js").catch((error) => {
-          console.warn("DAMPY offline support could not be enabled:", error);
-        });
+    // Offline support for the installed website. The Android app ships its files inside the APK and skips this.
+    if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.DampyAndroid) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(() => { /* offline mode is optional */ });
       });
     }
   </script>
+
 </body>
 </html>
