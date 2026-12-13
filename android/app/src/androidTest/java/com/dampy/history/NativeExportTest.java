@@ -110,7 +110,11 @@ public class NativeExportTest {
                       files.items.add(new File([await pdf.save()],'fixture-only.pdf',{type:'application/pdf'}));
                       document.getElementById(id).files=files.files;
                     }
-                    check('pubWrapReviewed');window.__dampyQaBundle='ready';
+                    set('pubStoryDescription','A synthetic history story used to test a single KDP review package on Android.');
+                    set('pubStoryKeywords','ancient history\\narchaeology sources\\nhistory illustration');
+                    check('pubWrapReviewed');
+                    const storyAck=document.getElementById('pubStoryReady');storyAck.checked=true;storyAck.dispatchEvent(new Event('change',{bubbles:true}));
+                    window.__dampyQaBundle='ready';
                   })().catch(e=>{window.__dampyQaBundle='fixture error: '+e.message;});
                   return 'started';
                 })()
