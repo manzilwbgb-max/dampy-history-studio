@@ -976,13 +976,14 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
           <img id="pubCoverPreview" class="hidden w-32 aspect-[2/3] object-cover rounded-lg border border-amber-500/30" alt="Cover artwork preview"/>
           <p class="text-xs text-slate-400">The app adds your title, subtitle and author to the uploaded image. If no image is supplied, it creates a typographic cover.</p>
           <div class="grid grid-cols-2 gap-2">
-            <label class="text-xs text-slate-400">Trim width (inches)<input id="pubTrimWidth" type="number" min="4" max="8.5" step="0.01" value="6" class="block w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 p-2 text-white"/></label>
-            <label class="text-xs text-slate-400">Trim height (inches)<input id="pubTrimHeight" type="number" min="6" max="11.69" step="0.01" value="9" class="block w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 p-2 text-white"/></label>
+            <label class="text-xs text-slate-400">Trim width (inches)<input id="pubTrimWidth" type="number" value="6" readonly class="block w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 p-2 text-white"/></label>
+            <label class="text-xs text-slate-400">Trim height (inches)<input id="pubTrimHeight" type="number" value="9" readonly class="block w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 p-2 text-white"/></label>
           </div>
           <div class="grid grid-cols-2 gap-2">
             <label class="text-xs text-slate-400">Paperback page count<input id="pubPageCount" type="number" min="24" max="830" value="128" class="block w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 p-2 text-white"/></label>
             <label class="text-xs text-slate-400">Paperback interior type<select id="pubInteriorType" class="block w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 p-2 text-white"><option value="premium">Premium Color</option><option value="standard">Standard Color</option><option value="white">Black &amp; White — White</option><option value="cream">Black &amp; White — Cream</option></select></label>
           </div>
+          <p class="text-xs text-slate-300">Print interior profile: 6 × 9 inches, no bleed. Print cover wraps still use their own KDP template and bleed. Kindle is reflowable, not 6 × 9.</p>
           <p id="pubSpineReadout" class="text-xs text-amber-200">Spine width will be calculated from the selected print type and page count.</p>
         </div>
       </div>
@@ -1017,6 +1018,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         <textarea id="pubAplusCopy" rows="3" class="w-full rounded-lg bg-slate-950 border border-slate-700 p-3 text-sm text-white" placeholder="Write A+ module headlines, image captions and comparison-table copy..."></textarea>
       </div>
       <div class="flex flex-col sm:flex-row gap-2">
+        <button type="button" id="pubExportEpub" class="dampy-outline rounded-xl px-5 py-3 text-sm font-bold">Download Kindle EPUB</button>
         <button type="button" id="pubGenerateZip" class="gold-btn rounded-xl px-5 py-3 text-sm font-extrabold">Generate publishing proof ZIP</button>
         <button type="button" id="pubSaveInputs" class="rounded-xl px-5 py-3 text-sm font-bold bg-slate-800 border border-slate-600 text-white">Save My Inputs on This Device</button>
       </div>
@@ -2962,8 +2964,8 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       return {
         manuscript: document.getElementById('pubManuscript').value.trim(),
         aplus: document.getElementById('pubAplusCopy').value.trim(),
-        trimW: Number(document.getElementById('pubTrimWidth').value),
-        trimH: Number(document.getElementById('pubTrimHeight').value),
+        trimW: 6,
+        trimH: 9,
         pages: Number(document.getElementById('pubPageCount').value),
         plateTarget: Number(document.getElementById('pubPlateTarget').value || 60),
         interior: document.getElementById('pubInteriorType').value,
@@ -3093,7 +3095,7 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       return '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html><html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en"><head><title>'+pubEsc(chapterTitle)+'</title><meta charset="utf-8"/></head><body><section epub:type="chapter" xmlns:epub="http://www.idpf.org/2007/ops"><h1>'+pubEsc(chapterTitle)+'</h1>'+paras+'</section></body></html>';
     }
     function pubBuildEpub(manuscript,coverJpg) {
-      const title=pubEsc(state.pkg.title),author=pubEsc(state.pkg.author),uid='urn:uuid:dampy-'+Date.now();
+      const title=pubEsc(state.pkg.title),author=pubEsc(state.pkg.author),uid=globalThis.crypto?.randomUUID?'urn:uuid:'+globalThis.crypto.randomUUID():'urn:dampy:'+Date.now();
       const chapters=pubSplitChapters(manuscript);
       const chapterFiles=chapters.map((c,i)=>({name:'OEBPS/chapter'+String(i+1).padStart(2,'0')+'.xhtml',data:pubXhtml(c.title,c.body)}));
       const manifestItems=chapters.map((c,i)=>'<item id="ch'+(i+1)+'" href="chapter'+String(i+1).padStart(2,'0')+'.xhtml" media-type="application/xhtml+xml"/>').join('');
@@ -3107,7 +3109,7 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       try { localStorage.setItem('dampy_pub_inputs',JSON.stringify({manuscript:document.getElementById('pubManuscript').value,aplus:document.getElementById('pubAplusCopy').value,trimW:document.getElementById('pubTrimWidth').value,trimH:document.getElementById('pubTrimHeight').value,pages:document.getElementById('pubPageCount').value,interior:document.getElementById('pubInteriorType').value,plateTarget:document.getElementById('pubPlateTarget').value,hcW:document.getElementById('pubHcWidth').value,hcH:document.getElementById('pubHcHeight').value,cover:pubCoverDataUrl,aplusAssets:pubAplusAssets})); showToast('Publishing inputs saved on this device.'); } catch(e){showToast('Storage full. Export your ZIP before closing.');}
     }
     function pubInit() {
-      try {const v=JSON.parse(localStorage.getItem('dampy_pub_inputs')||'{}'); for(const [id,key] of [['pubManuscript','manuscript'],['pubAplusCopy','aplus'],['pubTrimWidth','trimW'],['pubTrimHeight','trimH'],['pubPageCount','pages'],['pubInteriorType','interior'],['pubPlateTarget','plateTarget'],['pubHcWidth','hcW'],['pubHcHeight','hcH']]) if(v[key]!=null)document.getElementById(id).value=v[key]; pubCoverDataUrl=v.cover||'';pubAplusAssets=Array.isArray(v.aplusAssets)?v.aplusAssets:[]; if(pubCoverDataUrl){const im=document.getElementById('pubCoverPreview');im.src=pubCoverDataUrl;im.classList.remove('hidden');} pubRenderAplus();}catch(e){}
+      try {const v=JSON.parse(localStorage.getItem('dampy_pub_inputs')||'{}'); for(const [id,key] of [['pubManuscript','manuscript'],['pubAplusCopy','aplus'],['pubPageCount','pages'],['pubInteriorType','interior'],['pubPlateTarget','plateTarget'],['pubHcWidth','hcW'],['pubHcHeight','hcH']]) if(v[key]!=null)document.getElementById(id).value=v[key]; pubCoverDataUrl=v.cover||'';pubAplusAssets=Array.isArray(v.aplusAssets)?v.aplusAssets:[]; if(pubCoverDataUrl){const im=document.getElementById('pubCoverPreview');im.src=pubCoverDataUrl;im.classList.remove('hidden');} pubRenderAplus();}catch(e){}
       const refresh=()=>{const p=pubReadInputs();const spine=pubSpineWidth(p),coverW=2*p.trimW+spine+.25,coverH=p.trimH+.25;document.getElementById('pubSpineReadout').textContent='KDP formula: spine '+spine.toFixed(6)+' in • paperback wrap '+coverW.toFixed(6)+' × '+coverH.toFixed(3)+' in. Compare with the official KDP template before upload.';};
       ['pubPageCount','pubInteriorType'].forEach(id=>document.getElementById(id).addEventListener('input',refresh));
       document.getElementById('pubCoverUpload').addEventListener('change',e=>{const file=e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{pubCoverDataUrl=String(reader.result);const im=document.getElementById('pubCoverPreview');im.src=pubCoverDataUrl;im.classList.remove('hidden');};reader.readAsDataURL(file);});
@@ -3115,28 +3117,30 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       document.getElementById('pubPlateUpload').addEventListener('change',e=>{const incoming=Array.from(e.target.files||[]);incoming.forEach(file=>{if(pubPlateAssets.length>=200){showToast('Maximum 200 plate assets per book.');return;}const reader=new FileReader();reader.onload=()=>{const data=String(reader.result);const im=new Image();im.onload=()=>{pubPlateAssets.push({name:file.name,data,width:im.naturalWidth,height:im.naturalHeight,type:file.type});pubRenderPlates();};im.onerror=()=>showToast('Could not read image: '+file.name);im.src=data;};reader.readAsDataURL(file);});e.target.value='';});
       document.getElementById('pubSaveInputs').addEventListener('click',pubSaveLocal);
       document.getElementById('pubGenerateZip').addEventListener('click',pubGeneratePackage);
-      ['pubPlateTarget','pubTrimWidth'].forEach(id=>document.getElementById(id).addEventListener('input',pubRenderPlates));
+      document.getElementById('pubExportEpub').addEventListener('click',pubExportEpub);
+      ['pubPlateTarget','pubPageCount'].forEach(id=>document.getElementById(id).addEventListener('input',pubRenderPlates));
       refresh();pubRenderPlates();
     }
     // Measure the source pixels against the exact box used by the proof renderer.
-    function pubPlateBox(trimW) {
-      return {widthPx:Math.round(trimW*300)-Math.round(.5*300)-Math.round(.375*300),heightPx:Math.round(2.8*300)};
+    function pubPrintGutter(pages){return pages<=300?.5:pages<=500?.625:.75;}
+    function pubPlateBox(trimW,pages) {
+      return {widthPx:Math.round(trimW*300)-Math.round(pubPrintGutter(pages)*300)-Math.round(.375*300),heightPx:Math.round(2.8*300)};
     }
-    function pubPlatePpi(asset,trimW) {
-      const box=pubPlateBox(trimW);
+    function pubPlatePpi(asset,trimW,pages) {
+      const box=pubPlateBox(trimW,pages);
       return 300*Math.max(asset.width/box.widthPx,asset.height/box.heightPx);
     }
-    function pubSelectProofPlates(trimW,target) {
-      return pubPlateAssets.filter(a=>pubPlatePpi(a,trimW)>=300).slice(0,target);
+    function pubSelectProofPlates(trimW,target,pages) {
+      return pubPlateAssets.filter(a=>pubPlatePpi(a,trimW,pages)>=300).slice(0,target);
     }
     function pubRenderPlates(){
       const el=document.getElementById('pubPlateList'),status=document.getElementById('pubPlateStatus');if(!el||!status)return;
       const target=Number(document.getElementById('pubPlateTarget').value||60);
-      const trimW=Number(document.getElementById('pubTrimWidth').value)||6;
-      const qualified=pubSelectProofPlates(trimW,200).length;
+      const {trimW,pages}=pubReadInputs();
+      const qualified=pubSelectProofPlates(trimW,200,pages).length;
       status.textContent=pubPlateAssets.length+' images imported • '+qualified+' meet 300 PPI at proof placement • '+target+' required';
       status.className='text-xs '+(pubPlateAssets.length>=target&&qualified>=target?'text-emerald-300':'text-amber-200');
-      el.innerHTML=pubPlateAssets.map((a,i)=>'<div class="rounded-lg bg-slate-950 p-2"><img src="'+a.data+'" class="w-full aspect-[2/3] object-cover rounded" alt="Plate '+(i+1)+'"/><div class="text-[10px] text-slate-300 truncate mt-1">'+pubEsc(a.name)+'</div><div class="text-[10px] text-slate-500">'+a.width+'×'+a.height+' px • '+pubPlatePpi(a,trimW).toFixed(1)+' PPI at proof placement</div><button type="button" data-remove-plate="'+i+'" class="text-[10px] text-rose-300 mt-1">Remove</button></div>').join('');
+      el.innerHTML=pubPlateAssets.map((a,i)=>'<div class="rounded-lg bg-slate-950 p-2"><img src="'+a.data+'" class="w-full aspect-[2/3] object-cover rounded" alt="Plate '+(i+1)+'"/><div class="text-[10px] text-slate-300 truncate mt-1">'+pubEsc(a.name)+'</div><div class="text-[10px] text-slate-500">'+a.width+'×'+a.height+' px • '+pubPlatePpi(a,trimW,pages).toFixed(1)+' PPI at proof placement</div><button type="button" data-remove-plate="'+i+'" class="text-[10px] text-rose-300 mt-1">Remove</button></div>').join('');
       el.querySelectorAll('[data-remove-plate]').forEach(b=>b.addEventListener('click',()=>{pubPlateAssets.splice(Number(b.dataset.removePlate),1);pubRenderPlates();}));
     }
     function pubRenderAplus(){const el=document.getElementById('pubAplusList');if(!el)return;el.innerHTML=pubAplusAssets.map((a,i)=>'<div class="rounded-lg bg-slate-950 p-2"><img src="'+a.data+'" class="w-full aspect-video object-cover rounded" alt="A+ module '+(i+1)+'"/><div class="text-[10px] text-slate-300 truncate mt-1">'+pubEsc(a.name)+'</div><button type="button" data-remove-aplus="'+i+'" class="text-[10px] text-rose-300 mt-1">Remove</button></div>').join('');el.querySelectorAll('[data-remove-aplus]').forEach(b=>b.addEventListener('click',()=>{pubAplusAssets.splice(Number(b.dataset.removeAplus),1);pubRenderAplus();}));}
@@ -3145,14 +3149,14 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
     // this is a layout proof, not the final embedded-font KDP manuscript.
     async function pubBuildInteriorProof(p) {
       const target=Math.max(1,Math.min(200,Number(p.plateTarget)||60));
-      const qualified=pubSelectProofPlates(p.trimW,target);
+      const qualified=pubSelectProofPlates(p.trimW,target,p.pages);
       if(pubPlateAssets.length<target||qualified.length<target) {
         throw new Error('Print interior proof requires '+target+' imported images with at least 300 effective PPI at proof placement. Current: '+pubPlateAssets.length+' imported, '+qualified.length+' qualified.');
       }
       if(p.pages<75||p.pages>550) throw new Error('Print interior proof page count must be 75–550 for this profile.');
       if(target>Math.floor(p.pages/2)) throw new Error('Too few pages for '+target+' plates in this proof layout. Use at least '+(target*2)+' pages or reduce the plate target.');
       const pageW=Math.round(p.trimW*300),pageH=Math.round(p.trimH*300);
-      const plateBox=pubPlateBox(p.trimW);
+      const plateBox=pubPlateBox(p.trimW,p.pages);
       if(pageW<1200||pageH<1800) throw new Error('Trim dimensions are outside the supported proof range.');
       const words=String(p.manuscript||'').replace(/[#*_\x60]/g,' ').replace(/\s+/g,' ').trim().split(' ').filter(Boolean);
       const imagePageIndex=i=>i>0&&i%2===1&&((i-1)/2)<target;
@@ -3172,14 +3176,14 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
       obj(2,'<< /Type /Pages /Kids ['+kids+'] /Count '+p.pages+' >>');
       const fontPx=Math.round(11*300/72),leading=Math.round(14*300/72);
-      const margin=Math.round(.5*300),outside=Math.round(.375*300);
+      const margin=Math.round(pubPrintGutter(p.pages)*300),outside=Math.round(.375*300);
       for(let i=0;i<p.pages;i++){
         const canvas=document.createElement('canvas');canvas.width=pageW;canvas.height=pageH;
         const c=canvas.getContext('2d',{alpha:false});c.fillStyle='#fff';c.fillRect(0,0,pageW,pageH);
         const left=(i%2===0)?margin:outside,right=(i%2===0)?outside:margin;
         c.fillStyle='#222';c.textAlign='left';c.textBaseline='top';
         c.font='bold '+Math.round(fontPx*.82)+'px Georgia';
-        c.fillText(String(state.pkg.title||'Untitled').slice(0,90),left,Math.round(.24*300),pageW-left-right);
+        c.fillText(String(state.pkg.title||'Untitled').slice(0,90),left,Math.round(.30*300),pageW-left-right);
         let textTop=Math.round(.68*300);
         const isPlate=imagePageIndex(i);
         if(isPlate){
@@ -3206,7 +3210,7 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
         if(lines.length>maxLines) throw new Error('Manuscript text overflows page '+(i+1)+'. Reduce text or increase page count before export.');
         lines.forEach((ln,j)=>c.fillText(ln,left,textTop+j*leading,maxWidth));
         c.font=Math.round(fontPx*.72)+'px Arial';c.fillStyle='#666';c.textAlign='center';
-        c.fillText(String(i+1),pageW/2,pageH-Math.round(.34*300));
+        c.fillText(String(i+1),pageW/2,pageH-Math.round(.42*300));
         const jpeg=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('Could not encode interior page '+(i+1)+'.')),'image/jpeg',.88));
         const bytes=new Uint8Array(await jpeg.arrayBuffer());
         const pageObj=3+i*3,imageObj=pageObj+1,contentObj=pageObj+2;
@@ -3223,6 +3227,22 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       const total=chunks.reduce((a,b)=>a+b.length,0),out=new Uint8Array(total);let pos=0;
       chunks.forEach(b=>{out.set(b,pos);pos+=b.length;});
       return {data:out,pageCount:p.pages,widthIn:p.trimW,heightIn:p.trimH,renderDpi:300,platesUsed:qualified.length,selectedPlates:qualified,fontsEmbedded:false,bleed:false};
+    }
+
+    async function pubExportEpub(){
+      const p=pubReadInputs(), status=document.getElementById('pubStatus'), btn=document.getElementById('pubExportEpub');
+      if(!p.manuscript.trim()){status.textContent='Add your manuscript before exporting the Kindle EPUB.';return;}
+      btn.disabled=true;
+      try{
+        let bg=null;
+        if(pubCoverDataUrl){ bg=new Image(); await new Promise((resolve,reject)=>{bg.onload=resolve;bg.onerror=()=>reject(new Error('Cover artwork could not be read.'));bg.src=pubCoverDataUrl;}); }
+        const cover=pubCanvasJpeg(pubDrawCover(1600,2560,bg,true));
+        const epub=await pubBuildEpub(p.manuscript,cover);
+        const slug=(state.pkg.title||'dampy-book').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||'dampy-book';
+        saveBlob(new Blob([epub],{type:'application/epub+zip'}),slug+'.epub',()=>showToast('Kindle EPUB exported.'));
+        status.textContent='Kindle EPUB generated. Review the actual book in Kindle Previewer before KDP upload.';
+      }catch(err){status.textContent='Could not export Kindle EPUB: '+err.message;}
+      finally{btn.disabled=false;}
     }
 
     async function pubGeneratePackage() {
@@ -3267,7 +3287,7 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
         const validResearch=keywordResearch&&keywordResearch.title===state.pkg.title&&JSON.stringify(keywordResearch.phrases)===JSON.stringify(state.pkg.keywords);
         files.push({name:'07_MARKETING/KDP_Keyword_Draft.txt',data:['DAMPY KEYWORD DRAFT — MANUAL REVIEW REQUIRED',...state.pkg.keywords.map((k,i)=>(i+1)+'. '+k),'',validResearch?JSON.stringify(keywordResearch,null,2):'No matching marketplace evidence recorded.'].join('\n')});
         const chapterCount=pubSplitChapters(p.manuscript).length;
-        const packageStatus={status:'INCOMPLETE_NOT_KDP_UPLOAD_READY',profile:{trim:p.trimW+' x '+p.trimH+' inches',pages:p.pages,interior:p.interior,illustrationTarget:p.plateTarget},coverDimensions:{paperback:{spineIn:pbSpine,fullWidthIn:pbW,fullHeightIn:pbH,bleedIn:0.125,spineTextEligible:p.pages>79},hardcover:{fullWidthIn:p.hcW,fullHeightIn:p.hcH,officialTemplateVerified:false}},counts:{uploadedPlateImages:pubPlateAssets.length,highResolutionPlateImages:pubSelectProofPlates(p.trimW,200).length,platesUsedInProof:interiorProof.platesUsed,minimumPlacedPlatePpi:Math.round(Math.min(...interiorProof.selectedPlates.map(a=>pubPlatePpi(a,p.trimW)))*10)/10,aplusImages:pubAplusAssets.length,epubChapters:chapterCount},checks:{zipGenerated:true,epubStructured:true,printInteriorProofPdfsGenerated:true,printInteriorPdfsGenerated:false,interiorProofPages:interiorProof.pageCount,interiorRenderDpi:interiorProof.renderDpi,interiorFontsEmbedded:interiorProof.fontsEmbedded,officialPaperbackTemplateValidated:false,officialHardcoverTemplateApplied:false,kdpPreviewerValidated:false,amazonSubmission:false},blockingItems:['Interior PDFs are rasterized 300-DPI proof files, not final embedded-font production interiors.','Verify all documentary plates and their item-level source/licence records.','Apply current official KDP cover templates for the exact print specifications.','Validate EPUB and print files in Kindle Previewer / Print Previewer.','Review A+ assets and manually submit through Amazon A+ Content Manager.']};
+        const packageStatus={status:'INCOMPLETE_NOT_KDP_UPLOAD_READY',profile:{trim:p.trimW+' x '+p.trimH+' inches',pages:p.pages,interior:p.interior,interiorBleed:false,illustrationTarget:p.plateTarget},coverDimensions:{paperback:{spineIn:pbSpine,fullWidthIn:pbW,fullHeightIn:pbH,bleedIn:0.125,spineTextEligible:p.pages>79},hardcover:{fullWidthIn:p.hcW,fullHeightIn:p.hcH,officialTemplateVerified:false}},counts:{uploadedPlateImages:pubPlateAssets.length,highResolutionPlateImages:pubSelectProofPlates(p.trimW,200,p.pages).length,platesUsedInProof:interiorProof.platesUsed,minimumPlacedPlatePpi:Math.round(Math.min(...interiorProof.selectedPlates.map(a=>pubPlatePpi(a,p.trimW,p.pages)))*10)/10,aplusImages:pubAplusAssets.length,epubChapters:chapterCount},checks:{zipGenerated:true,epubStructured:true,printInteriorProofPdfsGenerated:true,printInteriorPdfsGenerated:false,interiorProofPages:interiorProof.pageCount,interiorRenderDpi:interiorProof.renderDpi,interiorFontsEmbedded:interiorProof.fontsEmbedded,officialPaperbackTemplateValidated:false,officialHardcoverTemplateApplied:false,kdpPreviewerValidated:false,amazonSubmission:false},blockingItems:['Interior PDFs are rasterized 300-DPI proof files, not final embedded-font production interiors.','Verify all documentary plates and their item-level source/licence records.','Apply current official KDP cover templates for the exact print specifications.','Validate EPUB and print files in Kindle Previewer / Print Previewer.','Review A+ assets and manually submit through Amazon A+ Content Manager.']};
         files.push({name:'PACKAGE_STATUS.json',data:JSON.stringify(packageStatus,null,2)});
         files.push({name:'README_KDP_VALIDATION.txt',data:'Generated by Dampy History KDP Studio. Default publishing profile: 6 x 9 inch trim, Premium Color, target 60 illustration plates. The plate manifest is a production plan, not 60 generated image files. Kindle EPUB contains the manuscript text supplied by the user. Paperback wrap dimensions use the current KDP Premium Color spine-width formula and place title/author on the front panel and title on the spine. The exact official KDP template, safe zones and barcode area still require final validation. Hardcover dimensions use the exact width/height manually entered from the KDP template; this generator does not apply the template hinge/wrap guide layer, so do not treat it as final upload-ready. Check both PDFs in KDP Print Previewer before publishing. The app creates 300-DPI rasterized interior proof PDFs using the imported plates and manuscript. These are not final embedded-font production interiors and are not guaranteed to pass KDP Print Previewer. Cover artwork is generated at 300 DPI nominal output; verify source image resolution and all safe areas. A+ images and copy are supplied for manual upload; this app does not publish A+ content.'});
         const zip=createZipBlob(files);
