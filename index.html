@@ -267,7 +267,13 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
 #kwSlots input{display:block;width:100%;margin-top:5px;padding:10px;min-height:44px;}
 #profitLab .dampy-check span{font-weight:750;font-size:20px;letter-spacing:-.03em;}
 
-  </style>
+  
+#view-publish [hidden]{display:none!important;}
+#view-publish input[type=checkbox]{flex:none;min-width:18px;min-height:18px;accent-color:#e6bc79;}
+#view-publish input[type=file]{max-width:100%;font-size:12px;}
+#view-publish button:disabled{opacity:.42;cursor:not-allowed;}
+#view-publish .dampy-check{overflow-wrap:anywhere;}
+</style>
 </head>
 <body class="min-h-screen flex flex-col">
 <header class="dampy-header">
@@ -284,7 +290,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
 <button type="button" data-tab="production" class="tab-pill" aria-current="false"><i data-lucide="package-check" aria-hidden="true"></i><span>Production</span></button><button id="dampyMore" class="dampy-more" type="button" aria-expanded="false" aria-label="More publishing tools"><i data-lucide="grid-2x2"></i><span>More</span></button><button type="button" data-tab="sources" class="tab-pill dampy-secondary" aria-current="false"><i data-lucide="library" aria-hidden="true"></i><span>Sources</span><span id="sourceCountBadge" class="ml-1 text-[10px]">7</span></button>
 <button type="button" data-tab="hype" class="tab-pill dampy-secondary" aria-current="false"><i data-lucide="megaphone" aria-hidden="true"></i><span>Marketing</span></button>
 <button type="button" data-tab="revenue" class="tab-pill dampy-secondary" aria-current="false"><i data-lucide="calculator" aria-hidden="true"></i><span>Royalties</span></button>
-<button type="button" data-tab="weekly" class="tab-pill dampy-secondary" aria-current="false"><i data-lucide="calendar-days" aria-hidden="true"></i><span>Pipeline</span></button></nav>
+<button type="button" data-tab="weekly" class="tab-pill dampy-secondary" aria-current="false"><i data-lucide="calendar-days" aria-hidden="true"></i><span>Pipeline</span></button><button type="button" data-tab="publish" class="tab-pill dampy-secondary" aria-current="false"><i data-lucide="shield-check" aria-hidden="true"></i><span>Publish</span></button></nav>
 
   <!-- Main Workspace -->
   <main class="dampy-main">
@@ -323,7 +329,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
 <section id="view-home" class="space-y-5">
 <div class="dampy-hero"><div class="dampy-eyebrow">Research → production → review</div><h2>Bring history to the page.</h2><p>Use a guided documentary publishing workflow, then verify the actual manuscript, images and print files before submitting to Amazon.</p><button type="button" class="gold-btn" data-dampy-go="production">Open production workspace <i data-lucide="arrow-right"></i></button></div>
 <div class="dampy-steps"><button type="button" class="dampy-tile" data-dampy-go="trends"><i data-lucide="search" aria-hidden="true"></i><strong>Discover topics</strong><span>Explore research leads and catalogue results.</span></button><button type="button" class="dampy-tile" data-dampy-go="sources"><i data-lucide="library" aria-hidden="true"></i><strong>Collect evidence</strong><span>Organize historical sources and references.</span></button><button type="button" class="dampy-tile" data-dampy-go="builder"><i data-lucide="book-open" aria-hidden="true"></i><strong>Build your book</strong><span>Develop the title, outline, description and keywords.</span></button><button type="button" class="dampy-tile" data-dampy-go="production"><i data-lucide="package-check" aria-hidden="true"></i><strong>Prepare files</strong><span>Import manuscript, artwork, illustrations and A+ assets.</span></button><button type="button" class="dampy-tile" data-dampy-go="hype"><i data-lucide="megaphone" aria-hidden="true"></i><strong>Plan your launch</strong><span>Prepare promotional copy and A+ module plans.</span></button><button type="button" class="dampy-tile" data-dampy-go="revenue"><i data-lucide="calculator" aria-hidden="true"></i><strong>Model royalties</strong><span>Compare illustrative format and KU scenarios.</span></button><button type="button" class="dampy-tile" data-dampy-go="weekly"><i data-lucide="calendar-days" aria-hidden="true"></i><strong>Manage pipeline</strong><span>Organize the next publishing projects.</span></button></div>
-<div class="dampy-readiness"><strong>Production readiness</strong><br>Planning exports and proof PDFs are available; final print files, rights verification, official cover templates and previewer approval are still required. No automatic Amazon submission.</div></section>
+<button type="button" class="dampy-tile" data-dampy-go="publish"><i data-lucide="shield-check" aria-hidden="true"></i><strong>Smart Publishing Assistant</strong><span>Final approval and desktop KDP handoff.</span></button><div class="dampy-readiness"><strong>Production readiness</strong><br>Planning exports and proof PDFs are available; final print files, rights verification, official cover templates and previewer approval are still required. No automatic Amazon submission.</div></section>
     <!-- ==================== TAB 1: TREND RADAR ==================== -->
     <section id="view-trends" class="space-y-6">
 <div class="surface-card rounded-2xl p-4 sm:p-6 space-y-4" id="keywordLab">
@@ -1004,12 +1010,49 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       </div>
       <div class="flex flex-col sm:flex-row gap-2">
         <button type="button" id="pubGenerateZip" class="gold-btn rounded-xl px-5 py-3 text-sm font-extrabold">Generate KDP Production ZIP</button>
-        <button type="button" id="pubSaveInputs" class="rounded-xl px-5 py-3 text-sm font-bold bg-slate-800 border border-slate-600 text-white">Save My Inputs on This Device</button>
+        <button type="button" data-dampy-go="publish" class="dampy-outline rounded-xl px-5 py-3">Continue to final approval</button><button type="button" id="pubSaveInputs" class="rounded-xl px-5 py-3 text-sm font-bold bg-slate-800 border border-slate-600 text-white">Save My Inputs on This Device</button>
       </div>
       <p id="pubStatus" class="text-xs text-slate-300" aria-live="polite">Files are generated in your browser. Before uploading, validate the print covers with KDP Print Previewer and the EPUB with Kindle Previewer.</p>
       <div class="text-xs text-amber-100/90 border border-amber-500/20 rounded-lg p-3">Important: paperback and hardcover cover PDFs are single-page wrap files. Hardcover output requires exact full-cover dimensions from the official KDP template. Print interior PDFs are not generated from the planning outline; use your final formatted manuscript and verify page count, margins, bleed and images before publication.</div>
     </section>
 
+<section id="view-publish" class="hidden space-y-5">
+<div class="dampy-hero"><div class="dampy-eyebrow">Final approval · secure handoff</div><h2>Smart Publishing Assistant</h2><p>Review the exact finished files, lock an approval record and export a desktop handoff. This assistant does not sign in, upload or publish to Amazon automatically.</p></div>
+<div class="dampy-readiness"><strong>Important:</strong> KDP supports book and cover uploads from a desktop or laptop. Use official Amazon KDP in your browser. Never provide your Amazon password, OTP or session cookies to DAMPY. A local approval is not an Amazon submission.</div>
+<div class="surface-card p-4 sm:p-6 space-y-4">
+  <div class="dampy-eyebrow">01 · final editions</div><h3 class="text-xl font-bold text-white">Attach final files</h3>
+  <p class="text-sm text-slate-300">Choose each edition to publish. Attach final externally validated files, not DAMPY rasterized interior proofs or placeholder covers. Basic signature checks and SHA-256 fingerprints do not replace EPUBCheck or Amazon Previewer.</p>
+  <div id="spaFormats" class="space-y-3"></div>
+  <div class="dampy-research-links"><a class="dampy-outline" href="https://kdp.amazon.com/en_US/help/topic/G200641240" target="_blank" rel="noopener noreferrer">KDP upload &amp; preview</a><a class="dampy-outline" href="https://kdp.amazon.com/cover-templates" target="_blank" rel="noopener noreferrer">Official cover templates</a><a class="dampy-outline" href="https://github.com/w3c/epubcheck" target="_blank" rel="noopener noreferrer">EPUBCheck (desktop)</a></div>
+</div>
+<div class="surface-card p-4 sm:p-6 space-y-4">
+  <div class="dampy-eyebrow">02 · metadata and compliance</div><h3 class="text-xl font-bold text-white">Review publication details</h3>
+  <div id="spaBook" class="dampy-readiness"></div>
+  <label class="block text-xs text-slate-300">Final book description (reviewed; plain text)<textarea id="spaDescription" class="block w-full mt-2 p-3" rows="5" maxlength="4000" placeholder="Enter the final, accurate customer-facing description. No unsupported claims or promotional links."></textarea></label>
+  <label class="block text-xs text-slate-300">AI-generated text, images or translations?<select id="spaAI" class="block w-full mt-2 p-3"><option value="">Choose disclosure</option><option value="yes">Yes — disclose the generated content on KDP</option><option value="no">No — no AI-generated content</option></select></label>
+  <label class="block text-xs text-slate-300">Kindle eBook KDP Select preference<select id="spaSelect" class="block w-full mt-2 p-3"><option value="">Choose</option><option value="yes">Enroll after confirming eligibility and digital exclusivity</option><option value="no">Do not enroll</option></select></label>
+  <label class="block text-xs text-slate-300">Final marketplace, territories, edition ISBN decisions and list prices<textarea id="spaPricing" rows="3" class="block w-full mt-2 p-3" placeholder="Record selected territories, prices, currency and ISBN choice for print editions."></textarea></label>
+  <div class="space-y-3" id="spaChecks">
+    <label class="flex gap-2 items-start text-sm"><input type="checkbox" id="spaRights">I hold publication rights and have reviewed the actual illustrations, their licenses, historical accuracy and credits.</label>
+    <label class="flex gap-2 items-start text-sm"><input type="checkbox" id="spaMetadata">I reviewed title, author, categories and seven relevant keyword phrases, matching all selected editions.</label>
+    <label class="flex gap-2 items-start text-sm"><input type="checkbox" id="spaPolicies">I reviewed the current KDP content, AI disclosure, pricing, ISBN and KDP Select requirements.</label>
+  </div>
+  <div class="dampy-research-links"><a class="dampy-outline" href="https://kdp.amazon.com/en_US/help/topic/G200672390" target="_blank" rel="noopener noreferrer">Content guidelines</a><a class="dampy-outline" href="https://kdp.amazon.com/en_US/help/topic/G201097560" target="_blank" rel="noopener noreferrer">Metadata guidelines</a></div>
+</div>
+<div class="surface-card p-4 sm:p-6 space-y-4">
+  <div class="dampy-eyebrow">03 · your approval</div><h3 class="text-xl font-bold text-white">Lock reviewed handoff</h3>
+  <p id="spaReadiness" class="dampy-readiness" role="status" aria-live="polite">No approval recorded.</p>
+  <button id="spaApprove" type="button" class="gold-btn rounded-xl px-4 py-3" disabled>Approve reviewed files for handoff</button>
+  <div class="dampy-research-links"><button id="spaExport" type="button" class="dampy-outline rounded-xl px-4 py-3" disabled>Export approved ZIP</button><button id="spaManifest" type="button" class="dampy-outline rounded-xl px-4 py-3" disabled>Export approval record only</button><a id="spaKdp" class="dampy-outline rounded-xl px-4 py-3" href="https://kdp.amazon.com/" target="_blank" rel="noopener noreferrer" hidden>Open official KDP</a></div>
+  <p id="spaExportStatus" class="text-xs text-slate-300" role="status">Export does not confirm that a file was saved or uploaded. ZIP handoff is limited to 64 MiB of input files on this device; larger files can be transferred individually with the approval record.</p>
+</div>
+<div class="surface-card p-4 sm:p-6 space-y-4">
+  <div class="dampy-eyebrow">04 · Amazon status journal</div><h3 class="text-xl font-bold text-white">Track each edition separately</h3>
+  <p class="text-sm text-slate-300">After handoff, use the KDP Bookshelf to upload, preview, approve and submit. If upload fails, leave it unconfirmed and retry from the official dashboard. Record the status you actually see, including errors. These are manual observations, never API confirmations.</p>
+  <div id="spaJournal" class="space-y-3"></div>
+  <div class="dampy-research-links"><a class="dampy-outline" href="https://kdp.amazon.com/en_US/help/topic/G200627450" target="_blank" rel="noopener noreferrer">Amazon book statuses</a><a class="dampy-outline" href="https://kdp.amazon.com/en_US/help/topic/G202187860" target="_blank" rel="noopener noreferrer">Publishing &amp; review</a></div>
+</div>
+</section>
   </main>
 
   <!-- Toast Notification -->
@@ -2211,7 +2254,122 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       dampyProfitRefresh();
     }
 
+
+    // Smart publishing assistant: local approval only; no Amazon credentials or private APIs.
+    const spaDefinitions=[
+      {key:'kindle',label:'Kindle eBook',manuscript:'.epub',cover:'.jpg,.jpeg',review:'I validated the final EPUB with EPUBCheck / Kindle Previewer and checked the final cover.'},
+      {key:'paperback',label:'Paperback',manuscript:'.pdf',cover:'.pdf',review:'I reviewed the final print PDF, embedded fonts, page count, margins, bleed and exact official paperback cover template.'},
+      {key:'hardcover',label:'Hardcover',manuscript:'.pdf',cover:'.pdf',review:'I reviewed the final print PDF, embedded fonts, page count, margins, bleed and exact official hardcover cover template.'}
+    ];
+    const spaFiles={};
+    let spaApproval=null,spaRevision=0,spaBusy=false,spaObserved=[];
+    const spaEl=id=>document.getElementById(id);
+    const spaSelected=()=>spaDefinitions.filter(d=>spaEl('spaUse-'+d.key).checked);
+    const spaText=id=>spaEl(id).value.trim();
+    function spaSnapshot(){
+      const p=state.pkg,profile=pubReadInputs();
+      return {book:{title:String(p.title||''),subtitle:String(p.subtitle||''),author:String(p.author||''),keywords:[...p.keywords],categories:[...p.categories]},printProfile:{trimWidth:profile.trimW,trimHeight:profile.trimH,pages:profile.pages,interior:profile.interior,plateTarget:profile.plateTarget},description:spaText('spaDescription'),aiGenerated:spaText('spaAI'),kdpSelect:spaText('spaSelect'),pricing:spaText('spaPricing'),editions:spaSelected().map(d=>({format:d.key,files:['manuscript','cover'].map(role=>{const a=spaFiles[d.key+'-'+role];return a?{role,name:a.file.name,bytes:a.file.size,sha256:a.hash}:null;})}))};
+    }
+    function spaProblems(){
+      const p=state.pkg,selected=spaSelected(),issues=[];
+      if(!selected.length)issues.push('Select at least one edition.');
+      for(const d of selected){
+        for(const role of ['manuscript','cover'])if(!spaFiles[d.key+'-'+role])issues.push(d.label+': attach checked final '+role+'.');
+        if(!spaEl('spaReview-'+d.key).checked)issues.push(d.label+': confirm final-file review.');
+      }
+      if(!String(p.title||'').trim()||!String(p.author||'').trim())issues.push('Book title and author required.');
+      const keys=p.keywords.map(k=>String(k).trim().toLowerCase());
+      if(keys.length!==7||keys.some(k=>!k||k.length>50)||new Set(keys).size!==7)issues.push('Review seven distinct keyword phrases (maximum 50 characters each).');
+      if(!p.categories.length)issues.push('Review categories.');
+      if(!spaText('spaDescription'))issues.push('Enter final description.');
+      if(!spaText('spaAI'))issues.push('Choose AI-generated content disclosure.');
+      if(selected.some(d=>d.key==='kindle')&&!spaText('spaSelect'))issues.push('Choose Kindle KDP Select preference.');
+      if(!spaText('spaPricing'))issues.push('Record final price, territory and ISBN decisions.');
+      for(const id of ['spaRights','spaMetadata','spaPolicies'])if(!spaEl(id).checked)issues.push('Complete all compliance checks.');
+      return [...new Set(issues)];
+    }
+    function spaRefresh(){
+      if(!spaEl('spaApprove'))return;
+      const p=state.pkg,issues=spaProblems(),snapshot=JSON.stringify(spaSnapshot());
+      if(spaApproval&&(spaApproval.snapshot!==snapshot||issues.length))spaApproval=null;
+      spaEl('spaBook').textContent=(p.title||'Untitled')+' · '+(p.author||'No author')+' | Keywords: '+p.keywords.join(' · ');
+      const ready=!!spaApproval;
+      spaEl('spaApprove').disabled=spaBusy||issues.length>0||ready;
+      spaEl('spaExport').disabled=spaBusy||!ready;
+      spaEl('spaManifest').disabled=spaBusy||!ready;
+      spaEl('spaKdp').hidden=!ready;
+      spaEl('spaReadiness').textContent=ready?'APPROVED FOR LOCAL HANDOFF — not uploaded or submitted to Amazon. Approval ID: '+spaApproval.id:issues.length?'BLOCKED: '+issues.join(' '):'Checks complete. Review the exact files and approve the local handoff.';
+    }
+    function spaInvalidate(){
+      spaRevision++;spaApproval=null;spaRefresh();
+    }
+    async function spaCheckFile(file,d,role){
+      if(!file||file.size<32)throw Error('Choose a nonempty final file.');
+      if(file.size>64*1024*1024)throw Error('File exceeds the 64 MiB device validation limit. Review and transfer it using desktop tools.');
+      if(/(?:PROOF_NOT_FINAL|QA_TEST_ONLY|SAMPLE_ONLY|PLACEHOLDER)/i.test(file.name))throw Error('Test, proof or placeholder filename rejected.');
+      const ext=file.name.toLowerCase().split('.').pop(),allowed=(role==='manuscript'?d.manuscript:d.cover).split(',').map(x=>x.slice(1));
+      if(!allowed.includes(ext))throw Error('Unexpected file extension for this edition.');
+      const buf=await file.arrayBuffer(),bytes=new Uint8Array(buf),text=(a,b)=>new TextDecoder().decode(bytes.subarray(a,b));
+      if(ext==='pdf'&&(text(0,5)!=='%PDF-'||!text(Math.max(0,bytes.length-4096),bytes.length).includes('%%EOF')))throw Error('PDF header or end marker missing.');
+      if(['jpg','jpeg'].includes(ext)&&(bytes[0]!==255||bytes[1]!==216||bytes[2]!==255||bytes[bytes.length-2]!==255||bytes[bytes.length-1]!==217))throw Error('JPEG signature invalid.');
+      if(ext==='epub'){
+        const v=new DataView(buf);
+        if(v.getUint32(0,true)!==0x04034b50||v.getUint16(8,true)!==0||v.getUint16(26,true)!==8||v.getUint16(28,true)!==0||text(30,38)!=='mimetype'||text(38,58)!=='application/epub+zip')throw Error('EPUB must begin with its uncompressed mimetype entry.');
+      }
+      if(!globalThis.crypto||!crypto.subtle)throw Error('Secure SHA-256 unavailable. Use a supported browser.');
+      const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buf)),b=>b.toString(16).padStart(2,'0')).join('');
+      return {file,hash};
+    }
+    function spaRecord(){
+      if(!spaApproval||spaApproval.snapshot!==JSON.stringify(spaSnapshot())||spaProblems().length)throw Error('Approval expired. Review current files again.');
+      return {schema:'dampy-kdp-handoff-v1',status:'APPROVED_FOR_LOCAL_HANDOFF_NOT_UPLOADED',approvalId:spaApproval.id,approvedAt:spaApproval.at,details:JSON.parse(spaApproval.snapshot),verification:'Basic file signatures and SHA-256; user-attested compliance and review; no Amazon upload or submission verified.'};
+    }
+    function spaRenderJournal(){
+      const root=spaEl('spaJournal');root.replaceChildren();
+      if(!spaObserved.length){const p=document.createElement('p');p.className='text-sm text-slate-400';p.textContent='No Amazon status observations recorded.';root.append(p);}
+      spaObserved.slice(-12).reverse().forEach(item=>{const card=document.createElement('div');card.className='dampy-check';const b=document.createElement('b');b.textContent=item.format+' · '+item.status+' (manual observation)';const p=document.createElement('p');p.className='text-xs text-slate-300';p.textContent=item.at+' | '+item.title+' | '+item.note;card.append(b,p);root.append(card);});
+    }
+    function spaInit(){
+      const root=spaEl('spaFormats');
+      root.innerHTML=spaDefinitions.map(d=>'<div class="dampy-check space-y-3"><label class="flex items-center gap-2"><input type="checkbox" id="spaUse-'+d.key+'" checked><strong>'+d.label+'</strong></label><div id="spaFields-'+d.key+'" class="space-y-2">'+['manuscript','cover'].map(role=>'<label class="block text-xs">Final '+role+'<input type="file" class="block w-full mt-1" id="spaFile-'+d.key+'-'+role+'" accept="'+(role==='manuscript'?d.manuscript:d.cover)+'"></label><p class="text-xs text-slate-400 break-words" id="spaFileStatus-'+d.key+'-'+role+'" role="status">No file attached.</p>').join('')+'<label class="flex items-start gap-2 text-xs"><input type="checkbox" id="spaReview-'+d.key+'">'+d.review+'</label></div></div>').join('');
+      try{const a=JSON.parse(localStorage.getItem('dampy_spa_observations')||'[]');if(Array.isArray(a))spaObserved=a;}catch(e){}
+      for(const d of spaDefinitions){
+        spaEl('spaUse-'+d.key).addEventListener('change',()=>{spaEl('spaFields-'+d.key).hidden=!spaEl('spaUse-'+d.key).checked;spaEl('spaReview-'+d.key).checked=false;spaInvalidate();});
+        spaEl('spaReview-'+d.key).addEventListener('change',spaInvalidate);
+        for(const role of ['manuscript','cover']){
+          const key=d.key+'-'+role,input=spaEl('spaFile-'+key),status=spaEl('spaFileStatus-'+key);let sequence=0;
+          input.addEventListener('change',async()=>{const seq=++sequence;delete spaFiles[key];spaEl('spaReview-'+d.key).checked=false;spaInvalidate();status.textContent='Checking file…';try{const result=await spaCheckFile(input.files[0],d,role);if(seq!==sequence)return;spaFiles[key]=result;status.textContent='Basic signature checked · '+result.file.name+' · '+result.file.size.toLocaleString()+' bytes · SHA-256 '+result.hash.slice(0,16)+'…';}catch(e){if(seq!==sequence)return;status.textContent='Rejected: '+e.message;}spaInvalidate();});
+        }
+      }
+      ['spaDescription','spaAI','spaSelect','spaPricing','spaRights','spaMetadata','spaPolicies'].forEach(id=>spaEl(id).addEventListener('input',spaInvalidate));
+      spaEl('spaApprove').addEventListener('click',()=>{
+        if(spaProblems().length||spaBusy)return spaRefresh();
+        spaApproval={id:crypto.randomUUID?crypto.randomUUID():Date.now().toString(36),at:new Date().toISOString(),snapshot:JSON.stringify(spaSnapshot())};
+        spaEl('spaExportStatus').textContent='Approval locked in this session. Export a copy before leaving; file attachments and approval are not retained after restart.';
+        spaRefresh();
+      });
+      spaEl('spaManifest').addEventListener('click',()=>{try{const record=spaRecord();saveBlob(new Blob([JSON.stringify(record,null,2)],{type:'application/json'}),'DAMPY-approved-handoff.json');spaEl('spaExportStatus').textContent='Approval record save requested. Confirm the file exists before transfer.';}catch(e){spaEl('spaExportStatus').textContent=e.message;}});
+      spaEl('spaExport').addEventListener('click',async()=>{
+        let revision=spaRevision;
+        try{
+          const record=spaRecord(),items=record.details.editions.flatMap(d=>d.files.map(a=>({format:d.format,...a})));
+          if(items.reduce((n,a)=>n+a.bytes,0)>64*1024*1024)throw Error('Total exceeds 64 MiB. Export the approval record and transfer original files separately.');
+          spaBusy=true;spaRefresh();
+          const files=[{name:'APPROVAL_RECORD.json',data:JSON.stringify(record,null,2)},{name:'DESKTOP_HANDOFF.txt',data:'Local approval only. Extract the ZIP on a desktop/laptop, sign into official KDP, upload each edition separately, use Previewer, resolve all errors, confirm pricing and publish manually. Do not upload this ZIP itself. Verify status on the KDP Bookshelf. A+ content is a separate workflow.'}];
+          for(const item of items){const a=spaFiles[item.format+'-'+item.role];if(!a||a.hash!==item.sha256)throw Error('File changed. Approve again.');files.push({name:item.format+'/'+item.role+'-'+item.name.replace(/[^a-zA-Z0-9._-]/g,'_'),data:new Uint8Array(await a.file.arrayBuffer())});}
+          if(revision!==spaRevision)throw Error('Inputs changed during export. Approve again.');
+          spaRecord();saveBlob(createZipBlob(files),'DAMPY-approved-desktop-handoff.zip');spaEl('spaExportStatus').textContent='ZIP save requested. Confirm the ZIP exists and extract it on your computer. Nothing has been uploaded to Amazon.';
+        }catch(e){spaEl('spaExportStatus').textContent='Export blocked: '+e.message;}finally{spaBusy=false;spaRefresh();}
+      });
+      const journal=spaEl('spaJournal');
+      const form=document.createElement('div');form.className='space-y-3';form.innerHTML='<label class="block text-xs">Edition<select id="spaJournalFormat" class="block w-full mt-1 p-3"><option>Kindle eBook</option><option>Paperback</option><option>Hardcover</option><option>A+ Content</option></select></label><label class="block text-xs">Observed status<select id="spaJournalState" class="block w-full mt-1 p-3"><option value="NOT_CONFIRMED">Not confirmed</option><option value="UPLOAD_FAILED">Upload failed</option><option value="UPLOAD_OBSERVED">Upload observed</option><option value="PREVIEW_ERROR">Preview error</option><option value="SUBMISSION_OBSERVED">Submission observed</option><option value="IN_REVIEW">In review (observed)</option><option value="LIVE_OBSERVED">Live (observed)</option></select></label><label class="block text-xs">Title ID / ASIN if available, exact status or error<textarea id="spaJournalNote" rows="3" class="block w-full mt-1 p-3"></textarea></label><button type="button" id="spaJournalSave" class="dampy-outline rounded-xl px-4 py-3">Save manual observation</button><p id="spaJournalStatus" class="text-xs" role="status"></p>';
+      journal.before(form);
+      spaEl('spaJournalSave').addEventListener('click',()=>{const note=spaText('spaJournalNote');if(!note){spaEl('spaJournalStatus').textContent='Record the exact Amazon status or error first.';return;}const item={format:spaText('spaJournalFormat'),status:spaText('spaJournalState'),title:state.pkg.title,note,at:new Date().toISOString(),verification:'USER_REPORTED_ONLY'};try{const next=[...spaObserved,item].slice(-100);localStorage.setItem('dampy_spa_observations',JSON.stringify(next));spaObserved=next;spaEl('spaJournalNote').value='';spaEl('spaJournalStatus').textContent='Saved as a manual observation, not verified by Amazon.';spaRenderJournal();}catch(e){spaEl('spaJournalStatus').textContent='Could not save the observation. Keep a separate record.';}});
+      spaRenderJournal();spaRefresh();
+    }
+
     const dampySections = {
+      publish:['08 / Publishing','Smart Publishing Assistant','Review actual final editions and create a secure desktop handoff.'],
       home:['Your studio','Publishing dashboard','Plan, prepare and validate a documentary book from one private workspace.'],
       trends:['01 / Research','Discover book topics','Explore sample concepts and public catalogue results. Verify demand independently.'],
       sources:['02 / Evidence','Research library','Collect, organize and check your source references.'],
@@ -2241,7 +2399,7 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       });
       ['dampySectionLabel','dampySectionTitle','dampySectionDescription'].forEach((id,i)=>document.getElementById(id).textContent=dampySections[tabId][i]);
       const nav=document.getElementById('dampyNav'), more=document.getElementById('dampyMore');
-      if(nav&&more){const secondary=['sources','hype','revenue','weekly'].includes(tabId);nav.classList.toggle('expanded',secondary);more.setAttribute('aria-expanded',String(secondary));}
+      if(nav&&more){const secondary=['sources','hype','revenue','weekly','publish'].includes(tabId);nav.classList.toggle('expanded',secondary);more.setAttribute('aria-expanded',String(secondary));}
       if (tabId === 'trends') renderTrends();
       if (tabId === 'sources') renderSources();
       if (tabId === 'builder') renderBuilder();
@@ -2249,6 +2407,7 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       if (tabId === 'revenue') renderRevenueSimulator();
       if (tabId === 'weekly') renderWeeklyPipeline();
       if (tabId === 'production') dampyRefreshReadiness();
+      if (tabId === 'publish') spaRefresh();
       renderHeaderAndBanner();
       if(window.lucide)lucide.createIcons();
       window.scrollTo(0,0);
@@ -2853,6 +3012,7 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       pubInit();
       dampyKeywordInit();
       dampyProfitInit();
+      spaInit();
       document.querySelectorAll('[data-dampy-go]').forEach(btn=>btn.addEventListener('click',()=>switchTab(btn.dataset.dampyGo)));
       const more=document.getElementById('dampyMore'),nav=document.getElementById('dampyNav');
       more.addEventListener('click',()=>{const open=nav.classList.toggle('expanded');more.setAttribute('aria-expanded',String(open));});
