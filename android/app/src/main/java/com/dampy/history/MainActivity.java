@@ -29,7 +29,9 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
-import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -56,18 +58,26 @@ public class MainActivity extends Activity {
     private static final String DEFAULT_BACKGROUND = "#0B0F17";
 
     private WebView webView;
-    private byte[] pendingFileBytes;
+    private static final String STAGED_EXPORT_PREFIX = "dampy-out-";
+    private static final long STAGED_EXPORT_TTL = 24L * 60 * 60 * 1000;
+    private File pendingFile;
     private String pendingFileName;
     private ValueCallback<Uri[]> pendingFilePicker;
+    private boolean copyingExport;
+    private boolean retainedForRecreation;
 
-    // A large file (such as the complete KDP ZIP) arrives from the page in pieces.
-    private ByteArrayOutputStream incomingFile;
+    // Bounded bridge messages are written to a private cache file, not held in the heap.
+    private File incomingPath;
+    private FileOutputStream incomingFile;
+    private long incomingBytes;
     private String incomingFileName;
     private String incomingFileType;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        restorePendingExport(savedInstanceState);
+        pruneStaleExports();
 
         boolean debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
         WebView.setWebContentsDebuggingEnabled(debuggable);
@@ -169,6 +179,13 @@ public class MainActivity extends Activity {
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
+        synchronized (this) {
+            if (pendingFile != null) {
+                outState.putString("dampy_pending_export_file", pendingFile.getName());
+                outState.putString("dampy_pending_export_name", pendingFileName);
+                retainedForRecreation = true;
+            }
+        }
         if (webView != null) {
             webView.saveState(outState);
         }
@@ -186,6 +203,11 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        synchronized (this) {
+            discardIncoming();
+            if (!retainedForRecreation || isFinishing()) deleteStaged(pendingFile);
+            pendingFile = null;
+        }
         if (webView != null) {
             webView.removeJavascriptInterface("DampyAndroid");
             webView.destroy();
@@ -205,24 +227,45 @@ public class MainActivity extends Activity {
         if (requestCode != REQUEST_SAVE_FILE) {
             return;
         }
-        byte[] bytes = pendingFileBytes;
-        String name = pendingFileName;
-        pendingFileBytes = null;
-        pendingFileName = null;
-        if (resultCode != RESULT_OK || data == null || data.getData() == null || bytes == null) {
-            Toast.makeText(this, "Save cancelled", Toast.LENGTH_SHORT).show();
+        final File staged;
+        final String name;
+        final Uri destination = data == null ? null : data.getData();
+        synchronized (this) {
+            staged = pendingFile;
+            name = pendingFileName;
+            pendingFile = null;
+            pendingFileName = null;
+            retainedForRecreation = false;
+            if (resultCode == RESULT_OK && destination != null && staged != null) copyingExport = true;
+        }
+        if (resultCode != RESULT_OK || destination == null || staged == null) {
+            deleteStaged(staged);
+            showLongToast(resultCode == RESULT_OK ? "The staged export is no longer available. Export again." : "Save cancelled");
             return;
         }
-        try (OutputStream out = getContentResolver().openOutputStream(data.getData())) {
-            if (out == null) {
-                throw new IOException("Could not open the chosen location");
+        new Thread(() -> {
+            boolean complete = false;
+            try (InputStream in = new FileInputStream(staged);
+                 OutputStream out = getContentResolver().openOutputStream(destination, "w")) {
+                if (out == null) throw new IOException("Could not open the chosen destination");
+                byte[] buf = new byte[64 * 1024];
+                int read;
+                while ((read = in.read(buf)) != -1) out.write(buf, 0, read);
+                out.flush();
+                complete = true;
+            } catch (IOException | SecurityException e) {
+                complete = false;
+                Log.e(TAG, "Could not write the selected export", e);
+                showLongToast("Could not finish saving the file. Check the destination and try again.");
+            } finally {
+                deleteStaged(staged);
+                synchronized (MainActivity.this) { copyingExport = false; }
             }
-            out.write(bytes);
-            Toast.makeText(this, "Saved " + name, Toast.LENGTH_SHORT).show();
-        } catch (IOException e) {
-            Log.e(TAG, "Saving " + name + " failed", e);
-            Toast.makeText(this, "Could not save " + name + ": " + e.getMessage(), Toast.LENGTH_LONG).show();
-        }
+            if (complete) {
+                Log.i(TAG, "DAMPY_EXPORT_SAVED");
+                showLongToast("Saved " + name);
+            }
+        }, "DampyExportCopy").start();
     }
 
     private void deliverPickedFiles(int resultCode, Intent data) {
@@ -246,22 +289,61 @@ public class MainActivity extends Activity {
         callback.onReceiveValue(result);
     }
 
-    private void askWhereToSave(byte[] bytes, String fileName, String mimeType) {
-        final String safeName = sanitizeFileName(fileName);
-        final String type = (mimeType == null || mimeType.isEmpty()) ? "application/octet-stream" : mimeType;
+    private void restorePendingExport(Bundle state) {
+        if (state == null) return;
+        String file = state.getString("dampy_pending_export_file");
+        if (file == null || !file.matches("dampy-out-[0-9]+[.]tmp")) return;
+        File candidate = new File(getCacheDir(), file);
+        if (candidate.isFile() && candidate.length() > 0 && candidate.length() <= MAX_EXPORT_BYTES) {
+            pendingFile = candidate;
+            pendingFileName = sanitizeFileName(state.getString("dampy_pending_export_name"));
+        }
+    }
+
+    private void pruneStaleExports() {
+        File[] files = getCacheDir().listFiles();
+        if (files == null) return;
+        long olderThan = System.currentTimeMillis() - STAGED_EXPORT_TTL;
+        for (File f : files) {
+            if (f.getName().startsWith(STAGED_EXPORT_PREFIX) && !f.equals(pendingFile)
+                    && f.isFile() && f.lastModified() < olderThan) deleteStaged(f);
+        }
+    }
+
+    private static void deleteStaged(File file) {
+        if (file != null && file.exists() && !file.delete()) Log.w(TAG, "Could not clean a cached export");
+    }
+
+    // Caller holds MainActivity's lock.
+    private void discardIncoming() {
+        if (incomingFile != null) {
+            try { incomingFile.close(); } catch (IOException ignored) { }
+        }
+        incomingFile = null;
+        deleteStaged(incomingPath);
+        incomingPath = null;
+        incomingBytes = 0;
+        incomingFileName = null;
+        incomingFileType = null;
+    }
+
+    private void promptForStagedExport(File staged, String title, String mime) {
         runOnUiThread(() -> {
-            pendingFileBytes = bytes;
-            pendingFileName = safeName;
+            synchronized (MainActivity.this) {
+                if (pendingFile != staged || isFinishing() || isDestroyed()) return;
+            }
             Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
-            intent.setType(type);
-            intent.putExtra(Intent.EXTRA_TITLE, safeName);
+            intent.setType(mime);
+            intent.putExtra(Intent.EXTRA_TITLE, title);
             try {
                 startActivityForResult(intent, REQUEST_SAVE_FILE);
-            } catch (ActivityNotFoundException e) {
-                pendingFileBytes = null;
-                pendingFileName = null;
-                Toast.makeText(MainActivity.this, "No app available to save files", Toast.LENGTH_LONG).show();
+            } catch (ActivityNotFoundException | SecurityException e) {
+                synchronized (MainActivity.this) {
+                    if (pendingFile == staged) { pendingFile = null; pendingFileName = null; }
+                }
+                deleteStaged(staged);
+                showLongToast("Android could not open a file-saving app.");
             }
         });
     }
@@ -283,61 +365,85 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void saveFile(String fileName, String mimeType, String base64Data) {
-            final byte[] bytes;
-            if (base64Data == null || base64Data.length() > (long) MAX_EXPORT_BYTES * 4 / 3 + 8) { showLongToast("Export exceeds the device safety limit"); return; }
-            try {
-                bytes = Base64.decode(base64Data, Base64.DEFAULT);
-            } catch (IllegalArgumentException e) {
-                showLongToast("Could not read the file to save");
+            // Compatibility path for small exports; the current web app always uses chunks.
+            if (base64Data == null || base64Data.length() > 1024 * 1024) {
+                showLongToast("Use the current DAMPY exporter for larger files.");
                 return;
             }
-            askWhereToSave(bytes, fileName, mimeType);
+            if (beginFile(fileName, mimeType) && appendFile(base64Data)) finishFile();
         }
 
         @JavascriptInterface
-        public void beginFile(String fileName, String mimeType) {
+        public boolean beginFile(String fileName, String mimeType) {
             synchronized (MainActivity.this) {
-                incomingFile = new ByteArrayOutputStream();
-                incomingFileName = fileName;
-                incomingFileType = mimeType;
+                if (incomingFile != null || pendingFile != null || copyingExport || isDestroyed()) {
+                    showLongToast("Finish or cancel the current export before starting another.");
+                    return false;
+                }
+                try {
+                    incomingPath = File.createTempFile(STAGED_EXPORT_PREFIX, ".tmp", getCacheDir());
+                    incomingFile = new FileOutputStream(incomingPath);
+                    incomingFileName = sanitizeFileName(fileName);
+                    incomingFileType = (mimeType == null || mimeType.isEmpty()) ? "application/octet-stream" : mimeType;
+                    incomingBytes = 0;
+                    return true;
+                } catch (IOException e) {
+                    discardIncoming();
+                    showLongToast("Not enough local storage to prepare the export.");
+                    return false;
+                }
             }
         }
 
         @JavascriptInterface
         public boolean appendFile(String base64Chunk) {
             synchronized (MainActivity.this) {
-                if (incomingFile == null) {
-                    return false;
-                }
+                if (incomingFile == null) return false;
                 try {
-                    if (base64Chunk == null || base64Chunk.length() > 1024 * 1024) throw new IllegalArgumentException("Chunk too large");
-                    byte[] part = Base64.decode(base64Chunk, Base64.DEFAULT);
-                    if ((long) incomingFile.size() + part.length > MAX_EXPORT_BYTES) throw new IllegalArgumentException("Export too large");
-                    incomingFile.write(part, 0, part.length);
+                    if (base64Chunk == null || base64Chunk.length() > 1024 * 1024)
+                        throw new IllegalArgumentException("Chunk too large");
+                    byte[] bytes = Base64.decode(base64Chunk, Base64.DEFAULT);
+                    if (incomingBytes + bytes.length > MAX_EXPORT_BYTES)
+                        throw new IllegalArgumentException("Export too large");
+                    incomingFile.write(bytes);
+                    incomingBytes += bytes.length;
                     return true;
-                } catch (IllegalArgumentException | OutOfMemoryError e) {
-                    incomingFile = null;
-                    showLongToast("The file is too large to save on this phone");
+                } catch (IOException | IllegalArgumentException | OutOfMemoryError e) {
+                    discardIncoming();
+                    showLongToast("Could not stage this export. Check storage or reduce the file size.");
                     return false;
                 }
             }
         }
 
         @JavascriptInterface
+        public void abortFile() {
+            synchronized (MainActivity.this) { discardIncoming(); }
+        }
+
+        @JavascriptInterface
         public void finishFile() {
-            byte[] bytes;
-            String name;
-            String type;
+            final File staged;
+            final String name;
+            final String mime;
             synchronized (MainActivity.this) {
-                if (incomingFile == null) {
-                    return;
-                }
-                try { bytes = incomingFile.toByteArray(); } catch (OutOfMemoryError e) { incomingFile = null; showLongToast("Not enough memory to finish export"); return; }
+                if (incomingFile == null) return;
+                if (incomingBytes == 0) { discardIncoming(); showLongToast("Empty export."); return; }
+                try { incomingFile.close(); }
+                catch (IOException e) { discardIncoming(); showLongToast("Could not finish staging the export."); return; }
+                staged = incomingPath;
                 name = incomingFileName;
-                type = incomingFileType;
+                mime = incomingFileType;
                 incomingFile = null;
+                incomingPath = null;
+                incomingBytes = 0;
+                incomingFileName = null;
+                incomingFileType = null;
+                pendingFile = staged;
+                pendingFileName = name;
+                retainedForRecreation = false;
             }
-            askWhereToSave(bytes, name, type);
+            promptForStagedExport(staged, name, mime);
         }
 
         @JavascriptInterface
