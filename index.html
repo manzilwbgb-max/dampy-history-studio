@@ -1649,21 +1649,23 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
     function saveBlob(blob, filename, onDone) {
       const bridge = window.DampyAndroid;
       if (bridge && typeof bridge.beginFile === 'function') {
-        // Send the file to the app in pieces so large ZIPs do not overload the phone's memory.
-        blob.arrayBuffer().then(buffer => {
-          const bytes = new Uint8Array(buffer);
+        // Stage bounded slices without allocating a second whole-file ArrayBuffer on Android.
+        (async()=>{
           const CHUNK = 384 * 1024;
-          bridge.beginFile(filename, blob.type || 'application/octet-stream');
-          for (let pos = 0; pos < bytes.length; pos += CHUNK) {
-            const part = bytes.subarray(pos, Math.min(pos + CHUNK, bytes.length));
-            let binary = '';
-            for (let i = 0; i < part.length; i += 8192) {
-              binary += String.fromCharCode.apply(null, part.subarray(i, Math.min(i + 8192, part.length)));
+          if(bridge.beginFile(filename,blob.type||'application/octet-stream')===false)return;
+          try{
+            for(let pos=0;pos<blob.size;pos+=CHUNK){
+              const part=new Uint8Array(await blob.slice(pos,pos+CHUNK).arrayBuffer());
+              let binary='';
+              for(let i=0;i<part.length;i+=8192)binary+=String.fromCharCode.apply(null,part.subarray(i,i+8192));
+              if(bridge.appendFile(btoa(binary))===false)return;
             }
-            if (bridge.appendFile(btoa(binary)) === false) return;
+            bridge.finishFile();
+          }catch(e){
+            if(typeof bridge.abortFile==='function')bridge.abortFile();
+            showToast('Could not prepare '+filename+' for saving: '+e.message);
           }
-          bridge.finishFile();
-        }).catch(e => showToast('Could not prepare ' + filename + ' for saving: ' + e.message));
+        })();
         return;
       }
       if (bridge && typeof bridge.saveFile === 'function') {
