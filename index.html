@@ -2743,7 +2743,8 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
     async function pubGeneratePackage() {
       const p=pubReadInputs(),status=document.getElementById('pubStatus');
       if(!p.manuscript){showToast('Paste the finished manuscript before creating the EPUB.');return;}
-      if(p.plateTarget<12||p.plateTarget>200){showToast('Illustration target must be between 12 and 200.');return;}\n      if(p.pages<24||p.pages>830||p.trimW<4||p.trimW>8.5||p.trimH<6||p.trimH>11.69){showToast('Check trim size and page count.');return;}
+      if(p.plateTarget<12||p.plateTarget>200){showToast('Illustration target must be between 12 and 200.');return;}
+      if(p.pages<24||p.pages>830||p.trimW<4||p.trimW>8.5||p.trimH<6||p.trimH>11.69){showToast('Check trim size and page count.');return;}
       if(p.pages<75){showToast('Hardcover requires at least 75 pages. Increase page count or omit hardcover.');return;}
       if(!(p.hcW>0&&p.hcH>0)){showToast('Enter the exact full hardcover width and height from the official KDP template first.');return;}
       status.textContent='Generating cover artwork, EPUB and print PDFs…';
