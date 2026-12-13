@@ -117,3 +117,17 @@ with zipfile.ZipFile(archive) as z:
     }
     (root / "package-inspection.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report, indent=2))
+
+# Review bundle is not publication; verify separate interior/cover files and manual handoff.
+review_zip = root / "assembled-review.zip"
+with zipfile.ZipFile(review_zip) as review:
+    assert review.testzip() is None
+    report = json.loads(review.read("PACKAGE_REVIEW.json"))
+    assert report["status"] == "FILES_ASSEMBLED_MANUAL_KDP_REVIEW_REQUIRED"
+    assert report["amazonSubmitted"] is False
+    assert report["kindle"]["plates"] == 60 and report["print"]["plates"] == 60
+    for member in ("02_PAPERBACK/Interior_6x9_No_Bleed.pdf", "02_PAPERBACK/Cover_Full_Wrap.pdf", "03_HARDCOVER/Interior_6x9_No_Bleed.pdf", "03_HARDCOVER/Cover_Full_Wrap.pdf"):
+        assert review.read(member).startswith(b"%PDF-")
+    assert review.read("02_PAPERBACK/Cover_Full_Wrap.pdf") != review.read("03_HARDCOVER/Cover_Full_Wrap.pdf")
+    assert "01_KINDLE/Book.epub" in review.namelist()
+    (root / "assembled-review.epub").write_bytes(review.read("01_KINDLE/Book.epub"))
