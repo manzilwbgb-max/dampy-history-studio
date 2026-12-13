@@ -972,6 +972,9 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
           <h3 class="font-bold text-amber-200">1. Manuscript for Kindle EPUB</h3>
           <label class="block text-xs text-slate-400">Book body / manuscript text</label>
           <textarea id="pubManuscript" rows="9" class="w-full rounded-lg bg-slate-950 border border-slate-700 p-3 text-sm text-white" placeholder="Paste your complete, proofread manuscript here. Use a blank line between paragraphs."></textarea>
+        <label class="block text-xs text-slate-300">Verified chapter sources (one per line: Chapter index | citation | HTTPS source URL)</label>
+        <textarea id="pubReferences" rows="5" class="block w-full p-3 rounded-lg" placeholder="1 | Author, Title, year, page | https://example.org/source"></textarea>
+        <p class="text-xs text-slate-300">Use the manuscript order (including an opening section if present). Sources appear after their chapter and in a bibliography. This editor does not invent or independently verify citations.</p><p id="pubReferenceOrder" class="text-xs break-words"></p>
           <p class="text-xs text-slate-400">The EPUB will contain your supplied manuscript, title page, navigation and cover. An outline alone is not a finished book.</p>
         </div>
         <div class="surface-card rounded-xl p-4 space-y-3">
@@ -1020,8 +1023,9 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       <div class="surface-card rounded-xl p-4 space-y-3">
         <h3 class="font-bold text-amber-200">5. A+ Content Manager</h3>
         <p class="text-xs text-slate-400">Upload your own A+ module images. The ZIP will include the original images and an editable module plan/HTML draft. Upload the images and build the modules in Amazon's A+ Content Manager; the app cannot publish A+ content to Amazon automatically.</p>
-        <input id="pubAplusUpload" type="file" accept="image/jpeg,image/png,image/webp" multiple class="w-full text-xs text-slate-300"/>
-        <div id="pubAplusList" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+        <input id="pubAplusUpload" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" multiple class="w-full text-xs text-slate-300"/>
+        <p class="text-xs text-slate-300">Choose a layout, module number and descriptive alt text for every image. Review exports use RGB JPEG under 2 MB.</p>
+        <div id="pubAplusList" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
         <textarea id="pubAplusCopy" rows="3" class="w-full rounded-lg bg-slate-950 border border-slate-700 p-3 text-sm text-white" placeholder="Write A+ module headlines, image captions and comparison-table copy..."></textarea>
       </div>
       <div class="surface-card rounded-xl p-4 space-y-3">
@@ -1034,6 +1038,13 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         <label class="flex items-start gap-2 text-xs text-slate-300"><input type="checkbox" id="pubAplusReviewed"> I checked A+ copy, alt text and image sizes against the intended Amazon modules.</label>
         <label class="flex items-start gap-2 text-xs text-slate-300"><input type="checkbox" id="pubWrapReviewed"> I used the separate official templates for this exact page count, paper and bindings and removed the reference guides from the PDFs.</label>
         <button type="button" id="pubExportReviewBundle" class="dampy-outline rounded-xl px-5 py-3 text-sm font-bold">Assemble KDP review ZIP</button>
+      </div>
+      <div class="surface-card rounded-xl p-4 space-y-2">
+        <h3 class="font-bold text-amber-200">Optional KDP Select review</h3>
+        <p class="text-xs text-slate-300">This is a free, separate Kindle enrollment, not a print setting. Confirm eligibility and current digital exclusivity terms in Amazon before enrolling. The app does not enroll or submit.</p>
+        <label class="flex gap-2 items-start text-xs"><input id="pubSelectIntent" type="checkbox"> Include Select preparation in the review notes</label>
+        <label class="flex gap-2 items-start text-xs"><input id="pubSelectReviewed" type="checkbox"> I reviewed current eligibility, digital distribution rights, and exclusivity terms.</label>
+        <a href="https://kdp.amazon.com/en_US/help/topic/G200798990" target="_blank" rel="noopener noreferrer" class="text-xs underline">Official KDP Select rules</a>
       </div>
       <div class="flex flex-col sm:flex-row gap-2">
         <button type="button" id="pubExportPrintInterior" class="dampy-outline rounded-xl px-5 py-3 text-sm font-bold">Build 6 × 9 print interior</button>
@@ -2993,6 +3004,7 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
     function pubReadInputs() {
       return {
         manuscript: document.getElementById('pubManuscript').value.trim(),
+        references: document.getElementById('pubReferences').value.trim(),
         aplus: document.getElementById('pubAplusCopy').value.trim(),
         trimW: 6,
         trimH: 9,
@@ -3120,21 +3132,49 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       else if(preface.join('\n').trim() && chapters[0].title!=='Opening')chapters.unshift({title:'Opening',body:preface});
       return chapters.map((c,i)=>({title:c.title||('Chapter '+(i+1)),body:c.body.join('\n').trim(),index:i+1}));
     }
+    function pubParseSources(raw,chapters,required=false){
+      const grouped=chapters.map(()=>[]),all=[];
+      for(const [i,text] of String(raw||'').split(/\r?\n/).entries()){
+        if(!text.trim())continue;
+        const row=text.split('|').map(x=>x.trim()), ch=Number(row[0]);
+        if(row.length!==3||!Number.isInteger(ch)||ch<1||ch>chapters.length||row[1].length<6)throw Error('Reference line '+(i+1)+': use Chapter index | citation | HTTPS URL.');
+        let u;try{u=new URL(row[2]);}catch(e){throw Error('Reference line '+(i+1)+' has an invalid URL.');}
+        if(u.protocol!=='https:'||u.username||u.password)throw Error('Reference line '+(i+1)+' must contain a public HTTPS URL without credentials.');
+        const entry={chapter:ch,citation:row[1],url:u.href};grouped[ch-1].push(entry);all.push(entry);
+      }
+      if(required&&grouped.some(x=>!x.length))throw Error('Add at least one source for each manuscript section before assembling the KDP review ZIP.');
+      return {grouped,all};
+    }
+    function pubPrintChapters(p,requireAll=false){
+      const chapters=pubSplitChapters(p.manuscript),r=pubParseSources(p.references,chapters,requireAll);
+      const display=e=>e.citation+' — '+e.url;
+      const out=chapters.map((x,i)=>({...x,body:x.body+(r.grouped[i].length?'\n\nReferences\n\n'+r.grouped[i].map(display).join('\n\n'):'')}));
+      if(r.all.length)out.push({title:'Bibliography',body:r.all.map(x=>'Chapter '+x.chapter+' · '+display(x)).join('\n\n'),appendix:true});
+      return out;
+    }
     function pubXhtml(chapterTitle,text,figures='') {
       const paras=String(text||'').split(/\n\s*\n/).filter(p=>p.trim()).map(p=>'<p>'+pubEsc(p.trim()).replace(/\n/g,'<br/>')+'</p>').join('');
       return '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html><html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en"><head><title>'+pubEsc(chapterTitle)+'</title><meta charset="utf-8"/></head><body><section epub:type="chapter" xmlns:epub="http://www.idpf.org/2007/ops"><h1>'+pubEsc(chapterTitle)+'</h1>'+paras+figures+'</section></body></html>';
     }
-    async function pubBuildEpub(manuscript,coverJpg,plates=[]) {
+    async function pubBuildEpub(manuscript,coverJpg,plates=[],references='',requireAll=false) {
       const title=pubEsc(state.pkg.title),author=pubEsc(state.pkg.author),uid=globalThis.crypto?.randomUUID?'urn:uuid:'+globalThis.crypto.randomUUID():'urn:dampy:'+Date.now();
       const chapters=pubSplitChapters(manuscript);
+      const sourceData=pubParseSources(references,chapters,requireAll);
+      const storyCount=chapters.length;
+      if(sourceData.all.length)chapters.push({title:'Bibliography',body:'',appendix:true});
+      const refsList=records=>records.length?'<ol>'+records.map(x=>'<li>'+pubEsc(x.citation)+' <a href="'+pubEsc(x.url)+'">Source</a></li>').join('')+'</ol>':'';
       const figures=[];
       for(let i=0;i<plates.length;i++){
         const caption=pubEsc(plates[i].caption.trim()), href='images/plate-'+String(i+1).padStart(3,'0')+'.jpg';
         const data=await pubPreparePrintJpeg(plates[i],1280);
         figures.push({href,data,html:'<figure><img src="'+href+'" alt="'+caption+'" style="max-width:100%; height:auto;"/><figcaption>'+caption+'</figcaption></figure>'});
       }
-      const chapterFiles=chapters.map((c,i)=>({name:'OEBPS/chapter'+String(i+1).padStart(2,'0')+'.xhtml',data:pubXhtml(c.title,c.body,
-        figures.slice(Math.floor(i*figures.length/chapters.length),Math.floor((i+1)*figures.length/chapters.length)).map(x=>x.html).join(''))}));
+      const chapterFiles=chapters.map((c,i)=>{
+        const body=c.appendix?refsList(sourceData.all.map(x=>({...x,citation:'Chapter '+x.chapter+' · '+x.citation}))):
+          figures.slice(Math.floor(i*figures.length/storyCount),Math.floor((i+1)*figures.length/storyCount)).map(x=>x.html).join('')+
+          (sourceData.grouped[i].length?'<section><h2>References</h2>'+refsList(sourceData.grouped[i])+'</section>':'');
+        return {name:'OEBPS/chapter'+String(i+1).padStart(2,'0')+'.xhtml',data:pubXhtml(c.title,c.body,body)};
+      });
       const manifestItems=chapters.map((c,i)=>'<item id="ch'+(i+1)+'" href="chapter'+String(i+1).padStart(2,'0')+'.xhtml" media-type="application/xhtml+xml"/>').join('');
       const spineItems=chapters.map((c,i)=>'<itemref idref="ch'+(i+1)+'"/>').join('');
       const tocItems=chapters.map((c,i)=>'<li><a href="chapter'+String(i+1).padStart(2,'0')+'.xhtml">'+pubEsc(c.title)+'</a></li>').join('');
@@ -3143,15 +3183,27 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       return createZipBlob([{name:'mimetype',data:'application/epub+zip'},{name:'META-INF/container.xml',data:'<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'},{name:'OEBPS/content.opf',data:opf},{name:'OEBPS/nav.xhtml',data:nav}].concat(chapterFiles,[{name:'OEBPS/cover.jpg',data:coverJpg}],figures.map(x=>({name:'OEBPS/'+x.href,data:x.data}))));
     }
     function pubSaveLocal() {
-      try { localStorage.setItem('dampy_pub_inputs',JSON.stringify({manuscript:document.getElementById('pubManuscript').value,aplus:document.getElementById('pubAplusCopy').value,trimW:document.getElementById('pubTrimWidth').value,trimH:document.getElementById('pubTrimHeight').value,pages:document.getElementById('pubPageCount').value,interior:document.getElementById('pubInteriorType').value,plateTarget:document.getElementById('pubPlateTarget').value,hcW:document.getElementById('pubHcWidth').value,hcH:document.getElementById('pubHcHeight').value,cover:pubCoverDataUrl,aplusAssets:pubAplusAssets})); showToast('Publishing inputs saved on this device.'); } catch(e){showToast('Storage full. Export your ZIP before closing.');}
+      try { localStorage.setItem('dampy_pub_inputs',JSON.stringify({manuscript:document.getElementById('pubManuscript').value,references:document.getElementById('pubReferences').value,aplus:document.getElementById('pubAplusCopy').value,trimW:document.getElementById('pubTrimWidth').value,trimH:document.getElementById('pubTrimHeight').value,pages:document.getElementById('pubPageCount').value,interior:document.getElementById('pubInteriorType').value,plateTarget:document.getElementById('pubPlateTarget').value,hcW:document.getElementById('pubHcWidth').value,hcH:document.getElementById('pubHcHeight').value,cover:pubCoverDataUrl,aplusAssets:pubAplusAssets})); showToast('Publishing inputs saved on this device.'); } catch(e){showToast('Storage full. Export your ZIP before closing.');}
     }
     function pubInit() {
-      try {const v=JSON.parse(localStorage.getItem('dampy_pub_inputs')||'{}'); for(const [id,key] of [['pubManuscript','manuscript'],['pubAplusCopy','aplus'],['pubPageCount','pages'],['pubInteriorType','interior'],['pubPlateTarget','plateTarget'],['pubHcWidth','hcW'],['pubHcHeight','hcH']]) if(v[key]!=null)document.getElementById(id).value=v[key]; pubCoverDataUrl=v.cover||'';pubAplusAssets=Array.isArray(v.aplusAssets)?v.aplusAssets:[]; if(pubCoverDataUrl){const im=document.getElementById('pubCoverPreview');im.src=pubCoverDataUrl;im.classList.remove('hidden');} pubRenderAplus();}catch(e){}
+      try {const v=JSON.parse(localStorage.getItem('dampy_pub_inputs')||'{}'); for(const [id,key] of [['pubManuscript','manuscript'],['pubReferences','references'],['pubAplusCopy','aplus'],['pubPageCount','pages'],['pubInteriorType','interior'],['pubPlateTarget','plateTarget'],['pubHcWidth','hcW'],['pubHcHeight','hcH']]) if(v[key]!=null)document.getElementById(id).value=v[key]; pubCoverDataUrl=v.cover||'';pubAplusAssets=Array.isArray(v.aplusAssets)?v.aplusAssets:[]; if(pubCoverDataUrl){const im=document.getElementById('pubCoverPreview');im.src=pubCoverDataUrl;im.classList.remove('hidden');} pubRenderAplus();}catch(e){}
       const refresh=()=>{const p=pubReadInputs();const spine=pubSpineWidth(p),coverW=2*p.trimW+spine+.25,coverH=p.trimH+.25;document.getElementById('pubSpineReadout').textContent='KDP formula: spine '+spine.toFixed(6)+' in • paperback wrap '+coverW.toFixed(6)+' × '+coverH.toFixed(3)+' in. Compare with the official KDP template before upload.';};
       ['pubPageCount','pubInteriorType'].forEach(id=>document.getElementById(id).addEventListener('input',refresh));
       document.getElementById('pubCoverUpload').addEventListener('change',e=>{const file=e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{pubCoverDataUrl=String(reader.result);const im=document.getElementById('pubCoverPreview');im.src=pubCoverDataUrl;im.classList.remove('hidden');};reader.readAsDataURL(file);});
-      document.getElementById('pubAplusUpload').addEventListener('change',e=>{Array.from(e.target.files||[]).forEach(file=>{const reader=new FileReader();reader.onload=()=>{pubAplusAssets.push({name:file.name,data:String(reader.result)});pubRenderAplus();};reader.readAsDataURL(file);});});
+      document.getElementById('pubAplusUpload').addEventListener('change',e=>{
+        for(const file of e.target.files||[]){
+          if(!/\.(?:jpe?g|png)$/i.test(file.name)||file.size>32*1024*1024){showToast('Use a JPG or PNG as A+ artwork.');continue;}
+          const r=new FileReader();r.onload=()=>{pubAplusAssets.push({name:file.name,data:String(r.result),layout:'',module:'1',alt:''});pubRenderAplus();};r.readAsDataURL(file);
+        }
+        e.target.value='';
+      });
       document.getElementById('pubPlateUpload').addEventListener('change',e=>{const incoming=Array.from(e.target.files||[]);incoming.forEach(file=>{if(pubPlateAssets.length>=200){showToast('Maximum 200 plate assets per book.');return;}const reader=new FileReader();reader.onload=()=>{const data=String(reader.result);const im=new Image();im.onload=()=>{pubPlateAssets.push({name:file.name,data,width:im.naturalWidth,height:im.naturalHeight,type:file.type});pubRenderPlates();};im.onerror=()=>showToast('Could not read image: '+file.name);im.src=data;};reader.readAsDataURL(file);});e.target.value='';});
+      const updateRefs=()=>{
+        const text=document.getElementById('pubManuscript').value.trim();
+        document.getElementById('pubReferenceOrder').textContent=text?'Source chapter order: '+pubSplitChapters(text).map((c,i)=>(i+1)+'. '+c.title).join(' · '):'Add manuscript text to see chapter numbers.';
+      };
+      document.getElementById('pubManuscript').addEventListener('input',updateRefs);
+      updateRefs();
       document.getElementById('pubSaveInputs').addEventListener('click',pubSaveLocal);
       document.getElementById('pubGenerateZip').addEventListener('click',pubGeneratePackage);
       document.getElementById('pubExportEpub').addEventListener('click',pubExportEpub);
@@ -3180,11 +3232,57 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       const qualified=pubSelectProofPlates(trimW,200,pages).length;
       status.textContent=pubPlateAssets.length+' images imported • '+qualified+' meet 300 PPI at proof placement • '+target+' required';
       status.className='text-xs '+(pubPlateAssets.length>=target&&qualified>=target?'text-emerald-300':'text-amber-200');
-      el.innerHTML=pubPlateAssets.map((a,i)=>'<div class="rounded-lg bg-slate-950 p-2"><img src="'+a.data+'" class="w-full aspect-[2/3] object-cover rounded" alt="Plate '+(i+1)+'"/><div class="text-[10px] text-slate-300 truncate mt-1">'+pubEsc(a.name)+'</div><div class="text-[10px] text-slate-500">'+a.width+'×'+a.height+' px • '+pubPlatePpi(a,trimW,pages).toFixed(1)+' PPI at proof placement</div><label class="block text-[10px] text-slate-300">Print caption<input type="text" maxlength="180" data-plate-caption="'+i+'" class="block w-full mt-1 p-1" value="'+pubEsc(a.caption||'')+'"></label><button type="button" data-remove-plate="'+i+'" class="text-[10px] text-rose-300 mt-1">Remove</button></div>').join('');
+      el.innerHTML=pubPlateAssets.map((a,i)=>'<div class="rounded-lg bg-slate-950 p-2"><img src="'+a.data+'" class="w-full aspect-[2/3] object-cover rounded" alt="Plate '+(i+1)+'"/><div class="text-[10px] text-slate-300 truncate mt-1">'+pubEsc(a.name)+'</div><div class="text-[10px] text-slate-500">'+a.width+'×'+a.height+' px • '+pubPlatePpi(a,trimW,pages).toFixed(1)+' PPI at proof placement</div><label class="block text-[10px] text-slate-300">Print caption<input type="text" maxlength="180" data-plate-caption="'+i+'" class="block w-full mt-1 p-1" value="'+pubEsc(a.caption||'')+'"></label><label class="block text-[10px] text-slate-300">Image origin<select data-plate-origin="'+i+'" class="block w-full p-1"><option value="">Choose origin</option><option value="authentic">Authentic image / original photography</option><option value="original">Original non-AI map or illustration</option><option value="ai">AI reconstruction</option></select></label><label class="block text-[10px] text-slate-300">Creator, source link and licence (or AI tool and disclosure)<input type="text" maxlength="400" data-plate-credit="'+i+'" class="block w-full p-1" value="'+pubEsc(a.credit||'')+'"></label><button type="button" data-remove-plate="'+i+'" class="text-[10px] text-rose-300 mt-1">Remove</button></div>').join('');
       el.querySelectorAll('[data-plate-caption]').forEach(node=>node.addEventListener('input',()=>{ const plate=pubPlateAssets[Number(node.dataset.plateCaption)];if(plate)plate.caption=node.value; }));
+      for(const field of ['origin','credit'])el.querySelectorAll('[data-plate-'+field+']').forEach(node=>{
+        const a=pubPlateAssets[Number(node.getAttribute('data-plate-'+field))];
+        node.value=a[field]||'';node.addEventListener('input',()=>{a[field]=node.value;});
+      });
       el.querySelectorAll('[data-remove-plate]').forEach(b=>b.addEventListener('click',()=>{pubPlateAssets.splice(Number(b.dataset.removePlate),1);pubRenderPlates();}));
     }
-    function pubRenderAplus(){const el=document.getElementById('pubAplusList');if(!el)return;el.innerHTML=pubAplusAssets.map((a,i)=>'<div class="rounded-lg bg-slate-950 p-2"><img src="'+a.data+'" class="w-full aspect-video object-cover rounded" alt="A+ module '+(i+1)+'"/><div class="text-[10px] text-slate-300 truncate mt-1">'+pubEsc(a.name)+'</div><button type="button" data-remove-aplus="'+i+'" class="text-[10px] text-rose-300 mt-1">Remove</button></div>').join('');el.querySelectorAll('[data-remove-aplus]').forEach(b=>b.addEventListener('click',()=>{pubAplusAssets.splice(Number(b.dataset.removeAplus),1);pubRenderAplus();}));}
+    const pubAplusSpecs={
+      overlay:['Image & Text Overlay',970,300,1,1],left:['Single Left Image',600,180,1,1],
+      three:['Three Images and Text',300,300,3,3],compare:['Comparison Chart',150,300,1,5]
+    };
+    function pubRenderAplus(){
+      const el=document.getElementById('pubAplusList');if(!el)return;
+      el.innerHTML=pubAplusAssets.map((a,i)=>'<div class="surface-card p-2 space-y-2 min-w-0"><img src="'+a.data+'" alt="A+ image '+(i+1)+'" class="w-full rounded-lg"/><div class="text-xs break-words">'+pubEsc(a.name)+'</div><label class="text-xs block">Layout<select class="p-1 block w-full" data-aplus="layout" data-id="'+i+'"><option value="">Choose layout</option>'+Object.entries(pubAplusSpecs).map(([k,s])=>'<option value="'+k+'">'+s[0]+'</option>').join('')+'</select></label><label class="text-xs block">Module (1–5)<input type="number" min="1" max="5" class="p-1 block w-full" data-aplus="module" data-id="'+i+'"/></label><label class="text-xs block">Descriptive alt text<input maxlength="180" class="p-1 block w-full" data-aplus="alt" data-id="'+i+'"/></label><button type="button" class="text-rose-300" data-remove-aplus="'+i+'">Remove</button></div>').join('');
+      el.querySelectorAll('[data-aplus]').forEach(node=>{
+        const a=pubAplusAssets[Number(node.dataset.id)],k=node.dataset.aplus;
+        node.value=a[k]??(k==='module'?'1':'');node.addEventListener('input',()=>{a[k]=node.value;});
+      });
+      el.querySelectorAll('[data-remove-aplus]').forEach(b=>b.addEventListener('click',()=>{pubAplusAssets.splice(Number(b.dataset.removeAplus),1);pubRenderAplus();}));
+    }
+    async function pubPrepareAplus(copy){
+      if(/https?:\/\/|\b(?:buy now|add to cart|free shipping|limited time offer|on sale now)\b/i.test(copy))throw Error('Remove links and promotional calls to action from A+ copy.');
+      const groups=new Map(),out=[];
+      for(const [i,a] of pubAplusAssets.entries()){
+        const spec=pubAplusSpecs[a.layout],module=Number(a.module),alt=String(a.alt||'').trim();
+        if(!Array.isArray(spec)||!Number.isInteger(module)||module<1||module>5)throw Error('Choose a supported A+ layout and module (1–5) for image '+(i+1)+'.');
+        if(alt.length<5)throw Error('Add descriptive A+ alt text for '+a.name+'.');
+        const g=groups.get(module)||{layout:a.layout,n:0};
+        if(g.layout!==a.layout)throw Error('Select only one layout per A+ module.');
+        g.n++;groups.set(module,g);
+        const im=new Image();
+        await new Promise((yes,no)=>{im.onload=yes;im.onerror=()=>no(Error('Could not open '+a.name));im.src=a.data;});
+        const scale=Math.min(1,3000/Math.max(im.naturalWidth,im.naturalHeight));
+        const width=Math.round(im.naturalWidth*scale),height=Math.round(im.naturalHeight*scale);
+        if(width<spec[1]||height<spec[2])throw Error(a.name+' must be at least '+spec[1]+' × '+spec[2]+' pixels for '+spec[0]+'.');
+        const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+        const c=canvas.getContext('2d',{alpha:false,colorSpace:'srgb'});
+        if(!c)throw Error('RGB image conversion unavailable.');
+        c.fillStyle='#fff';c.fillRect(0,0,width,height);c.drawImage(im,0,0,width,height);
+        let jpg;
+        for(const quality of [.95,.9,.84,.77,.7]){
+          jpg=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
+          if(jpg&&jpg.size<2000000)break;
+        }
+        if(!jpg||jpg.size>=2000000)throw Error('A+ image must be under 2 MB: '+a.name);
+        out.push({file:'Module_'+module+'_Image_'+(i+1)+'.jpg',layout:spec[0],module,alt,width,height,bytes:jpg.size,data:new Uint8Array(await jpg.arrayBuffer())});
+      }
+      for(const [module,g] of groups){const spec=pubAplusSpecs[g.layout];if(g.n<spec[3]||g.n>spec[4])throw Error('Incorrect image count for A+ module '+module+' ('+spec[0]+').');}
+      return out;
+    }
 
     // Rasterized 300-DPI print-interior proof. Text is rendered to page images;
     // this is a layout proof, not the final embedded-font KDP manuscript.
@@ -3282,7 +3380,15 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       const result=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Could not encode '+asset.name)),'image/jpeg',.93));
       return new Uint8Array(await result.arrayBuffer());
     }
-    function pubCheckedPrintConfig(p){
+    function pubDescribePlates(plates){
+      return plates.map((a,i)=>{
+        const credit=String(a.credit||'').trim(),caption=String(a.caption||'').trim();
+        if(!caption)throw Error('Add a caption for plate '+(i+1)+'.');
+        if(!['authentic','original','ai'].includes(a.origin)||credit.length<8)throw Error('Record image origin and source/licence or AI disclosure for plate '+(i+1)+'.');
+        return {...a,credit,caption:a.origin==='ai'&&!/^AI reconstruction\b/i.test(caption)?'AI reconstruction — '+caption:caption};
+      });
+    }
+    function pubCheckedPrintConfig(p,requireSources=false){
       const take=Math.max(12,Math.min(200,p.plateTarget||60));
       const plates=pubPlateAssets.filter(a=>Math.max(a.width,a.height)>=1200&&Math.min(a.width,a.height)>=720).slice(0,take);
       const missing=plates.findIndex(a=>!String(a.caption||'').trim());
@@ -3290,7 +3396,7 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       if(plates.length<take)throw Error('Add '+take+' print illustrations at least 1200 × 720 pixels (either orientation) before building this interior.');
       if(missing>=0)throw Error('Add a caption for print plate '+(missing+1)+' before export.');
       if(!document.getElementById('pubPrintRights').checked||!document.getElementById('pubPlateProvenance').value.trim())throw Error('Record plate provenance and confirm rights before print export.');
-      return {title:state.pkg.title,author:state.pkg.author,chapters:pubSplitChapters(p.manuscript),plates,prepareImage:pubPreparePrintJpeg};
+      return {title:state.pkg.title,author:state.pkg.author,chapters:pubPrintChapters(p,requireSources),plates:pubDescribePlates(plates),prepareImage:pubPreparePrintJpeg};
     }
     async function pubExportPrintInterior(){
       const p=pubReadInputs(),status=document.getElementById('pubStatus'),btn=document.getElementById('pubExportPrintInterior');
@@ -3328,11 +3434,14 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
         if(!pb||!hc)throw Error('Import both finished paperback and hardcover PDF wraps.');
         if(!document.getElementById('pubWrapReviewed').checked)throw Error('Confirm you used both official KDP templates for this exact page count.');
         if(!p.aplus.trim()||!pubAplusAssets.length||!document.getElementById('pubAplusReviewed').checked)throw Error('Add A+ copy and images, then confirm module dimensions and alt text.');
+        const selectIntent=document.getElementById('pubSelectIntent').checked;
+        if(selectIntent&&!document.getElementById('pubSelectReviewed').checked)throw Error('Review current KDP Select eligibility and exclusivity before marking intent.');
+        const aplusFiles=await pubPrepareAplus(p.aplus);
         const kindlePlates=pubSelectEpubPlates(p);
         if(!kindlePlates.length)throw Error('Enable illustrated Kindle export before assembling the premium combination package.');
         if(!pubCoverDataUrl)throw Error('Upload the front artwork for the Kindle cover.');
         status.textContent='Rebuilding the interior and checking both cover PDFs against the resulting page count…';
-        const ready=pubCheckedPrintConfig(p),out=await DampyProductionPDF.build(ready),pages=Math.ceil(out.pageCount/2)*2;
+        const ready=pubCheckedPrintConfig(p,true),out=await DampyProductionPDF.build(ready),pages=Math.ceil(out.pageCount/2)*2;
         if(pages<75||pages>550)throw Error('Formatted page count '+pages+' is outside the 75–550 hardcover range.');
         const paperbackWidth=12.25+pubSpineWidth({...p,pages}),paperbackHeight=9.25;
         const paperback=await pubReadCoverWrap(pb,paperbackWidth,paperbackHeight,'Paperback');
@@ -3340,11 +3449,14 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
         const art=new Image();
         await new Promise((yes,no)=>{art.onload=yes;art.onerror=()=>no(Error('Could not decode Kindle cover artwork.'));art.src=pubCoverDataUrl;});
         const cover=pubCanvasJpeg(pubDrawCover(1600,2560,art,true));
-        const epub=await pubBuildEpub(p.manuscript,cover,kindlePlates);
-        const review={status:'FILES_ASSEMBLED_MANUAL_KDP_REVIEW_REQUIRED',print:{trim:'6x9',bleed:false,pdfPages:out.pageCount,coverPlanningPages:pages,fontsEmbedded:true,plates:out.platesUsed},kindle:{reflowable:true,plates:kindlePlates.length},coverChecks:{singlePageAndDimensions:true,hingesArtworkBarcodeNotVerified:true},manualChecks:['Validate THIS title’s EPUB in W3C EPUBCheck and Kindle Previewer.','Validate BOTH print editions in Amazon Print Previewer.','Verify illustration rights, AI disclosures and A+ module image fit.'],amazonSubmitted:false};
+        const epub=await pubBuildEpub(p.manuscript,cover,kindlePlates,p.references,true);
+        const review={status:'FILES_ASSEMBLED_MANUAL_KDP_REVIEW_REQUIRED',print:{trim:'6x9',bleed:false,pdfPages:out.pageCount,coverPlanningPages:pages,fontsEmbedded:true,plates:out.platesUsed},kindle:{reflowable:true,plates:kindlePlates.length,kdpSelect:selectIntent?'OWNER_TERMS_REVIEWED_ENROLLMENT_PENDING':'NOT_REQUESTED'},coverChecks:{singlePageAndDimensions:true,hingesArtworkBarcodeNotVerified:true},manualChecks:['Validate THIS title’s EPUB in W3C EPUBCheck and Kindle Previewer.','Validate BOTH print editions in Amazon Print Previewer.','Verify illustration rights, AI disclosures and A+ module image fit.'],amazonSubmitted:false};
         const meta={title:ready.title,author:ready.author,description:state.pkg.description||'',keywords:state.pkg.keywords||[],plateProvenance:document.getElementById('pubPlateProvenance').value};
         const files=[{name:'01_KINDLE/Book.epub',data:new Uint8Array(await epub.arrayBuffer())},{name:'01_KINDLE/Front_Cover.jpg',data:cover},{name:'02_PAPERBACK/Interior_6x9_No_Bleed.pdf',data:out.bytes},{name:'02_PAPERBACK/Cover_Full_Wrap.pdf',data:paperback},{name:'03_HARDCOVER/Interior_6x9_No_Bleed.pdf',data:out.bytes},{name:'03_HARDCOVER/Cover_Full_Wrap.pdf',data:hardcover},{name:'04_A_PLUS/Copy.txt',data:p.aplus},{name:'05_METADATA/Book_Metadata.json',data:JSON.stringify(meta,null,2)},{name:'PACKAGE_REVIEW.json',data:JSON.stringify(review,null,2)}];
-        pubAplusAssets.forEach((a,i)=>files.push({name:'04_A_PLUS/Module_'+(i+1)+'_'+a.name.replace(/[^a-zA-Z0-9._-]/g,'_'),data:dataUriToBytes(a.data)}));
+        files.push({name:'05_METADATA/Bibliography.json',data:JSON.stringify(pubParseSources(p.references,pubSplitChapters(p.manuscript),true).all,null,2)});
+        files.push({name:'05_METADATA/Illustration_Credits.json',data:JSON.stringify(ready.plates.map(({caption,origin,credit,name})=>({caption,origin,credit,name})),null,2)});
+        aplusFiles.forEach(({file,data})=>files.push({name:'04_A_PLUS/'+file,data}));
+        files.push({name:'04_A_PLUS/Image_Specs_and_Alt_Text.json',data:JSON.stringify(aplusFiles.map(({data,...rest})=>rest),null,2)});
         const zip=createZipBlob(files);
         if(zip.size>125*1024*1024)throw Error('This review ZIP exceeds the mobile export limit. Export editions separately or optimize the assets.');
         const slug=ready.title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||'dampy-book';
@@ -3361,7 +3473,7 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       if(selected.length<target)throw Error('An illustrated EPUB needs '+target+' images with sufficient screen resolution.');
       if(selected.some(a=>!String(a.caption||'').trim()))throw Error('An illustrated EPUB requires descriptive captions for every selected plate.');
       if(!document.getElementById('pubPrintRights').checked||!document.getElementById('pubPlateProvenance').value.trim())throw Error('Record provenance and confirm rights for Kindle illustrations.');
-      return selected;
+      return pubDescribePlates(selected);
     }
     async function pubExportEpub(){
       const p=pubReadInputs(), status=document.getElementById('pubStatus'), btn=document.getElementById('pubExportEpub');
@@ -3371,7 +3483,7 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
         let bg=null;
         if(pubCoverDataUrl){ bg=new Image(); await new Promise((resolve,reject)=>{bg.onload=resolve;bg.onerror=()=>reject(new Error('Cover artwork could not be read.'));bg.src=pubCoverDataUrl;}); }
         const cover=pubCanvasJpeg(pubDrawCover(1600,2560,bg,true));
-        const epub=await pubBuildEpub(p.manuscript,cover,pubSelectEpubPlates(p));
+        const epub=await pubBuildEpub(p.manuscript,cover,pubSelectEpubPlates(p),p.references);
         const slug=(state.pkg.title||'dampy-book').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||'dampy-book';
         saveBlob(new Blob([epub],{type:'application/epub+zip'}),slug+'.epub',()=>showToast('Kindle EPUB exported.'));
         status.textContent='Kindle EPUB generated. Review the actual book in Kindle Previewer before KDP upload.';
@@ -3397,7 +3509,7 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
         const hcCanvas=pubDrawCover(Math.round(p.hcW*300),Math.round(p.hcH*300),bg);
         const hcJpg=pubCanvasJpeg(hcCanvas);
         const kindlePlates=pubSelectEpubPlates(p);
-        const epub=await pubBuildEpub(p.manuscript,frontJpg,kindlePlates);
+        const epub=await pubBuildEpub(p.manuscript,frontJpg,kindlePlates,p.references);
         const interiorProof=await pubBuildInteriorProof(p);
         const aplusFiles=pubAplusAssets.map((a,i)=>({name:'A_PLUS_CONTENT/Module_'+String(i+1).padStart(2,'0')+'_'+a.name.replace(/[^a-zA-Z0-9._-]/g,'_'),data:dataUriToBytes(a.data)}));
         const platePlan=['DAMPY DOCUMENTARY PLATE PRODUCTION MANIFEST','Target: '+p.plateTarget+' documentary image plates','Imported assets: '+pubPlateAssets.length,'Print proof target: at least 300 effective PPI at the actual placed size; file DPI tags are not used.','Default profile: 6 x 9 inch trim; Premium Color.','Create original, rights-cleared images; do not label reconstructions as authentic photographs.','',...Array.from({length:p.plateTarget},(_,i)=>{const a=interiorProof.selectedPlates[i];return String(i+1).padStart(3,'0')+' | Chapter '+(Math.floor(i/Math.max(1,Math.ceil(p.plateTarget/20)))+1)+' | '+(a?'Asset: '+a.name+' ('+a.width+'×'+a.height+') | Status: IMPORTED':'Image brief: requires a chapter-specific visual brief | Status: NOT IMPORTED');})].join('\n');
