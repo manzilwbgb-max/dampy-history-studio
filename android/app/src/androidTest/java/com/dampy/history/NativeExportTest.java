@@ -25,7 +25,7 @@ import org.junit.runner.RunWith;
 
 @RunWith(AndroidJUnit4.class)
 public class NativeExportTest {
-    private static final long SAVE_TIMEOUT = 120_000;
+    private static final long SAVE_TIMEOUT = 240_000;
     private static final Pattern DOCUMENTS = Pattern.compile(".*\\.documentsui");
     private static final Pattern SAVE = Pattern.compile("^save$", Pattern.CASE_INSENSITIVE);
 
@@ -75,6 +75,51 @@ public class NativeExportTest {
             assertEquals("12",plates);
             eval(screen,"document.getElementById('pubExportPrintInterior').click(); true");
             saveInDownloads(dev, "6 x 9 print interior");
+
+            assertEquals("\"started\"",eval(screen, """
+                (() => {
+                  window.__dampyQaBundle='preparing';
+                  (async()=>{
+                    const set=(id,v)=>{document.getElementById(id).value=v;};
+                    const check=id=>{document.getElementById(id).checked=true;};
+                    const source=pubPlateAssets[0].data;
+                    const sentence='This synthetic book validates native export without private manuscripts, live cover artwork, or retailer access. ';
+                    const chapterBody=Array.from({length:12},()=>sentence.repeat(24)).join('\\n\\n');
+                    set('pubManuscript',Array.from({length:6},(_,i)=>'Chapter '+(i+1)+': Android bundle '+(i+1)+'\\n\\n'+chapterBody).join('\\n\\n'));
+                    set('pubReferences',pubSplitChapters(pubReadInputs().manuscript).map((c,i)=>(i+1)+' | Synthetic bibliography '+i+' | https://example.org/native-fixture/'+i).join('\\n'));
+                    set('pubPlateTarget','60');
+                    set('pubHcWidth','13.800');set('pubHcHeight','10.400');
+                    set('pubAplusCopy','Synthetic sample used only for verifying an illustrated editorial layout.');
+                    pubPlateAssets.splice(0,pubPlateAssets.length,...Array.from({length:60},(_,i)=>({
+                      name:'bundle-qa-'+i+'.jpg',data:source,width:1500,height:1000,type:'image/jpeg',
+                      caption:'Test plate '+(i+1),origin:'original',credit:'Synthetic format test only'
+                    })));
+                    pubAplusAssets.splice(0,pubAplusAssets.length,{name:'test-aplus.jpg',data:source,layout:'overlay',module:'1',alt:'A synthetic illustration for Android bundle format testing'});
+                    pubCoverDataUrl=source;
+                    check('pubPrintRights');check('pubIllustratedEpub');check('pubAplusReviewed');
+                    const p=pubReadInputs(),interior=await DampyProductionPDF.build(pubCheckedPrintConfig(p,true)),pages=Math.ceil(interior.pageCount/2)*2;
+                    if(pages<75||pages>550)throw Error('Synthetic page count outside the hardcover fixture: '+pages);
+                    for(const [id,w,h] of [['pubPaperbackCoverPdf',12.25+pubSpineWidth({...p,pages}),9.25],['pubHardcoverCoverPdf',p.hcW,p.hcH]]){
+                      const pdf=await PDFLib.PDFDocument.create();pdf.addPage([w*72,h*72]);
+                      const files=new DataTransfer();
+                      files.items.add(new File([await pdf.save()],'fixture-only.pdf',{type:'application/pdf'}));
+                      document.getElementById(id).files=files.files;
+                    }
+                    check('pubWrapReviewed');window.__dampyQaBundle='ready';
+                  })().catch(e=>{window.__dampyQaBundle='fixture error: '+e.message;});
+                  return 'started';
+                })()
+                """));
+            long prepareUntil=SystemClock.elapsedRealtime()+240_000;
+            String state;
+            do {
+                state=eval(screen,"window.__dampyQaBundle");
+                if(!"\"preparing\"".equals(state))break;
+                SystemClock.sleep(1_000);
+            } while(SystemClock.elapsedRealtime()<prepareUntil);
+            assertEquals("Android full bundle fixture did not prepare","\"ready\"",state);
+            eval(screen,"document.getElementById('pubExportReviewBundle').click(); true");
+            saveInDownloads(dev, "full KDP review ZIP");
         }
     }
 
