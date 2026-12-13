@@ -11,7 +11,9 @@ with zipfile.ZipFile(archive) as z:
       "01_KINDLE/Kindle_Manuscript.epub",
       "01_KINDLE/Kindle_Front_Cover_1600x2560.jpg",
       "02_PAPERBACK/Paperback_Full_Wrap.pdf",
+      "02_PAPERBACK/Paperback_Interior_PROOF_NOT_FINAL.pdf",
       "03_HARDCOVER/Hardcover_Full_Wrap.pdf",
+      "03_HARDCOVER/Hardcover_Interior_PROOF_NOT_FINAL.pdf",
       "04_A_PLUS_CONTENT/Aplus_Module_Plan.txt",
       "04_A_PLUS_CONTENT/Aplus_Content_Copy.txt",
       "05_ILLUSTRATIONS/60_Plate_Production_Manifest.txt",
@@ -43,6 +45,18 @@ with zipfile.ZipFile(archive) as z:
         data = z.read(x)
         assert data.startswith(b"%PDF-"), f"Invalid PDF signature: {x}"
 
+    proof_names = ["02_PAPERBACK/Paperback_Interior_PROOF_NOT_FINAL.pdf", "03_HARDCOVER/Hardcover_Interior_PROOF_NOT_FINAL.pdf"]
+    proof_reports = []
+    for x in proof_names:
+        data = z.read(x)
+        assert data.startswith(b"%PDF-"), f"Invalid interior proof PDF: {x}"
+        raw = data.decode("latin1")
+        assert re.search(r"/Count\\s+128", raw), f"Interior proof must contain exactly 128 pages: {x}"
+        assert len(re.findall(r"/Subtype /Image", raw)) == 128, f"Expected one 300-DPI page image per page: {x}"
+        assert len(re.findall(r"/Width 1800 /Height 2700", raw)) == 128, f"Expected 1800x2700 page rasters: {x}"
+        assert "/MediaBox [0 0 432.000 648.000]" in raw, f"Unexpected 6x9 trim MediaBox: {x}"
+        proof_reports.append({"file": x, "pages": 128, "pageRaster": "1800x2700", "trim": "6x9", "kind": "rasterized proof; not final embedded-font interior"})
+
     manifest = z.read("05_ILLUSTRATIONS/60_Plate_Production_Manifest.txt").decode("utf-8")
     entries = re.findall(r"^\d{3} \| Chapter", manifest, re.M)
     assert len(entries) == 60, f"Expected 60 manifest rows, found {len(entries)}"
@@ -72,6 +86,8 @@ with zipfile.ZipFile(archive) as z:
       "qaOnlySyntheticImages": len(qa_only_plate_files),
       "productionPlateImages": len(production_plate_files),
       "printInteriorPdfs": len(interiors),
+      "printInteriorProofPdfs": len(proof_names),
+      "interiorProofValidation": proof_reports,
       "packageFiles": names,
       "blockingLimitations": limitations,
       "sampleOnly": True,
