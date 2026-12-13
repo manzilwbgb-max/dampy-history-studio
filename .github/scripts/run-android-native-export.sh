@@ -20,7 +20,7 @@ adb install "$debug"
 adb install "$tests"
 adb shell am instrument -w -r com.dampy.history.test/androidx.test.runner.AndroidJUnitRunner | tr -d '\r' | tee "$out/native-export-instrumentation.txt"
 grep -Eq 'OK \(1 test\)' "$out/native-export-instrumentation.txt"
-for name in dampy-android-export-qa.epub dampy-android-export-qa-6x9-no-bleed-interior.pdf; do
+for name in dampy-android-export-qa.epub dampy-android-export-qa-6x9-no-bleed-interior.pdf dampy-android-export-qa-kdp-review.zip; do
   remote="$(adb shell find /sdcard/Download /sdcard/Documents -type f -name "$name" 2>/dev/null | tr -d '\r' | head -n 1 || true)"
   test -n "$remote" || { echo "DocumentsUI did not persist $name in shared storage"; exit 1; }
   adb pull "$remote" "$out/$name"
@@ -28,7 +28,8 @@ done
 python3 - <<'PY'
 from pathlib import Path
 from zipfile import ZipFile
-import re
+from io import BytesIO
+import json,re
 base=Path("smoke-test")
 with ZipFile(base/"dampy-android-export-qa.epub") as z:
     assert z.testzip() is None
@@ -40,4 +41,23 @@ assert pdf.startswith(b"%PDF-") and pdf.rstrip().endswith(b"%%EOF")
 assert re.search(rb"/MediaBox\s*\[\s*0\s+0\s+432\s+648\s*\]",pdf)
 assert b"/FontFile2" in pdf
 print("PASS: Both Android document-picker saves persisted complete EPUB and 6 x 9 embedded-font PDF files.")
+bundle=base/"dampy-android-export-qa-kdp-review.zip"
+assert bundle.stat().st_size>384*1024,"Native bundle must exercise multiple bridge chunks"
+with ZipFile(bundle) as review:
+    assert review.testzip() is None
+    status=json.loads(review.read("PACKAGE_REVIEW.json"))
+    assert status["status"]=="FILES_ASSEMBLED_MANUAL_KDP_REVIEW_REQUIRED" and status["amazonSubmitted"] is False
+    assert status["print"]["plates"]==60 and status["kindle"]["plates"]==60
+    assert status["print"]["trim"]=="6x9" and status["print"]["bleed"] is False
+    assert len(json.loads(review.read("05_METADATA/Bibliography.json")))>=6
+    assert len(json.loads(review.read("05_METADATA/Illustration_Credits.json")))==60
+    assert len(json.loads(review.read("04_A_PLUS/Image_Specs_and_Alt_Text.json")))==1
+    for edition in ("02_PAPERBACK","03_HARDCOVER"):
+        interior=review.read(edition+"/Interior_6x9_No_Bleed.pdf")
+        assert interior.startswith(b"%PDF-") and b"/FontFile2" in interior
+        assert review.read(edition+"/Cover_Full_Wrap.pdf").startswith(b"%PDF-")
+    with ZipFile(BytesIO(review.read("01_KINDLE/Book.epub"))) as epub:
+        assert epub.testzip() is None
+        assert len([n for n in epub.namelist() if n.startswith("OEBPS/images/plate-")])==60
+print(f"PASS: Native Android multi-chunk review ZIP persisted intact ({bundle.stat().st_size} bytes).")
 PY
