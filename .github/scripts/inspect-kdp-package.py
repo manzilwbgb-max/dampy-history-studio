@@ -1,0 +1,66 @@
+import json, zipfile, pathlib, re, xml.etree.ElementTree as ET
+
+root = pathlib.Path("qa-output")
+archive = root / "sample-kdp-package.zip"
+assert archive.exists(), "Sample ZIP was not created"
+with zipfile.ZipFile(archive) as z:
+    bad = z.testzip()
+    assert bad is None, f"Corrupt ZIP member: {bad}"
+    names = z.namelist()
+    required = [
+      "01_KINDLE/Kindle_Manuscript.epub",
+      "01_KINDLE/Kindle_Front_Cover_1600x2560.jpg",
+      "02_PAPERBACK/Paperback_Full_Wrap.pdf",
+      "03_HARDCOVER/Hardcover_Full_Wrap.pdf",
+      "04_A_PLUS_CONTENT/Aplus_Module_Plan.txt",
+      "04_A_PLUS_CONTENT/Aplus_Content_Copy.txt",
+      "05_ILLUSTRATIONS/60_Plate_Production_Manifest.txt",
+      "README_KDP_VALIDATION.txt"
+    ]
+    missing = [x for x in required if x not in names]
+    assert not missing, f"Missing expected package files: {missing}"
+
+    epub_bytes = z.read("01_KINDLE/Kindle_Manuscript.epub")
+    (root / "sample.epub").write_bytes(epub_bytes)
+    with zipfile.ZipFile(root / "sample.epub") as epub:
+        assert epub.testzip() is None, "EPUB ZIP structure is corrupt"
+        epub_names = epub.namelist()
+        for x in ["mimetype", "META-INF/container.xml", "OEBPS/content.opf", "OEBPS/chapter1.xhtml", "OEBPS/nav.xhtml"]:
+            assert x in epub_names, f"Missing EPUB member: {x}"
+        for x in ["META-INF/container.xml", "OEBPS/content.opf", "OEBPS/chapter1.xhtml", "OEBPS/nav.xhtml"]:
+            ET.fromstring(epub.read(x))
+
+    for x in ["02_PAPERBACK/Paperback_Full_Wrap.pdf", "03_HARDCOVER/Hardcover_Full_Wrap.pdf"]:
+        data = z.read(x)
+        assert data.startswith(b"%PDF-"), f"Invalid PDF signature: {x}"
+
+    manifest = z.read("05_ILLUSTRATIONS/60_Plate_Production_Manifest.txt").decode("utf-8")
+    entries = re.findall(r"^\\d{3} \\| Chapter", manifest, re.M)
+    assert len(entries) == 60, f"Expected 60 manifest rows, found {len(entries)}"
+    actual_plate_files = [n for n in names if n.startswith("05_ILLUSTRATIONS/") and n.lower().endswith((".jpg",".jpeg",".png",".webp"))]
+    interiors = [n for n in names if re.search(r"(interior|print.*pdf)", n, re.I) and n.lower().endswith(".pdf")]
+
+    limitations = [
+      "No actual 60 illustration image files are generated; only a 60-row manifest is included.",
+      "No paperback or hardcover print interior PDF is generated.",
+      "Paperback wrap uses estimated spine/bleed dimensions; it is not validated against a current KDP template.",
+      "Hardcover wrap dimensions in this test are placeholders and must be replaced with exact dimensions from the user's KDP template.",
+      "EPUB currently has a single manuscript chapter; a structured chapter/navigation workflow and Kindle Previewer validation are still required.",
+      "A+ images are only included if manually uploaded; this test did not submit anything to Amazon."
+    ]
+    report = {
+      "result": "STRUCTURAL EXPORT PASS — NOT KDP UPLOAD READY",
+      "zipIntegrity": "PASS",
+      "requiredFiles": "PASS",
+      "epubZipAndXml": "PASS",
+      "pdfSignatures": "PASS",
+      "plateManifestRows": len(entries),
+      "actualPlateImageFiles": len(actual_plate_files),
+      "printInteriorPdfs": len(interiors),
+      "packageFiles": names,
+      "blockingLimitations": limitations,
+      "sampleOnly": True,
+      "noKDPSubmission": True
+    }
+    (root / "package-inspection.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print(json.dumps(report, indent=2))
