@@ -55,6 +55,31 @@ jobs:
           awk 'NR>2 && $3=="image" { if ($13<300||$14<300) bad=1; n++ } END{exit(bad||n!=60)}' qa-output/print-interior-images.txt
           grep -q 'The Hidden City' qa-output/print-interior-text.txt
           grep -q 'The Evidence' qa-output/print-interior-text.txt
+      # Independent PDF structure validator from qpdf/qpdf, not bundled in Android.
+      - name: Cross-check final print PDFs with qpdf 12.4.3
+        run: |
+          set -euo pipefail
+          tool_dir="$(mktemp -d)"
+          curl --fail --silent --show-error --location --retry 3 https://github.com/qpdf/qpdf/releases/download/v12.4.3/qpdf-12.4.3-bin-linux-x86_64.zip -o "$tool_dir/qpdf.zip"
+          printf '%s  %s\n' '03de273657212297dd27d1c7d827e30b181a96dac7f0ce8466f20b38455c1781' "$tool_dir/qpdf.zip" | sha256sum -c -
+          unzip -q "$tool_dir/qpdf.zip" -d "$tool_dir/bin"
+          qpdf="$(find "$tool_dir/bin" -type f -name qpdf -print -quit)"
+          test -n "$qpdf"
+          chmod +x "$qpdf"
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          root = Path("qa-output")
+          outputs = root / "review-pdf"
+          outputs.mkdir(exist_ok=True)
+          with ZipFile(root / "assembled-review.zip") as review:
+              for edition in ("02_PAPERBACK", "03_HARDCOVER"):
+                  for filename in ("Interior_6x9_No_Bleed.pdf", "Cover_Full_Wrap.pdf"):
+                      (outputs / f"{edition}-{filename}").write_bytes(review.read(f"{edition}/{filename}"))
+          PY
+          for pdf in qa-output/embedded-font-print-interior.pdf qa-output/review-pdf/*.pdf; do
+            "$qpdf" --check "$pdf"
+          done | tee qa-output/qpdf-report.txt
       - name: Validate Kindle EPUB exports with W3C EPUBCheck 5.3.0
         run: |
           tool_dir="$(mktemp -d)"
