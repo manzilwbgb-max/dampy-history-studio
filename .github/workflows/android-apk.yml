@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: android-apk-${{ github.ref }}
@@ -25,6 +25,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Baseline security audit
+        run: python3 .github/scripts/security-qa.py
 
       - name: Check the web app's scripts
         run: node .github/scripts/check-web-scripts.mjs
@@ -92,6 +95,8 @@ jobs:
 
   publish:
     name: Publish APK download
+    permissions:
+      contents: write
     needs: [build, smoke-test, package-qa]
     if: ${{ always() && github.event_name != 'pull_request' && needs.build.result == 'success' && needs.smoke-test.result == 'success' && (github.ref_name != 'revamp/dampy-studio-v2' || needs.package-qa.result == 'success') }}
     runs-on: ubuntu-latest
