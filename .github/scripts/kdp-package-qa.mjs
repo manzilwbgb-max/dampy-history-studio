@@ -25,8 +25,8 @@ try {
     set('pkgTitle', 'QA Sample — Lost Cities');
     set('pkgSubtitle', 'A Documentary Exploration');
     set('pkgAuthor', 'DAMPY QA');
-    set('pubManuscript', 'QA SAMPLE MANUSCRIPT\\n\\nChapter One: The Hidden City\\n\\nThis is test-only content used to validate the export pipeline.\\n\\nChapter Two: The Evidence\\n\\nThis chapter checks that paragraph text survives EPUB packaging.');
-    set('pubAplusCopy', 'QA A+ headline: Discover the Lost Cities\\nSupporting copy: Test-only A+ content copy.');
+    set('pubManuscript', 'QA SAMPLE MANUSCRIPT\n\nChapter One: The Hidden City\n\nThis is test-only content used to validate the export pipeline.\n\nChapter Two: The Evidence\n\nThis chapter checks that paragraph text survives EPUB packaging.');
+    set('pubAplusCopy', 'QA A+ headline: Discover the Lost Cities\nSupporting copy: Test-only A+ content copy.');
     set('pubHcWidth', '13.250');
     set('pubHcHeight', '10.500');
   });
