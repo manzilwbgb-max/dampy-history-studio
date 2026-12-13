@@ -12,13 +12,23 @@ page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
 
 try {
   await page.goto('http://127.0.0.1:8080/', { waitUntil: 'networkidle', timeout: 60000 });
-  await page.locator('#pkgTitle').fill('QA Sample — Lost Cities');
-  await page.locator('#pkgSubtitle').fill('A Documentary Exploration');
-  await page.locator('#pkgAuthor').fill('DAMPY QA');
-  await page.locator('#pubManuscript').fill('QA SAMPLE MANUSCRIPT\\n\\nChapter One: The Hidden City\\n\\nThis is test-only content used to validate the export pipeline.\\n\\nChapter Two: The Evidence\\n\\nThis chapter checks that paragraph text survives EPUB packaging.');
-  await page.locator('#pubAplusCopy').fill('QA A+ headline: Discover the Lost Cities\\nSupporting copy: Test-only A+ content copy.');
-  await page.locator('#pubHcWidth').fill('13.250');
-  await page.locator('#pubHcHeight').fill('10.500');
+  // The publishing workspace is inside a hidden tab until selected. Set the test
+  // form values through the DOM so the QA run remains independent of tab labels.
+  await page.evaluate(() => {
+    const set = (id, value) => {
+      const el = document.getElementById(id);
+      el.value = value;
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    set('pkgTitle', 'QA Sample — Lost Cities');
+    set('pkgSubtitle', 'A Documentary Exploration');
+    set('pkgAuthor', 'DAMPY QA');
+    set('pubManuscript', 'QA SAMPLE MANUSCRIPT\\n\\nChapter One: The Hidden City\\n\\nThis is test-only content used to validate the export pipeline.\\n\\nChapter Two: The Evidence\\n\\nThis chapter checks that paragraph text survives EPUB packaging.');
+    set('pubAplusCopy', 'QA A+ headline: Discover the Lost Cities\\nSupporting copy: Test-only A+ content copy.');
+    set('pubHcWidth', '13.250');
+    set('pubHcHeight', '10.500');
+  });
 
   const defaults = await page.evaluate(() => ({
     trimW: document.querySelector('#pubTrimWidth').value,
@@ -32,10 +42,9 @@ try {
     throw new Error('Publishing defaults do not match the requested profile: ' + JSON.stringify(defaults));
   }
 
-  await page.locator('#publishing-production-studio').scrollIntoViewIfNeeded();
   const [download] = await Promise.all([
     page.waitForEvent('download', { timeout: 60000 }),
-    page.locator('#pubGenerateZip').click()
+    page.evaluate(() => document.getElementById('pubGenerateZip').click())
   ]);
   const filePath = path.join(out, 'sample-kdp-package.zip');
   await download.saveAs(filePath);
