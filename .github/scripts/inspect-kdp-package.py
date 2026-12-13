@@ -18,6 +18,7 @@ with zipfile.ZipFile(archive) as z:
       "04_A_PLUS_CONTENT/Aplus_Content_Copy.txt",
       "05_ILLUSTRATIONS/60_Plate_Production_Manifest.txt",
       "05_ILLUSTRATIONS/Plate_Asset_Register.csv",
+      "06_PRINT_SPECS/KDP_COVER_DIMENSIONS.txt",
       "README_KDP_VALIDATION.txt",
       "PACKAGE_STATUS.json"
     ]
@@ -57,6 +58,12 @@ with zipfile.ZipFile(archive) as z:
         assert len(re.findall(r"/Width 1800 /Height 2700", raw)) == 128, f"Expected 1800x2700 page rasters: {x}"
         assert "/MediaBox [0 0 432.000 648.000]" in raw, f"Unexpected 6x9 trim MediaBox: {x}"
         proof_reports.append({"file": x, "pages": 128, "pageRaster": "1800x2700", "trim": "6x9", "kind": "rasterized proof; not final embedded-font interior"})
+
+    cover_dims = z.read("06_PRINT_SPECS/KDP_COVER_DIMENSIONS.txt").decode("utf-8")
+    assert "Paperback spine width: 0.300416 inches" in cover_dims, "Premium Color paperback spine formula is incorrect"
+    assert "Paperback full cover width: 0.125 + 6 + 0.300416 + 6 + 0.125 = 12.550416 inches" in cover_dims, "Paperback cover width calculation is incorrect"
+    assert "Paperback full cover height: 0.125 + 9 + 0.125 = 9.250 inches" in cover_dims, "Paperback cover height calculation is incorrect"
+    assert "Hardcover panel/hinge/wrap geometry: NOT VALIDATED" in cover_dims, "Hardcover template limitation must remain explicit"
 
     manifest = z.read("05_ILLUSTRATIONS/60_Plate_Production_Manifest.txt").decode("utf-8")
     entries = re.findall(r"^\d{3} \| Chapter", manifest, re.M)
