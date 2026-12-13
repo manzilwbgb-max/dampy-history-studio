@@ -51,7 +51,7 @@ with zipfile.ZipFile(archive) as z:
         data = z.read(x)
         assert data.startswith(b"%PDF-"), f"Invalid interior proof PDF: {x}"
         raw = data.decode("latin1")
-        assert re.search(r"/Count\\s+128", raw), f"Interior proof must contain exactly 128 pages: {x}"
+        assert re.search(r"/Count\s+128", raw), f"Interior proof must contain exactly 128 pages: {x}"
         assert len(re.findall(r"/Subtype /Image", raw)) == 128, f"Expected one 300-DPI page image per page: {x}"
         assert len(re.findall(r"/Width 1800 /Height 2700", raw)) == 128, f"Expected 1800x2700 page rasters: {x}"
         assert "/MediaBox [0 0 432.000 648.000]" in raw, f"Unexpected 6x9 trim MediaBox: {x}"
@@ -66,8 +66,8 @@ with zipfile.ZipFile(archive) as z:
     interiors = [n for n in names if re.search(r"(interior|print.*pdf)", n, re.I) and n.lower().endswith(".pdf")]
 
     limitations = [
-      "No production historical/AI illustration set is supplied; the QA ZIP contains only a synthetic test pixel. The 60 real plate assets are still missing.",
-      "No paperback or hardcover print interior PDF is generated.",
+      "No production historical/AI illustration set is supplied; the QA ZIP contains 60 synthetic QA test plates, not publication assets. The 60 real plate assets are still missing.",
+      "Only rasterized 300-DPI interior proof PDFs are generated. Final embedded-font production interiors and KDP Previewer approval remain outstanding.",
       "Paperback wrap uses estimated spine/bleed dimensions; it is not validated against a current KDP template.",
       "Hardcover wrap dimensions in this test are placeholders and must be replaced with exact dimensions from the user's KDP template.",
       "Structured chapter files and navigation are generated when manuscript headings are recognized; run Kindle Previewer and manually review all formatting before upload.",
