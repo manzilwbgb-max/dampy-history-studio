@@ -1,7 +1,6 @@
 package com.dampy.history;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import android.os.SystemClock;
@@ -12,6 +11,8 @@ import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.uiautomator.By;
+import androidx.test.uiautomator.BySelector;
+import androidx.test.uiautomator.StaleObjectException;
 import androidx.test.uiautomator.UiDevice;
 import androidx.test.uiautomator.UiObject2;
 import androidx.test.uiautomator.Until;
@@ -80,19 +81,36 @@ public class NativeExportTest {
     private static void saveInDownloads(UiDevice dev,String label) {
         assertTrue(label+" did not open Android's document picker",
             dev.wait(Until.hasObject(By.pkg(DOCUMENTS)), SAVE_TIMEOUT));
-        UiObject2 roots = dev.findObject(By.desc(Pattern.compile("show roots|open navigation drawer",Pattern.CASE_INSENSITIVE)));
-        if(roots!=null){
-            roots.click();
-            UiObject2 downloads = dev.wait(Until.findObject(By.text("Downloads")),5_000);
-            if(downloads!=null) downloads.click(); else dev.pressBack();
+        BySelector roots=By.desc(Pattern.compile("show roots|open navigation drawer",Pattern.CASE_INSENSITIVE));
+        if(dev.hasObject(roots)){
+            // DocumentsUI redraws the drawer after opening it; recycle stale accessibility nodes.
+            assertTrue("Could not open the Android storage locations",tapFresh(dev,5_000,roots));
+            assertTrue("Could not select Downloads",tapFresh(dev,12_000,By.text("Downloads")));
         }
-        UiObject2 button = dev.wait(Until.findObject(By.text(SAVE)),10_000);
-        if(button==null)button=dev.findObject(By.desc(SAVE));
-        assertNotNull("The native Save button is unavailable for "+label,button);
-        button.click();
+        assertTrue("The native Save button is unavailable for "+label,
+            tapFresh(dev,12_000,By.res(Pattern.compile(".*:id/(action_menu_save|action_save)")),By.text(SAVE),By.desc(SAVE)));
         assertTrue("The Android document picker did not close after saving "+label,
             dev.wait(Until.gone(By.pkg(DOCUMENTS)),20_000));
         dev.waitForIdle();
+    }
+
+    private static boolean tapFresh(UiDevice dev,long timeout,BySelector... candidates){
+        long stop=SystemClock.elapsedRealtime()+timeout;
+        do {
+            for(BySelector selector:candidates){
+                try {
+                    UiObject2 button=dev.findObject(selector);
+                    if(button!=null && button.isEnabled()){
+                        button.click();
+                        return true;
+                    }
+                } catch(StaleObjectException e){
+                    // Re-find the element in the next poll instead of reusing stale bounds.
+                }
+            }
+            SystemClock.sleep(300);
+        } while(SystemClock.elapsedRealtime()<stop);
+        return false;
     }
 
     private static String eval(ActivityScenario<MainActivity> screen,String js) throws Exception {
