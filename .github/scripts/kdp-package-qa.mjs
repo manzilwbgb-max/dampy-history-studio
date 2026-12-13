@@ -46,6 +46,15 @@ try {
   // Verify keyword validation, marketplace routing, and the saved metadata.
   await page.locator('[data-tab="trends"]').click();
   if(!(await page.locator('#launchRecommendation').textContent()).includes('No recommendation'))throw Error('Advisor inferred demand from empty inputs');
+  if(await page.locator('#launchMarket option').count()!==14)throw Error('Global Kindle markets missing');
+  for(const [code,host] of [['GB','amazon.co.uk'],['CA','amazon.ca'],['JP','amazon.co.jp'],['BR','amazon.com.br'],['WW','amazon.com']]){
+    await page.locator('#launchMarket').selectOption(code);
+    if(!(await page.locator('#launch-0-store').getAttribute('href')).includes(host))throw Error('Incorrect Kindle store '+code);
+    const hasGeo=(await page.locator('#launch-0-trends').getAttribute('href')).includes('geo=');
+    if(hasGeo===(code==='WW'))throw Error('Incorrect worldwide Trends routing');
+  }
+  const indiaHosts=await page.evaluate(()=>[launchStoreHost('IN',Date.parse('2027-02-26T10:00:00Z')),launchStoreHost('IN',Date.parse('2027-02-27T01:00:00Z'))]);
+  if(indiaHosts.join(',')!=='www.amazon.in,www.amazon.com')throw Error('India Kindle migration routing failed');
   await page.locator('#launchMarket').selectOption('IN');
   await page.locator('#launch-0-topic').fill('QA archaeology topic');
   await page.locator('#launch-0-demand').fill('QA synthetic momentum observation');
@@ -57,7 +66,7 @@ try {
   await page.locator('#launch-0-visual').selectOption('yes');
   if(!(await page.locator('#launchRecommendation').textContent()).includes('QA archaeology topic (90/100)'))throw Error('Advisor did not rank an evidenced candidate');
   if(!(await page.locator('#launchMarketNote').textContent()).includes('February 27, 2027'))throw Error('India launch guidance missing');
-  if(!(await page.locator('#launch-0-store').getAttribute('href')).includes('amazon.in'))throw Error('Advisor evidence marketplace failed');
+  if(!(await page.locator('#launch-0-store').getAttribute('href')).includes(await page.evaluate(()=>launchStoreHost('IN'))))throw Error('Advisor evidence marketplace failed');
   await page.locator('#launchMarket').selectOption('US');
   if(!(await page.locator('#launchRecommendation').textContent()).includes('No recommendation'))throw Error('Advisor mixed two marketplaces');
   await page.locator('#launchMarket').selectOption('IN');
