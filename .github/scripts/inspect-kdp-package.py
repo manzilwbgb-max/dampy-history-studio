@@ -1,0 +1,108 @@
+import json, zipfile, pathlib, re, xml.etree.ElementTree as ET
+
+root = pathlib.Path("qa-output")
+archive = root / "sample-kdp-package.zip"
+assert archive.exists(), "Sample ZIP was not created"
+with zipfile.ZipFile(archive) as z:
+    bad = z.testzip()
+    assert bad is None, f"Corrupt ZIP member: {bad}"
+    names = z.namelist()
+    required = [
+      "01_KINDLE/Kindle_Manuscript.epub",
+      "01_KINDLE/Kindle_Front_Cover_1600x2560.jpg",
+      "02_PAPERBACK/Paperback_Full_Wrap.pdf",
+      "02_PAPERBACK/Paperback_Interior_PROOF_NOT_FINAL.pdf",
+      "03_HARDCOVER/Hardcover_Full_Wrap.pdf",
+      "03_HARDCOVER/Hardcover_Interior_PROOF_NOT_FINAL.pdf",
+      "04_A_PLUS_CONTENT/Aplus_Module_Plan.txt",
+      "04_A_PLUS_CONTENT/Aplus_Content_Copy.txt",
+      "05_ILLUSTRATIONS/60_Plate_Production_Manifest.txt",
+      "05_ILLUSTRATIONS/Plate_Asset_Register.csv",
+      "06_PRINT_SPECS/KDP_COVER_DIMENSIONS.txt",
+      "README_KDP_VALIDATION.txt",
+      "PACKAGE_STATUS.json"
+    ]
+    missing = [x for x in required if x not in names]
+    assert not missing, f"Missing expected package files: {missing}"
+    package_status = json.loads(z.read("PACKAGE_STATUS.json").decode("utf-8"))
+    assert package_status.get("status") == "INCOMPLETE_NOT_KDP_UPLOAD_READY", "Package readiness status must be explicit and conservative"
+    assert package_status.get("checks", {}).get("amazonSubmission") is False, "QA must never submit to Amazon"
+    assert package_status.get("checks", {}).get("printInteriorProofPdfsGenerated") is True, "Rasterized print interior proof files must be recorded in readiness metadata"
+
+    epub_bytes = z.read("01_KINDLE/Kindle_Manuscript.epub")
+    (root / "sample.epub").write_bytes(epub_bytes)
+    with zipfile.ZipFile(root / "sample.epub") as epub:
+        assert epub.testzip() is None, "EPUB ZIP structure is corrupt"
+        epub_names = epub.namelist()
+        epub_chapters = [n for n in epub_names if re.fullmatch(r"OEBPS/chapter\d{2}\.xhtml", n)]
+        assert len(epub_chapters) >= 2, f"Expected at least 2 structured EPUB chapters, found {len(epub_chapters)}"
+        for x in ["mimetype", "META-INF/container.xml", "OEBPS/content.opf", "OEBPS/chapter01.xhtml", "OEBPS/chapter02.xhtml", "OEBPS/nav.xhtml"]:
+            assert x in epub_names, f"Missing EPUB member: {x}"
+        for x in ["META-INF/container.xml", "OEBPS/content.opf", "OEBPS/chapter01.xhtml", "OEBPS/chapter02.xhtml", "OEBPS/nav.xhtml"]:
+            ET.fromstring(epub.read(x))
+        toc = epub.read("OEBPS/nav.xhtml").decode("utf-8")
+        assert "The Hidden City" in toc and "The Evidence" in toc, "EPUB navigation TOC is missing chapter links"
+
+    for x in ["02_PAPERBACK/Paperback_Full_Wrap.pdf", "03_HARDCOVER/Hardcover_Full_Wrap.pdf"]:
+        data = z.read(x)
+        assert data.startswith(b"%PDF-"), f"Invalid PDF signature: {x}"
+
+    paperback_cover_raw = z.read("02_PAPERBACK/Paperback_Full_Wrap.pdf").decode("latin1")
+    assert "/MediaBox [0 0 903.630 666.000]" in paperback_cover_raw, "Paperback cover PDF page size does not match the 12.550416 x 9.25 inch KDP formula dimensions"
+
+    proof_names = ["02_PAPERBACK/Paperback_Interior_PROOF_NOT_FINAL.pdf", "03_HARDCOVER/Hardcover_Interior_PROOF_NOT_FINAL.pdf"]
+    proof_reports = []
+    for x in proof_names:
+        data = z.read(x)
+        assert data.startswith(b"%PDF-"), f"Invalid interior proof PDF: {x}"
+        raw = data.decode("latin1")
+        assert re.search(r"/Count\s+128", raw), f"Interior proof must contain exactly 128 pages: {x}"
+        assert len(re.findall(r"/Subtype /Image", raw)) == 128, f"Expected one 300-DPI page image per page: {x}"
+        assert len(re.findall(r"/Width 1800 /Height 2700", raw)) == 128, f"Expected 1800x2700 page rasters: {x}"
+        assert "/MediaBox [0 0 432.000 648.000]" in raw, f"Unexpected 6x9 trim MediaBox: {x}"
+        proof_reports.append({"file": x, "pages": 128, "pageRaster": "1800x2700", "trim": "6x9", "kind": "rasterized proof; not final embedded-font interior"})
+
+    cover_dims = z.read("06_PRINT_SPECS/KDP_COVER_DIMENSIONS.txt").decode("utf-8")
+    assert "Paperback spine width: 0.300416 inches" in cover_dims, "Premium Color paperback spine formula is incorrect"
+    assert "Paperback full cover width: 0.125 + 6 + 0.300416 + 6 + 0.125 = 12.550416 inches" in cover_dims, "Paperback cover width calculation is incorrect"
+    assert "Paperback full cover height: 0.125 + 9 + 0.125 = 9.250 inches" in cover_dims, "Paperback cover height calculation is incorrect"
+    assert "Hardcover panel/hinge/wrap geometry: NOT VALIDATED" in cover_dims, "Hardcover template limitation must remain explicit"
+
+    manifest = z.read("05_ILLUSTRATIONS/60_Plate_Production_Manifest.txt").decode("utf-8")
+    entries = re.findall(r"^\d{3} \| Chapter", manifest, re.M)
+    assert len(entries) == 60, f"Expected 60 manifest rows, found {len(entries)}"
+    actual_plate_files = [n for n in names if n.startswith("05_ILLUSTRATIONS/Plates/") and n.lower().endswith((".jpg",".jpeg",".png",".webp"))]
+    qa_only_plate_files = [n for n in actual_plate_files if "QA_TEST_ONLY" in n]
+    production_plate_files = [n for n in actual_plate_files if n not in qa_only_plate_files]
+    interiors = [n for n in names if re.search(r"(interior|print.*pdf)", n, re.I) and n.lower().endswith(".pdf")]
+
+    limitations = [
+      "No production historical/AI illustration set is supplied; the QA ZIP contains 60 synthetic QA test plates, not publication assets. The 60 real plate assets are still missing.",
+      "Only rasterized 300-DPI interior proof PDFs are generated. Final embedded-font production interiors and KDP Previewer approval remain outstanding.",
+      "Paperback wrap uses estimated spine/bleed dimensions; it is not validated against a current KDP template.",
+      "Hardcover wrap dimensions in this test are placeholders and must be replaced with exact dimensions from the user's KDP template.",
+      "Structured chapter files and navigation are generated when manuscript headings are recognized; run Kindle Previewer and manually review all formatting before upload.",
+      "A+ images are only included if manually uploaded; this test did not submit anything to Amazon."
+    ]
+    report = {
+      "result": "STRUCTURAL EXPORT PASS — NOT KDP UPLOAD READY",
+      "zipIntegrity": "PASS",
+      "requiredFiles": "PASS",
+      "packageStatusJson": package_status,
+      "epubZipAndXml": "PASS",
+      "epubChapterFiles": len(epub_chapters),
+      "pdfSignatures": "PASS",
+      "plateManifestRows": len(entries),
+      "actualPlateImageFiles": len(actual_plate_files),
+      "qaOnlySyntheticImages": len(qa_only_plate_files),
+      "productionPlateImages": len(production_plate_files),
+      "printInteriorPdfs": len(interiors),
+      "printInteriorProofPdfs": len(proof_names),
+      "interiorProofValidation": proof_reports,
+      "packageFiles": names,
+      "blockingLimitations": limitations,
+      "sampleOnly": True,
+      "noKDPSubmission": True
+    }
+    (root / "package-inspection.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    print(json.dumps(report, indent=2))
