@@ -2691,7 +2691,7 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       return draw();
     }
     function pubCanvasJpeg(canvas,quality=0.94){return dataUriToBytes(canvas.toDataURL('image/jpeg',quality));}
-    function pubPdfFromJpeg(jpeg,widthIn,heightIn) {
+    function pubPdfFromJpeg(jpeg,widthIn,heightIn,pixelW,pixelH) {
       const enc=new TextEncoder(), chunks=[]; let offset=0; const offsets=[0];
       const add=(v)=>{const b=typeof v==='string'?enc.encode(v):v;chunks.push(b);offset+=b.length;};
       const obj=(n,body)=>{offsets[n]=offset;add(n+' 0 obj\n'+body+'\nendobj\n');};
@@ -2700,7 +2700,7 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
       obj(2,'<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
       obj(3,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+w.toFixed(3)+' '+h.toFixed(3)+'] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>');
-      offsets[4]=offset; add('4 0 obj\n<< /Type /XObject /Subtype /Image /Width 3000 /Height 3000 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+jpeg.length+' >>\nstream\n'); add(jpeg); add('\nendstream\nendobj\n');
+      offsets[4]=offset; add('4 0 obj\n<< /Type /XObject /Subtype /Image /Width '+pixelW+' /Height '+pixelH+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+jpeg.length+' >>\nstream\n'); add(jpeg); add('\nendstream\nendobj\n');
       const stream='q\n'+w.toFixed(3)+' 0 0 '+h.toFixed(3)+' 0 0 cm\n/Im0 Do\nQ\n';
       obj(5,'<< /Length '+enc.encode(stream).length+' >>\nstream\n'+stream+'endstream');
       const xref=offset; add('xref\n0 6\n0000000000 65535 f \n');
@@ -2755,9 +2755,9 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
           {name:'01_KINDLE/Kindle_Manuscript.epub',data:new Uint8Array(await epub.arrayBuffer())},
           {name:'01_KINDLE/Kindle_Front_Cover_1600x2560.jpg',data:frontJpg},
           {name:'02_PAPERBACK/Paperback_Full_Wrap.jpg',data:pbJpg},
-          {name:'02_PAPERBACK/Paperback_Full_Wrap.pdf',data:pubPdfFromJpeg(pbJpg,pbW,pbH)},
+          {name:'02_PAPERBACK/Paperback_Full_Wrap.pdf',data:pubPdfFromJpeg(pbJpg,pbW,pbH,pbCanvas.width,pbCanvas.height)},
           {name:'03_HARDCOVER/Hardcover_Full_Wrap.jpg',data:hcJpg},
-          {name:'03_HARDCOVER/Hardcover_Full_Wrap.pdf',data:pubPdfFromJpeg(hcJpg,p.hcW,p.hcH)},
+          {name:'03_HARDCOVER/Hardcover_Full_Wrap.pdf',data:pubPdfFromJpeg(hcJpg,p.hcW,p.hcH,hcCanvas.width,hcCanvas.height)},
           {name:'04_A_PLUS_CONTENT/Aplus_Module_Plan.txt',data:aplusPlan},
           {name:'04_A_PLUS_CONTENT/Aplus_Content_Copy.txt',data:p.aplus}
         ].concat(aplusFiles);
