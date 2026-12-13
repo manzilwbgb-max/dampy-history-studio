@@ -2802,7 +2802,7 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       if(p.pages<75||p.pages>550) throw new Error('Print interior proof page count must be 75–550 for this profile.');
       const pageW=Math.round(p.trimW*300),pageH=Math.round(p.trimH*300);
       if(pageW<1200||pageH<1800) throw new Error('Trim dimensions are outside the supported proof range.');
-      const words=String(p.manuscript||'').replace(/[#*_\\x60]/g,' ').replace(/\\s+/g,' ').trim().split(' ').filter(Boolean);
+      const words=String(p.manuscript||'').replace(/[#*_\x60]/g,' ').replace(/\s+/g,' ').trim().split(' ').filter(Boolean);
       const imagePageIndex=i=>i>0&&i%2===1&&((i-1)/2)<target;
       const lineCaps=Array.from({length:p.pages},(_,i)=>imagePageIndex(i)?21:40);
       const totalCap=lineCaps.reduce((a,b)=>a+b,0);
