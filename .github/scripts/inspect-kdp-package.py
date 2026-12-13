@@ -1,4 +1,4 @@
-import json, zipfile, pathlib, re, xml.etree.ElementTree as ET
+import hashlib, json, zipfile, pathlib, re, xml.etree.ElementTree as ET
 
 root = pathlib.Path("qa-output")
 archive = root / "sample-kdp-package.zip"
@@ -128,6 +128,16 @@ with zipfile.ZipFile(review_zip) as review:
     assert report["status"] == "FILES_ASSEMBLED_MANUAL_KDP_REVIEW_REQUIRED"
     assert report["amazonSubmitted"] is False
     assert report["kindle"]["plates"] == 60 and report["print"]["plates"] == 60
+    manifest_name = "00_START_HERE/FILE_MANIFEST.json"
+    manifest = json.loads(review.read(manifest_name))
+    assert manifest["schema"] == "DAMPY_STORY_REVIEW_V1" and manifest["sharedPlateCount"] == 60
+    assert {x["path"] for x in manifest["entries"]} == set(review.namelist()) - {manifest_name}
+    for entry in manifest["entries"]:
+        payload = review.read(entry["path"])
+        assert len(payload) == entry["bytes"] and hashlib.sha256(payload).hexdigest() == entry["sha256"]
+    assert "06_EDITORIAL_SOURCE/Master_Manuscript.txt" in review.namelist()
+    assert "04_A_PLUS/Module_Upload_Guide.txt" in review.namelist()
+    assert "Do not upload the ZIP itself" in review.read("00_START_HERE/Read_Me_First.txt").decode()
     for member in ("02_PAPERBACK/Interior_6x9_No_Bleed.pdf", "02_PAPERBACK/Cover_Full_Wrap.pdf", "03_HARDCOVER/Interior_6x9_No_Bleed.pdf", "03_HARDCOVER/Cover_Full_Wrap.pdf"):
         assert review.read(member).startswith(b"%PDF-")
     assert review.read("02_PAPERBACK/Cover_Full_Wrap.pdf") != review.read("03_HARDCOVER/Cover_Full_Wrap.pdf")
@@ -141,3 +151,5 @@ with zipfile.ZipFile(review_zip) as review:
     assert 0 < aplus[0]["bytes"] < 2000000 and aplus[0]["alt"]
     assert "01_KINDLE/Book.epub" in review.namelist()
     (root / "assembled-review.epub").write_bytes(review.read("01_KINDLE/Book.epub"))
+    with zipfile.ZipFile(root / "assembled-review.epub") as book:
+        assert any("Illustration Credits" in book.read(x).decode() for x in book.namelist() if x.endswith(".xhtml"))
