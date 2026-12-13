@@ -87,8 +87,20 @@ jobs:
           path: dampy-history.apk
           if-no-files-found: error
 
+      - name: Build Android-native export tests
+        working-directory: android
+        run: ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-native-export-test-apks
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          if-no-files-found: error
+
   smoke-test:
-    name: Launch on an Android emulator
+    name: Launch and save files on an Android emulator
     needs: build
     runs-on: ubuntu-latest
     steps:
@@ -97,6 +109,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: dampy-history-apk
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-native-export-test-apks
+          path: native-test-apks
 
       - name: Enable KVM
         run: |
@@ -112,7 +129,7 @@ jobs:
           target: google_apis
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: bash .github/scripts/smoke-test.sh dampy-history.apk
+          script: bash .github/scripts/run-android-native-export.sh dampy-history.apk native-test-apks/debug/app-debug.apk native-test-apks/androidTest/debug/app-debug-androidTest.apk
 
       - uses: actions/upload-artifact@v4
         if: always()
