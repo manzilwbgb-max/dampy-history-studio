@@ -123,7 +123,14 @@ public class MainActivity extends Activity {
                 // Do not log manuscript text, search terms or URLs from release builds.
                 if (debuggable) Log.i(TAG, message.messageLevel() + " " + message.message()
                         + " (" + message.sourceId() + ":" + message.lineNumber() + ")");
-                else if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) Log.e(TAG, "Web console error at line " + message.lineNumber());
+                else if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                    String msg = message.message();
+                    boolean scriptFailure = msg != null && (msg.startsWith("Uncaught ") ||
+                            msg.startsWith("ReferenceError:") || msg.startsWith("TypeError:") ||
+                            msg.startsWith("SyntaxError:"));
+                    if (scriptFailure) Log.e(TAG, "DAMPY_UNCAUGHT_SCRIPT_ERROR");
+                    else Log.e(TAG, "Web console error at line " + message.lineNumber());
+                }
                 return true;
             }
         });
@@ -357,6 +364,29 @@ public class MainActivity extends Activity {
                     && APP_HOST.equalsIgnoreCase(uri.getHost())
                     && uri.getUserInfo() == null
                     && (uri.getPort() == -1 || uri.getPort() == 443);
+        }
+
+        @Override
+        public void onPageFinished(WebView view, String url) {
+            super.onPageFinished(view, url);
+            if (!START_URL.equals(url)) return;
+            // Android's accessibility dump may omit visible WebView text. Report only
+            // a fixed readiness marker, never any manuscript or user data.
+            view.evaluateJavascript(
+                    "(function(){const title=document.getElementById('dampySectionTitle');"
+                            + "const brand=document.querySelector('.dampy-wordmark');"
+                            + "return !!(title && brand && title.getClientRects().length"
+                            + " && brand.getClientRects().length"
+                            + " && title.textContent.trim()==='Publishing dashboard'"
+                            + " && brand.textContent.trim()==='DAMPY STUDIO');})()",
+                    result -> {
+                        if (!"true".equals(result) || !START_URL.equals(view.getUrl())) return;
+                        view.postVisualStateCallback(1L, new WebView.VisualStateCallback() {
+                            @Override public void onComplete(long requestId) {
+                                if (START_URL.equals(view.getUrl())) Log.i(TAG, "DAMPY_DASHBOARD_READY");
+                            }
+                        });
+                    });
         }
 
         @Override
