@@ -27,10 +27,12 @@
   function fontBytes(data){return Uint8Array.from(atob(data),c=>c.charCodeAt(0));}
   function layout(chapters,plates){
     const items=[];
-    let start=0;
-    for(let i=0;i<chapters.length;i++){
-      const heading=words(chapters[i].title), body=String(chapters[i].body||'').split(/\n\s*\n/).map(words).filter(Boolean);
-      const finish=Math.floor((i+1)*plates.length/chapters.length), before=finish-start;
+    let start=0,storyIndex=0;
+    const storyCount=chapters.filter(ch=>!ch.appendix).length;
+    if(!storyCount)throw Error('A bibliography cannot replace the book’s chapters.');
+    for(const chapter of chapters){
+      const heading=words(chapter.title), body=String(chapter.body||'').split(/\n\s*\n/).map(words).filter(Boolean);
+      const finish=chapter.appendix?start:Math.floor(++storyIndex*plates.length/storyCount), before=finish-start;
       if(!body.length)throw Error('Each chapter must contain text.');
       items.push({type:'heading',text:heading});
       for(let p=0;p<body.length;p++){
