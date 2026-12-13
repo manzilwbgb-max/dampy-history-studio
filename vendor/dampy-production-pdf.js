@@ -1,7 +1,9 @@
 (function(root){
   'use strict';
   const SIZE=[432,648], TOP=579, BOTTOM=43, BODY=10.75, LEADING=15.75, CAP=8.4, MAX_PAGES=550;
-  function words(text){return String(text).normalize('NFC').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/^\s*#{1,6}\s+/,'').replace(/\s+/g,' ').trim();}
+  function words(text){return String(text).normalize('NFC')
+    .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g,(_,label,url)=>label===url?url:label+' ('+url+')')
+    .replace(/(^|\s)\*\*([^*\n]+)\*\*(?=$|\s|[.,;:])/g,'$1$2').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/^\s*#{1,6}\s+/,'').replace(/\s+/g,' ').trim();}
   function lineWrap(text,font,size,width){
     const out=[];
     let line='';
@@ -10,8 +12,14 @@
       const candidate=line?line+' '+word:word;
       if(font.widthOfTextAtSize(candidate,size)<=width){line=candidate;continue;}
       if(line)out.push(line);
-      if(font.widthOfTextAtSize(word,size)>width)throw Error('A manuscript word is too long to fit the safe print area.');
-      line=word;
+      if(font.widthOfTextAtSize(word,size)<=width){line=word;continue;}
+      line='';
+      // A long bibliography URL must not force a page-width overflow or lose characters.
+      for(const ch of Array.from(word)){
+        if(font.widthOfTextAtSize(ch,size)>width)throw Error('The selected font cannot typeset this character.');
+        if(line&&font.widthOfTextAtSize(line+ch,size)>width){out.push(line);line=ch;}
+        else line+=ch;
+      }
     }
     if(line)out.push(line);
     return out;
