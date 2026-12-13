@@ -22,6 +22,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       - name: Install browser test dependencies
         run: |
           npm install --no-save playwright
@@ -37,6 +41,15 @@ jobs:
         run: node .github/scripts/kdp-package-qa.mjs
       - name: Validate ZIP, EPUB, PDFs and KDP requirements
         run: python3 .github/scripts/inspect-kdp-package.py
+      - name: Validate Kindle EPUB exports with W3C EPUBCheck 5.3.0
+        run: |
+          tool_dir="$(mktemp -d)"
+          curl --fail --silent --show-error --location --retry 3 https://github.com/w3c/epubcheck/releases/download/v5.3.0/epubcheck-5.3.0.zip -o "$tool_dir/epubcheck.zip"
+          unzip -q "$tool_dir/epubcheck.zip" -d "$tool_dir"
+          jar="$(find "$tool_dir" -name epubcheck.jar -print -quit)"
+          test -n "$jar"
+          java -jar "$jar" qa-output/standalone-kindle.epub --failonwarnings
+          java -jar "$jar" qa-output/sample.epub --failonwarnings
       - uses: actions/upload-artifact@v4
         if: always()
         with:
