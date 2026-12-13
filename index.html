@@ -329,6 +329,17 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
 <div class="dampy-readiness"><strong>Production readiness</strong><br>Planning exports and proof PDFs are available; final print files, rights verification, official cover templates and previewer approval are still required. No Amazon upload or submission is performed by this app. Use the official KDP Bookshelf on a desktop or laptop.</div></section>
     <!-- ==================== TAB 1: TREND RADAR ==================== -->
     <section id="view-trends" class="space-y-6">
+<div class="surface-card rounded-2xl p-4 sm:p-6 space-y-4" id="launchAdvisor">
+  <div class="dampy-eyebrow">Research only · no publishing access</div>
+  <h2 class="text-xl font-extrabold text-white">Book Opportunity Assistant</h2>
+  <p class="text-sm text-slate-300">Compare three ideas in one market. Check search interest and comparable books first; the score uses your observations, not estimated Amazon sales.</p>
+  <label class="text-xs text-slate-300">Research market<select id="launchMarket" class="block w-full mt-1 p-3"><option value="US">United States</option><option value="IN">India</option></select></label>
+  <div id="launchCandidates" class="grid grid-cols-1 lg:grid-cols-3 gap-3"></div>
+  <p id="launchRecommendation" class="dampy-readiness break-words" role="status"></p>
+  <p id="launchMarketNote" class="text-xs text-slate-300"></p>
+  <div class="dampy-research-links"><button type="button" class="dampy-outline" data-dampy-go="revenue">Check pricing and costs</button><a class="dampy-outline" href="https://kdp.amazon.com/en_US/help/topic/GK7ZLSRK7P8B9TV7" target="_blank" rel="noopener noreferrer">India Kindle rules ↗</a><a class="dampy-outline" href="https://kdp.amazon.com/en_US/help/topic/GK2MKZUL6U3SFBPZ" target="_blank" rel="noopener noreferrer">Royalty payment timing ↗</a></div>
+  <p class="text-xs text-slate-400">A shortlist is not a viral or revenue forecast. Validate print costs and audience willingness to pay before spending. KDP sales and royalty deposits happen on different timelines.</p>
+</div>
 <div class="surface-card rounded-2xl p-4 sm:p-6 space-y-4" id="keywordLab">
   <div class="dampy-eyebrow">Reader acquisition · evidence first</div>
   <h2 class="text-xl font-extrabold text-white">Keyword Research Lab</h2>
@@ -2201,6 +2212,73 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       document.querySelectorAll('[data-tab="trends"],[data-dampy-go="trends"]').forEach(btn=>btn.addEventListener('click',()=>{if(seed.dataset.title!==state.pkg.title){reset();seed.dataset.title=state.pkg.title;}}));
       seed.dataset.title=state.pkg.title;
     }
+    function launchAssess(items,now=Date.now()){
+      const ageLimit=30*86400000;
+      return items.map((x,i)=>{
+        const observed=Date.parse((x.date||'')+'T00:00:00Z');
+        const score=Number(x.momentum)*15+Number(x.gap)*10+Math.round(Number(x.readiness)*25/3);
+        if(!x.topic?.trim() || !x.demand?.trim() || !x.comps?.trim() ||
+           !Number.isFinite(observed) || observed>now || now-observed>ageLimit ||
+           ![x.momentum,x.gap,x.readiness].every(v=>['0','1','2','3'].includes(v)))return null;
+        return {i,topic:x.topic.trim(),score,momentum:Number(x.momentum),readiness:Number(x.readiness),visual:x.visual==='yes'};
+      }).filter(x=>x&&x.momentum>0).sort((a,b)=>b.score-a.score||b.momentum-a.momentum||a.i-b.i);
+    }
+    function dampyLaunchAdvisorInit(){
+      const market=document.getElementById('launchMarket'), list=document.getElementById('launchCandidates');
+      if(!market||!list)return;
+      const key='dampy_launch_shortlist_v1', fields=['topic','demand','comps','date','momentum','gap','readiness','visual'];
+      let drafts={};
+      try {const x=JSON.parse(localStorage.getItem(key)||'{}');if(x&&typeof x==='object')drafts=x;}catch(e){}
+      market.value=drafts.market==='IN'?'IN':'US';
+      const options=(names)=>'<option value="">Choose</option>'+names.map((n,i)=>'<option value="'+i+'">'+n+'</option>').join('');
+      const show=()=>{
+        const latest=[];
+        for(let i=0;i<3;i++){
+          const row={};
+          for(const f of fields)row[f]=document.getElementById('launch-'+i+'-'+f).value;
+          latest.push(row);
+          const q=encodeURIComponent(row.topic.trim());
+          document.getElementById('launch-'+i+'-trends').href='https://trends.google.com/trends/explore?date=today%203-m&geo='+market.value+'&q='+q;
+          document.getElementById('launch-'+i+'-store').href=(market.value==='IN'?'https://www.amazon.in':'https://www.amazon.com')+'/s?i=stripbooks&k='+q;
+        }
+        drafts[market.value]=latest;drafts.market=market.value;
+        try{localStorage.setItem(key,JSON.stringify(drafts));}catch(e){}
+        const scored=launchAssess(latest), rec=document.getElementById('launchRecommendation');
+        if(!scored.length)rec.textContent='No recommendation yet. Enter both observations, their date within 30 days, and your ratings. Topics with no demand signal are not ranked.';
+        else{
+          const best=scored[0], rest=scored.map((x,i)=>(i+1)+'. '+x.topic+' ('+x.score+'/100)').join(' · ');
+          const direction=best.readiness<2?'Validate the manuscript and image plan before committing to a launch.':best.visual?
+            'Compare a Kindle edition and Premium Color paperback using your costs; defer hardcover until demand is clearer.':
+            'Test Kindle first if rights and margin support it. Add print if readers show demand for it.';
+          rec.textContent=rest+' · Suggested next step: '+direction;
+        }
+        document.getElementById('launchMarketNote').textContent=market.value==='IN'?
+          'India: from February 27, 2027, Kindle purchases move to Amazon.com where distribution rights permit. Do not count India Kindle Unlimited reads after February 26. Amazon.in Books can still be a research source.':
+          'United States: verify actual KDP terms and print costs. Keep Kindle Unlimited page-read assumptions separate from unit sales.';
+      };
+      const build=()=>{
+        list.innerHTML=Array.from({length:3},(_,i)=>{
+          const p='launch-'+i+'-';
+          const input=(f,type,label)=>'<label class="block text-xs text-slate-300">'+label+'<input class="block w-full mt-1 p-2" type="'+type+'" id="'+p+f+'" maxlength="180"></label>';
+          const select=(f,label,opts)=>'<label class="block text-xs text-slate-300">'+label+'<select class="block w-full mt-1 p-2" id="'+p+f+'">'+opts+'</select></label>';
+          return '<div class="dampy-check space-y-2 min-w-0"><b>Candidate '+(i+1)+'</b>'+
+            input('topic','text','Topic')+input('demand','text','Google Trends observation')+input('comps','text','Comparable books and gap')+input('date','date','Date checked')+
+            select('momentum','Observed search interest',options(['No clear signal','Some interest','Steady interest','Rising interest']))+
+            select('gap','Opportunity to stand out',options(['Crowded','Narrow gap','Clear gap','Strong unmet angle']))+
+            select('readiness','Production readiness',options(['Idea only','Outline','Manuscript or artwork ready','Manuscript and main assets ready']))+
+            select('visual','Do illustrations drive the value?','<option value="no">Not essential</option><option value="yes">Yes</option>')+
+            '<div class="dampy-research-links"><a class="dampy-outline" id="'+p+'trends" target="_blank" rel="noopener noreferrer">Google Trends ↗</a><a class="dampy-outline" id="'+p+'store" target="_blank" rel="noopener noreferrer">Amazon Books ↗</a></div></div>';
+        }).join('');
+        for(let i=0;i<3;i++)for(const f of fields){
+          const el=document.getElementById('launch-'+i+'-'+f), v=drafts[market.value]?.[i]?.[f];
+          if(typeof v==='string')el.value=v;
+          el.addEventListener('input',show);
+        }
+        show();
+      };
+      market.addEventListener('change',build);
+      build();
+    }
     function dampyProfitRefresh(){
       const el=document.getElementById('profitAds');if(!el)return;
       const m=calcRevenueMetrics(),a=state.sim,ads=Math.max(0,Number(a.profitAds)||0),cost=Math.max(0,Number(a.profitCosts)||0),startup=Math.max(0,Number(a.profitStartup)||0),fixed=ads+cost;
@@ -2857,6 +2935,7 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       pubInit();
       dampyKeywordInit();
       dampyProfitInit();
+      dampyLaunchAdvisorInit();
       document.querySelectorAll('[data-dampy-go]').forEach(btn=>btn.addEventListener('click',()=>switchTab(btn.dataset.dampyGo)));
       const more=document.getElementById('dampyMore'),nav=document.getElementById('dampyNav');
       more.addEventListener('click',()=>{const open=nav.classList.toggle('expanded');more.setAttribute('aria-expanded',String(open));});
