@@ -15,6 +15,7 @@ with zipfile.ZipFile(archive) as z:
       "04_A_PLUS_CONTENT/Aplus_Module_Plan.txt",
       "04_A_PLUS_CONTENT/Aplus_Content_Copy.txt",
       "05_ILLUSTRATIONS/60_Plate_Production_Manifest.txt",
+      "05_ILLUSTRATIONS/Plate_Asset_Register.csv",
       "README_KDP_VALIDATION.txt"
     ]
     missing = [x for x in required if x not in names]
