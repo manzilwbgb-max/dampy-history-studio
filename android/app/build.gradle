@@ -1,0 +1,50 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The web app (index.html, icons, vendor/) lives at the repository root.
+// It is copied into the APK at build time so there is only one copy to edit.
+def webRoot = rootProject.file('..')
+def generatedWebAssets = layout.buildDirectory.dir('generated/webassets')
+
+def copyWebAssets = tasks.register('copyWebAssets', Sync) {
+    from(webRoot) {
+        include 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'vendor/**'
+    }
+    into generatedWebAssets.map { it.dir('www') }
+}
+
+android {
+    namespace 'com.dampy.history'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.dampy.history'
+        minSdk 24
+        targetSdk 35
+        versionCode 1
+        versionName '1.0.0'
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            // No release key is stored in this repository. The APK is signed with the
+            // build machine's debug key so it can be installed directly on a phone.
+            signingConfig signingConfigs.debug
+        }
+    }
+
+    sourceSets {
+        main {
+            assets.srcDirs += generatedWebAssets
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+tasks.named('preBuild') { dependsOn copyWebAssets }

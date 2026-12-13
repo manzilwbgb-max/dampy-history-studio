@@ -1,0 +1,299 @@
+package com.dampy.history;
+
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.util.Base64;
+import android.util.Log;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.webkit.ConsoleMessage;
+import android.webkit.JavascriptInterface;
+import android.webkit.MimeTypeMap;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.Toast;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * Shows the DAMPY web app, which is bundled inside the APK under assets/www.
+ *
+ * The files are served from https://appassets.androidplatform.net (a host reserved
+ * for this purpose) so the page behaves like the website: localStorage, fetch to the
+ * book catalogues and the clipboard all work. Links to other sites open in the
+ * phone's browser.
+ */
+public class MainActivity extends Activity {
+
+    static final String APP_HOST = "appassets.androidplatform.net";
+    static final String START_URL = "https://" + APP_HOST + "/index.html";
+    private static final String TAG = "DampyWeb";
+    private static final int REQUEST_SAVE_FILE = 4201;
+    private static final String DEFAULT_BACKGROUND = "#0B0F17";
+
+    private WebView webView;
+    private byte[] pendingFileBytes;
+    private String pendingFileName;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        boolean debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        WebView.setWebContentsDebuggingEnabled(debuggable);
+
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.parseColor(DEFAULT_BACKGROUND));
+        webView = new WebView(this);
+        webView.setBackgroundColor(Color.parseColor(DEFAULT_BACKGROUND));
+        root.addView(webView, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        setContentView(root);
+        applySystemBarPadding(root);
+
+        WebSettings settings = webView.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setDomStorageEnabled(true);
+        settings.setDatabaseEnabled(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setSupportMultipleWindows(false);
+        settings.setMediaPlaybackRequiresUserGesture(true);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+
+        webView.addJavascriptInterface(new AndroidBridge(), "DampyAndroid");
+        webView.setWebViewClient(new AppWebViewClient());
+        webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onConsoleMessage(ConsoleMessage message) {
+                Log.i(TAG, message.messageLevel() + " " + message.message()
+                        + " (" + message.sourceId() + ":" + message.lineNumber() + ")");
+                return true;
+            }
+        });
+
+        if (savedInstanceState == null || webView.restoreState(savedInstanceState) == null) {
+            webView.loadUrl(START_URL);
+        }
+    }
+
+    /** Keeps the page clear of the status bar and navigation bar (needed on Android 15+). */
+    private void applySystemBarPadding(View root) {
+        root.setOnApplyWindowInsetsListener((view, insets) -> {
+            int left;
+            int top;
+            int right;
+            int bottom;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                android.graphics.Insets bars = insets.getInsets(
+                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+                left = bars.left;
+                top = bars.top;
+                right = bars.right;
+                bottom = bars.bottom;
+            } else {
+                left = insets.getSystemWindowInsetLeft();
+                top = insets.getSystemWindowInsetTop();
+                right = insets.getSystemWindowInsetRight();
+                bottom = insets.getSystemWindowInsetBottom();
+            }
+            view.setPadding(left, top, right, bottom);
+            return insets;
+        });
+        root.requestApplyInsets();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (webView != null) {
+            webView.saveState(outState);
+        }
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (webView != null && webView.canGoBack()) {
+            webView.goBack();
+        } else {
+            super.onBackPressed();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (webView != null) {
+            webView.removeJavascriptInterface("DampyAndroid");
+            webView.destroy();
+            webView = null;
+        }
+        super.onDestroy();
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_SAVE_FILE) {
+            return;
+        }
+        byte[] bytes = pendingFileBytes;
+        String name = pendingFileName;
+        pendingFileBytes = null;
+        pendingFileName = null;
+        if (resultCode != RESULT_OK || data == null || data.getData() == null || bytes == null) {
+            Toast.makeText(this, "Save cancelled", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try (OutputStream out = getContentResolver().openOutputStream(data.getData())) {
+            if (out == null) {
+                throw new IOException("Could not open the chosen location");
+            }
+            out.write(bytes);
+            Toast.makeText(this, "Saved " + name, Toast.LENGTH_SHORT).show();
+        } catch (IOException e) {
+            Log.e(TAG, "Saving " + name + " failed", e);
+            Toast.makeText(this, "Could not save " + name + ": " + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void openExternally(Uri uri) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, uri));
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "No app found to open this link", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /** Methods the web page can call as window.DampyAndroid.*. */
+    private final class AndroidBridge {
+
+        @JavascriptInterface
+        public void saveFile(String fileName, String mimeType, String base64Data) {
+            final byte[] bytes;
+            try {
+                bytes = Base64.decode(base64Data, Base64.DEFAULT);
+            } catch (IllegalArgumentException e) {
+                runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                        "Could not read the file to save", Toast.LENGTH_LONG).show());
+                return;
+            }
+            final String safeName = sanitizeFileName(fileName);
+            final String type = (mimeType == null || mimeType.isEmpty()) ? "application/octet-stream" : mimeType;
+            runOnUiThread(() -> {
+                pendingFileBytes = bytes;
+                pendingFileName = safeName;
+                Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                intent.addCategory(Intent.CATEGORY_OPENABLE);
+                intent.setType(type);
+                intent.putExtra(Intent.EXTRA_TITLE, safeName);
+                try {
+                    startActivityForResult(intent, REQUEST_SAVE_FILE);
+                } catch (ActivityNotFoundException e) {
+                    pendingFileBytes = null;
+                    pendingFileName = null;
+                    Toast.makeText(MainActivity.this, "No app available to save files", Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void copyText(String text, String label) {
+            runOnUiThread(() -> {
+                ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                if (clipboard != null) {
+                    clipboard.setPrimaryClip(ClipData.newPlainText(label == null ? "DAMPY" : label, text));
+                }
+            });
+        }
+    }
+
+    static String sanitizeFileName(String name) {
+        String cleaned = name == null ? "" : name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "-").trim();
+        return cleaned.isEmpty() ? "dampy-file" : cleaned;
+    }
+
+    /** Serves the bundled web files and sends every other link to the browser. */
+    private final class AppWebViewClient extends WebViewClient {
+
+        @Override
+        public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+            Uri uri = request.getUrl();
+            if (APP_HOST.equals(uri.getHost())) {
+                return false;
+            }
+            String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+            if (scheme.equals("http") || scheme.equals("https") || scheme.equals("mailto") || scheme.equals("tel")) {
+                openExternally(uri);
+            }
+            return true;
+        }
+
+        @Override
+        public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+            Uri uri = request.getUrl();
+            if (!APP_HOST.equals(uri.getHost()) || !"GET".equalsIgnoreCase(request.getMethod())) {
+                return null;
+            }
+            String path = uri.getPath();
+            if (path == null || path.isEmpty() || path.equals("/")) {
+                path = "/index.html";
+            }
+            if (path.contains("..")) {
+                return notFound();
+            }
+            try {
+                InputStream stream = getAssets().open("www" + path);
+                String mime = mimeTypeFor(path);
+                boolean text = mime.startsWith("text/") || mime.endsWith("json") || mime.endsWith("xml");
+                WebResourceResponse response = new WebResourceResponse(mime, text ? "utf-8" : null, stream);
+                Map<String, String> headers = new HashMap<>();
+                headers.put("Cache-Control", "no-cache");
+                headers.put("Access-Control-Allow-Origin", "https://" + APP_HOST);
+                response.setResponseHeaders(headers);
+                return response;
+            } catch (IOException e) {
+                return notFound();
+            }
+        }
+
+        private WebResourceResponse notFound() {
+            return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found",
+                    new HashMap<>(), new java.io.ByteArrayInputStream(new byte[0]));
+        }
+    }
+
+    static String mimeTypeFor(String path) {
+        String lower = path.toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".html")) return "text/html";
+        if (lower.endsWith(".js")) return "text/javascript";
+        if (lower.endsWith(".css")) return "text/css";
+        if (lower.endsWith(".svg")) return "image/svg+xml";
+        if (lower.endsWith(".png")) return "image/png";
+        if (lower.endsWith(".json") || lower.endsWith(".webmanifest")) return "application/json";
+        String ext = MimeTypeMap.getFileExtensionFromUrl(path);
+        String type = ext == null ? null : MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+        return type == null ? "application/octet-stream" : type;
+    }
+}

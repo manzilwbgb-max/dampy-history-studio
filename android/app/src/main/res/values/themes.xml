@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Dampy" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/dampy_background</item>
+        <item name="android:colorBackground">@color/dampy_background</item>
+        <item name="android:colorPrimary">@color/dampy_background</item>
+        <item name="android:colorPrimaryDark">@color/dampy_background</item>
+        <item name="android:colorAccent">#D4A853</item>
+        <item name="android:statusBarColor">@color/dampy_background</item>
+        <item name="android:navigationBarColor">@color/dampy_background</item>
+    </style>
+</resources>
