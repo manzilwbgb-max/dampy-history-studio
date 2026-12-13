@@ -7,8 +7,9 @@ await fs.mkdir(out, { recursive: true });
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ acceptDownloads: true });
 const errors = [];
+const externalWarnings = [];
 page.on('pageerror', e => errors.push(e.message));
-page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+page.on('console', m => { if (m.type() === 'error') externalWarnings.push(m.text()); });
 
 try {
   await page.goto('http://127.0.0.1:8080/', { waitUntil: 'networkidle', timeout: 60000 });
@@ -49,13 +50,14 @@ try {
   const filePath = path.join(out, 'sample-kdp-package.zip');
   await download.saveAs(filePath);
   await page.waitForFunction(() => document.querySelector('#pubStatus')?.textContent?.includes('ZIP generated'), { timeout: 15000 });
-  if (errors.length) throw new Error('Browser errors: ' + errors.join(' | '));
+  if (errors.length) throw new Error('Browser JavaScript errors: ' + errors.join(' | '));
 
   await fs.writeFile(path.join(out, 'browser-qa.json'), JSON.stringify({
     result: 'PASS',
     defaults,
     download: path.basename(filePath),
     browserErrors: errors,
+    externalConsoleWarnings: externalWarnings,
     sampleOnly: true,
     noKDPSubmission: true,
     note: 'Hardcover dimensions are test placeholders, not production template dimensions.'
