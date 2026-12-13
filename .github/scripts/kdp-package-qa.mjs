@@ -44,6 +44,41 @@ try {
   if(!(await page.locator('#kwStatus').textContent()).includes('saved'))throw Error('Keyword save failed');
   const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem('dampy_kdp_studio_v1')));
   if(JSON.stringify(stored.pkg.keywords)!==JSON.stringify(phrases)||stored.pkg.keywordResearch.market!=='GB')throw Error('Keyword persistence failed');
+  // Verify the local handoff gate using synthetic signature-only test files.
+  await page.locator('#dampyMore').click();
+  await page.locator('[data-tab="publish"]').click();
+  await page.locator('#view-publish').waitFor({state:'visible'});
+  if(!(await page.locator('#spaApprove').isDisabled()))throw Error('Incomplete handoff must be blocked');
+  await page.locator('#spaUse-kindle').uncheck();
+  await page.locator('#spaUse-hardcover').uncheck();
+  const fixture=Buffer.from('%PDF-1.4\nQA SIGNATURE FIXTURE ONLY, NOT A REAL PRODUCTION PDF\n%%EOF\n');
+  await page.locator('#spaFile-paperback-manuscript').setInputFiles({name:'PROOF_NOT_FINAL.pdf',mimeType:'application/pdf',buffer:fixture});
+  await page.waitForFunction(()=>document.getElementById('spaFileStatus-paperback-manuscript').textContent.includes('Rejected'));
+  await page.locator('#spaFile-paperback-manuscript').setInputFiles({name:'qa-fixture-interior.pdf',mimeType:'application/pdf',buffer:fixture});
+  await page.locator('#spaFile-paperback-cover').setInputFiles({name:'qa-fixture-cover.pdf',mimeType:'application/pdf',buffer:fixture});
+  for(const role of ['manuscript','cover'])await page.waitForFunction(role=>document.getElementById('spaFileStatus-paperback-'+role).textContent.includes('SHA-256'),role);
+  await page.locator('#spaReview-paperback').check();
+  await page.locator('#spaDescription').fill('QA signature-only fixture, not for publication.');
+  await page.locator('#spaAI').selectOption('no');
+  await page.locator('#spaPricing').fill('QA ONLY: test pricing, territories and ISBN decisions');
+  for(const id of ['spaRights','spaMetadata','spaPolicies'])await page.locator('#'+id).check();
+  if(await page.locator('#spaApprove').isDisabled())throw Error('Reviewed test handoff remains blocked');
+  await page.locator('#spaApprove').click();
+  if(!(await page.locator('#spaReadiness').textContent()).includes('not uploaded or submitted'))throw Error('Local approval must not claim upload');
+  const handoff=page.waitForEvent('download');
+  await page.locator('#spaManifest').click();
+  await (await handoff).saveAs(path.join(out,'qa-only-approval-record.json'));
+  const record=JSON.parse(await fs.readFile(path.join(out,'qa-only-approval-record.json'),'utf8'));
+  if(record.status!=='APPROVED_FOR_LOCAL_HANDOFF_NOT_UPLOADED'||record.details.editions.length!==1||record.details.editions[0].files.some(a=>a.sha256.length!==64))throw Error('Approval record incorrect');
+  await page.locator('#spaPricing').fill('QA ONLY: changed price');
+  if(!(await page.locator('#spaExport').isDisabled()))throw Error('Editing must invalidate approval');
+  await page.locator('#spaJournalState').selectOption('UPLOAD_FAILED');
+  await page.locator('#spaJournalNote').fill('QA ONLY: simulated error, no Amazon connection');
+  await page.locator('#spaJournalSave').click();
+  if(!(await page.locator('#spaJournal').textContent()).includes('UPLOAD_FAILED (manual observation)'))throw Error('Failure journal not saved');
+  await page.screenshot({path:path.join(out,'mobile-publishing-assistant.png'),fullPage:true});
+  // Return to the primary tab to reset the expanded mobile menu.
+  await page.locator('[data-tab="trends"]').click();
   // Verify cost-adjusted scenarios, including a loss rather than clamping profit to zero.
   await page.locator('#dampyMore').click();
   await page.locator('[data-tab="revenue"]').click();
@@ -131,6 +166,8 @@ try {
     externalConsoleWarnings: externalWarnings,
     mobileNavigation: 'PASS',
     desktopNavigation: 'PASS',
+    publishingApprovalGate: 'PASS',
+    noAmazonUploadVerified: true,
     sampleOnly: true,
     noKDPSubmission: true,
     note: 'Hardcover dimensions are test placeholders, not production template dimensions.'
