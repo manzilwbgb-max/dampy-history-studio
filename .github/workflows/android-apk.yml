@@ -5,6 +5,12 @@ on:
     branches: [main, android-apk, revamp/dampy-studio-v2]
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish_internal_apk:
+        description: Publish the fully tested APK from main
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -15,7 +21,7 @@ concurrency:
 
 jobs:
   package-qa:
-    if: github.event_name == 'push' && github.ref_name == 'revamp/dampy-studio-v2'
+    if: (github.event_name == 'push' && github.ref_name == 'revamp/dampy-studio-v2') || (github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.publish_internal_apk)
     uses: ./.github/workflows/kdp-package-qa.yml
     permissions:
       contents: read
@@ -39,9 +45,31 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Prepare stable signing for explicit production publication
+        if: github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.publish_internal_apk
+        env:
+          KEYSTORE_B64: ${{ secrets.DAMPY_RELEASE_KEYSTORE_B64 }}
+          DAMPY_RELEASE_STORE_PASSWORD: ${{ secrets.DAMPY_RELEASE_STORE_PASSWORD }}
+          DAMPY_RELEASE_KEY_ALIAS: ${{ secrets.DAMPY_RELEASE_KEY_ALIAS }}
+          DAMPY_RELEASE_KEY_PASSWORD: ${{ secrets.DAMPY_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_B64" && test -n "$DAMPY_RELEASE_STORE_PASSWORD" && test -n "$DAMPY_RELEASE_KEY_ALIAS" && test -n "$DAMPY_RELEASE_KEY_PASSWORD" || { echo 'Production release signing is not configured.'; exit 1; }
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/dampy-release.jks"
+          test -s "$RUNNER_TEMP/dampy-release.jks"
       - name: Build release APK
         working-directory: android
-        run: ./gradlew --no-daemon assembleRelease
+        env:
+          DAMPY_RELEASE_STORE_PASSWORD: ${{ github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.publish_internal_apk && secrets.DAMPY_RELEASE_STORE_PASSWORD || '' }}
+          DAMPY_RELEASE_KEY_ALIAS: ${{ github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.publish_internal_apk && secrets.DAMPY_RELEASE_KEY_ALIAS || '' }}
+          DAMPY_RELEASE_KEY_PASSWORD: ${{ github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.publish_internal_apk && secrets.DAMPY_RELEASE_KEY_PASSWORD || '' }}
+        run: |
+          if test -s "$RUNNER_TEMP/dampy-release.jks"; then export DAMPY_RELEASE_KEYSTORE="$RUNNER_TEMP/dampy-release.jks"; fi
+          ./gradlew --no-daemon assembleRelease
+      - name: Remove temporary release keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/dampy-release.jks"
 
       - name: Check the APK
         run: |
@@ -98,7 +126,7 @@ jobs:
     permissions:
       contents: write
     needs: [build, smoke-test, package-qa]
-    if: ${{ always() && github.event_name != 'pull_request' && needs.build.result == 'success' && needs.smoke-test.result == 'success' && (github.ref_name != 'revamp/dampy-studio-v2' || needs.package-qa.result == 'success') }}
+    if: ${{ always() && github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.publish_internal_apk && needs.build.result == 'success' && needs.smoke-test.result == 'success' && needs.package-qa.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -110,10 +138,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          TAG="android-${GITHUB_REF_NAME//\//-}-latest"
-          gh release delete "$TAG" --cleanup-tag --yes || true
+          TAG="dampy-android-${GITHUB_SHA:0:12}"
           gh release create "$TAG" dampy-history.apk \
             --target "$GITHUB_SHA" \
-            --prerelease \
-            --title "DAMPY Android app (latest build from $GITHUB_REF_NAME)" \
-            --notes "Built from commit $GITHUB_SHA. Download dampy-history.apk on your Android phone and open it to install. Your phone may ask you to allow installs from this source the first time. This build is signed with a temporary key, so if an older DAMPY build is installed, uninstall it first."
+            --title "DAMPY Studio Android (verified release)" \
+            --notes "Stable-signed APK built from $GITHUB_SHA after Android and KDP package QA. Amazon title preview and publication are separate."
