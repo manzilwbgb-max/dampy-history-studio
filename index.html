@@ -259,6 +259,14 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
 .dampy-main button{white-space:normal;}
 }
 
+  
+.dampy-research-links{display:flex;gap:8px;flex-wrap:wrap;}
+.dampy-research-links a{padding:10px 12px;border-radius:10px;font-size:12px;display:inline-flex;align-items:center;}
+#keywordLab input[type=text],#keywordLab select,#profitLab input{min-height:44px;}
+#kwSlots label{display:block;font-size:11px;color:#c8d5d3;}
+#kwSlots input{display:block;width:100%;margin-top:5px;padding:10px;min-height:44px;}
+#profitLab .dampy-check span{font-weight:750;font-size:20px;letter-spacing:-.03em;}
+
   </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -318,6 +326,23 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
 <div class="dampy-readiness"><strong>Production readiness</strong><br>Planning exports and proof PDFs are available; final print files, rights verification, official cover templates and previewer approval are still required. No automatic Amazon submission.</div></section>
     <!-- ==================== TAB 1: TREND RADAR ==================== -->
     <section id="view-trends" class="space-y-6">
+<div class="surface-card rounded-2xl p-4 sm:p-6 space-y-4" id="keywordLab">
+  <div class="dampy-eyebrow">Reader acquisition · evidence first</div>
+  <h2 class="text-xl font-extrabold text-white">Keyword Research Lab</h2>
+  <p class="text-sm text-slate-300">Research phrases people might use to find this book. Search signals are not Amazon sales or guaranteed ranking. Check relevance to the actual manuscript.</p>
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+    <label class="text-xs text-slate-300">Research phrase<input id="kwSeed" class="block w-full mt-1 p-3" type="text" placeholder="e.g. Bronze Age maritime archaeology" maxlength="150"></label>
+    <label class="text-xs text-slate-300">Marketplace<select id="kwMarket" class="block w-full mt-1 p-3"><option value="US">United States</option><option value="GB">United Kingdom</option><option value="IN">India</option></select></label>
+  </div>
+  <div class="dampy-research-links"><a id="kwTrends" class="dampy-outline" target="_blank" rel="noopener noreferrer">Google Trends ↗</a><a id="kwAmazon" class="dampy-outline" target="_blank" rel="noopener noreferrer">Amazon Books ↗</a><a id="kwGoogle" class="dampy-outline" target="_blank" rel="noopener noreferrer">Google Books ↗</a><a class="dampy-outline" href="https://kdp.amazon.com/en_US/help/topic/G201298500" target="_blank" rel="noopener noreferrer">KDP keyword rules ↗</a></div>
+  <div class="dampy-readiness">Inspect related/rising searches, Amazon autocomplete and relevant competing titles. Add the observed signal and date yourself. A high Google Trends index is not Amazon search volume. Do not enter unrelated viral topics or competitor names.</div>
+  <label class="text-xs text-slate-300">Evidence notes (source, date, observed demand and competing books)<textarea id="kwEvidence" rows="4" class="block w-full mt-1 p-3" placeholder="Record what you actually observed, including the marketplace and date."></textarea></label>
+  <div class="flex flex-wrap items-center justify-between gap-2"><strong class="text-sm">Seven backend keyword phrases</strong><button type="button" class="dampy-outline px-3 py-2 rounded-lg text-xs" id="kwLoad">Load active book draft</button></div>
+  <div id="kwSlots" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+  <label class="flex gap-2 items-start text-xs text-slate-300"><input id="kwReview" type="checkbox">I reviewed relevance, duplicated metadata, misleading claims and trademark/author-name misuse against the KDP guidelines.</label>
+  <button id="kwApply" type="button" class="gold-btn px-4 py-3 rounded-xl">Apply 7 reviewed keywords to book</button>
+  <p id="kwStatus" class="text-xs text-slate-300" role="status">Draft phrases are not verified demand data.</p>
+</div>
       <!-- KPI Strip -->
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div class="surface-card rounded-2xl p-4">
@@ -676,7 +701,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         <!-- Customer-Attraction & Hype Audit Score -->
         <div class="surface-card-gold rounded-2xl p-5 space-y-4">
           <div class="flex items-center justify-between">
-            <h3 class="text-base font-bold text-white">Market Hype Readiness</h3>
+            <h3 class="text-base font-bold text-white">Marketing checklist readiness</h3>
             <span id="hypeScoreBadge" class="text-lg font-extrabold text-amber-300">92 / 100</span>
           </div>
           <div class="w-full h-3 rounded-full bg-slate-800 overflow-hidden">
@@ -717,6 +742,18 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
 
     <!-- ==================== TAB 5: REVENUE & ROYALTY SIMULATOR ==================== -->
     <section id="view-revenue" class="hidden space-y-6">
+<div class="surface-card rounded-2xl p-4 sm:p-6 space-y-4" id="profitLab">
+  <div class="dampy-eyebrow">Commercial planning · US assumptions</div><h2 class="text-xl font-extrabold text-white">Profit &amp; launch risk</h2>
+  <p class="text-sm text-slate-300">Compare the existing royalty estimate against ads and monthly production costs. These are hypothetical scenarios, not sales predictions. Print and Kindle estimates use US assumptions; INR conversion is illustrative.</p>
+  <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+    <label class="text-xs text-slate-300">Monthly ads (USD)<input id="profitAds" type="number" min="0" step="0.01" value="0" class="block w-full mt-1 p-3"></label>
+    <label class="text-xs text-slate-300">Monthly other costs (USD)<input id="profitCosts" type="number" min="0" step="0.01" value="0" class="block w-full mt-1 p-3"></label>
+    <label class="text-xs text-slate-300">One-time production budget (USD)<input id="profitStartup" type="number" min="0" step="0.01" value="0" class="block w-full mt-1 p-3"></label>
+  </div>
+  <div class="dampy-checks"><div class="dampy-check"><b>Low · 50% of assumed volume</b><span id="profitLow">—</span></div><div class="dampy-check"><b>Base · entered volume</b><span id="profitBase">—</span></div><div class="dampy-check"><b>High · 150% of assumed volume</b><span id="profitHigh">—</span></div></div>
+  <p id="profitPayback" class="text-sm text-slate-300" role="status"></p>
+  <div class="dampy-research-links"><a class="dampy-outline" href="https://kdp.amazon.com/en_US/royalty-calculator" target="_blank" rel="noopener noreferrer">Official print calculator ↗</a><a class="dampy-outline" href="https://kdp.amazon.com/en_US/help/topic/G200634560" target="_blank" rel="noopener noreferrer">eBook price rules ↗</a></div>
+</div>
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <!-- Controls -->
         <div class="lg:col-span-6 surface-card rounded-2xl p-5 space-y-5">
@@ -1707,9 +1744,9 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       const checks = [
         { label: 'Hook-Driven Title & Subtitle (35+ chars)', pass: (p.title.length + p.subtitle.length) >= 35, pts: 18 },
         { label: 'Pen Name & Author Page Configured', pass: p.author.trim().length > 0 && p.authorUrl.startsWith('http'), pts: 16 },
-        { label: 'KDP Select 90-Day Exclusivity Active', pass: p.kdpSelect, pts: 16 },
+        { label: 'KDP Select preference recorded', pass: p.kdpSelect, pts: 16 },
         { label: 'Hardcover Page Count Check (verify current rules)', pass: p.pages >= 75, pts: 16 },
-        { label: 'KDP AI Content Disclosure Compliant', pass: p.aiDisclosure, pts: 14 },
+        { label: 'AI disclosure preference recorded', pass: p.aiDisclosure, pts: 14 },
         { label: '3+ Saved Research Sources (verify manually)', pass: state.sources.filter(s => s.included).length >= 3, pts: 10 },
         { label: '7 Backend KDP Keywords Drafted', pass: p.keywords.length >= 7, pts: 10 }
       ];
@@ -1732,7 +1769,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       document.getElementById('bannerBookTitle').textContent = p.title;
       const trimLabel = p.trim === 'large' ? '8.5" × 11" Large' : '6" × 9" Regular';
       document.getElementById('bannerMetaLine').textContent =
-        `By ${p.author} • ${p.pages} Pages • ${trimLabel} • ${p.finish} Premium Color • Hype Score: ${hype.score}/100`;
+        `By ${p.author} • ${p.pages} Pages • ${trimLabel} • ${p.finish} Premium Color • Planning checklist: ${hype.score}/100`;
       document.getElementById('bannerRevenueReadout').textContent =
         `$${rev.totalMonthlyUsd.toFixed(0)}/mo (₹${Math.round(rev.totalMonthlyInr).toLocaleString('en-IN')})`;
     }
@@ -2041,6 +2078,7 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
     }
 
     function renderRevenueSimulator() {
+      dampyProfitRefresh();
       const m = calcRevenueMetrics();
       const s = state.sim;
 
@@ -2120,6 +2158,1029 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
           }
         }
       });
+    }
+
+
+    function dampyKeywordInit(){
+      const seed=document.getElementById('kwSeed'),market=document.getElementById('kwMarket'),evidence=document.getElementById('kwEvidence'),review=document.getElementById('kwReview'),status=document.getElementById('kwStatus');
+      const slots=document.getElementById('kwSlots');
+      slots.innerHTML=Array.from({length:7},(_,i)=>'<label>Phrase '+(i+1)+'<input id="kwPhrase'+i+'" type="text" maxlength="50" autocomplete="off"></label>').join('');
+      const reset=()=>{
+        for(let i=0;i<7;i++)document.getElementById('kwPhrase'+i).value=state.pkg.keywords[i]||'';
+        seed.value=(state.pkg.title||'').slice(0,150);review.checked=false;
+        const prev=state.pkg.keywordResearch;
+        evidence.value=prev&&prev.title===state.pkg.title&&JSON.stringify(prev.phrases)===JSON.stringify(state.pkg.keywords)?prev.notes||'':'';
+        if(prev&&['US','GB','IN'].includes(prev.market))market.value=prev.market;
+        status.textContent='Draft loaded. Validate each phrase before applying.';
+        links();
+      };
+      function links(){
+        const q=encodeURIComponent(seed.value.trim()||state.pkg.title||'history books'),geo=market.value,host={US:'www.amazon.com',GB:'www.amazon.co.uk',IN:'www.amazon.in'}[geo];
+        document.getElementById('kwTrends').href='https://trends.google.com/trends/explore?date=today%2012-m&geo='+geo+'&q='+q;
+        document.getElementById('kwAmazon').href='https://'+host+'/s?i=stripbooks&k='+q;
+        document.getElementById('kwGoogle').href='https://books.google.com/books?q='+q;
+      }
+      [seed,market].forEach(el=>el.addEventListener('input',()=>{links();review.checked=false;}));
+      [evidence,slots].forEach(el=>el.addEventListener('input',()=>{review.checked=false;}));
+      document.getElementById('kwLoad').addEventListener('click',reset);
+      document.getElementById('kwApply').addEventListener('click',()=>{
+        const values=Array.from({length:7},(_,i)=>document.getElementById('kwPhrase'+i).value.trim().replace(/\s+/g,' '));
+        const normalized=values.map(v=>v.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim());
+        if(normalized.some(v=>!v)||new Set(normalized).size!==7){status.textContent='Enter seven distinct, nonempty phrases.';return;}
+        if(values.some(v=>/\b(bestseller|best seller|free|on sale|guaranteed|viral)\b/i.test(v))){status.textContent='Remove unsupported promotional or time-sensitive claims.';return;}
+        if(!review.checked||!evidence.value.trim()){status.textContent='Record evidence notes and confirm the manual relevance review.';return;}
+        state.pkg.keywords=values;
+        state.pkg.keywordResearch={title:state.pkg.title,phrases:[...values],seed:seed.value.trim(),market:market.value,notes:evidence.value.trim(),reviewedAt:new Date().toISOString(),verification:'user-recorded research; not independently verified Amazon demand'};
+        saveState();status.textContent='Seven reviewed keywords saved to the active book. No ranking guarantee.';showToast('Keyword draft applied to book metadata.');
+      });
+      reset();
+      // Refresh if a different blueprint was chosen; keep active manual drafts otherwise.
+      document.querySelectorAll('[data-tab="trends"],[data-dampy-go="trends"]').forEach(btn=>btn.addEventListener('click',()=>{if(seed.dataset.title!==state.pkg.title){reset();seed.dataset.title=state.pkg.title;}}));
+      seed.dataset.title=state.pkg.title;
+    }
+    function dampyProfitRefresh(){
+      const el=document.getElementById('profitAds');if(!el)return;
+      const m=calcRevenueMetrics(),a=state.sim,ads=Math.max(0,Number(a.profitAds)||0),cost=Math.max(0,Number(a.profitCosts)||0),startup=Math.max(0,Number(a.profitStartup)||0),fixed=ads+cost;
+      const money=n=>(n<0?'-':'')+'
+      home:['Your studio','Publishing dashboard','Plan, prepare and validate a documentary book from one private workspace.'],
+      trends:['01 / Research','Discover book topics','Explore sample concepts and public catalogue results. Verify demand independently.'],
+      sources:['02 / Evidence','Research library','Collect, organize and check your source references.'],
+      builder:['03 / Planning','Book blueprint','Develop the outline, cover concept, metadata and keywords.'],
+      production:['04 / Production','Prepare publishing files','Import original content and artwork, export proofs and check the readiness report.'],
+      hype:['05 / Marketing','Launch toolkit','Prepare A+ content plans, promotional scripts and a launch checklist.'],
+      revenue:['06 / Finance','Royalty scenarios','Explore illustrative sales and Kindle Unlimited scenarios, not guaranteed income.'],
+      weekly:['07 / Projects','Publishing pipeline','Organize and prioritize your next projects.']
+    };
+    function dampyRefreshReadiness() {
+      const manuscript=document.getElementById('pubManuscript'), count=document.getElementById('dampyManuscriptStatus');
+      if(manuscript&&count){const words=manuscript.value.trim()?manuscript.value.trim().split(/\s+/).length:0;count.textContent=words?words.toLocaleString()+' words entered':'Not added';}
+      const p=document.getElementById('dampyPlateStatus'),target=document.getElementById('pubPlateTarget');
+      if(p&&target)p.textContent=pubPlateAssets.length+' / '+target.value+' imported';
+    }
+    function switchTab(tabId) {
+      if(!dampySections[tabId])tabId='home';
+      state.activeTab = tabId;
+      Object.keys(dampySections).forEach(id => {
+        const section=document.getElementById(id==='production'?'publishing-production-studio':'view-'+id);
+        if(section)section.classList.toggle('hidden',id!==tabId);
+      });
+      document.querySelectorAll('.tab-pill').forEach(btn => {
+        const selected=btn.dataset.tab===tabId;
+        btn.classList.toggle('active',selected);
+        btn.setAttribute('aria-current',selected?'page':'false');
+      });
+      ['dampySectionLabel','dampySectionTitle','dampySectionDescription'].forEach((id,i)=>document.getElementById(id).textContent=dampySections[tabId][i]);
+      const nav=document.getElementById('dampyNav'), more=document.getElementById('dampyMore');
+      if(nav&&more){const secondary=['sources','hype','revenue','weekly'].includes(tabId);nav.classList.toggle('expanded',secondary);more.setAttribute('aria-expanded',String(secondary));}
+      if (tabId === 'trends') renderTrends();
+      if (tabId === 'sources') renderSources();
+      if (tabId === 'builder') renderBuilder();
+      if (tabId === 'hype') renderHypeKit();
+      if (tabId === 'revenue') renderRevenueSimulator();
+      if (tabId === 'weekly') renderWeeklyPipeline();
+      if (tabId === 'production') dampyRefreshReadiness();
+      renderHeaderAndBanner();
+      if(window.lucide)lucide.createIcons();
+      window.scrollTo(0,0);
+    }
+
+    // ==================== PURE-JS STANDARD ZIP PACKAGER (OFFLINE-SAFE) ====================
+    const CRC32_TABLE = (() => {
+      const tbl = new Uint32Array(256);
+      for (let i = 0; i < 256; i++) {
+        let c = i;
+        for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        tbl[i] = c >>> 0;
+      }
+      return tbl;
+    })();
+
+    function crc32(bytes) {
+      let crc = 0xFFFFFFFF;
+      for (let i = 0; i < bytes.length; i++) {
+        crc = CRC32_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+      }
+      return (crc ^ 0xFFFFFFFF) >>> 0;
+    }
+
+    function createZipBlob(files) {
+      const encoder = new TextEncoder();
+      const localParts = [];
+      const centralParts = [];
+      let offset = 0;
+
+      for (const f of files) {
+        const nameBytes = encoder.encode(f.name);
+        const dataBytes = (f.data instanceof Uint8Array) ? f.data : encoder.encode(String(f.data));
+        const crc = crc32(dataBytes);
+        const size = dataBytes.length;
+
+        const lh = new ArrayBuffer(30);
+        const lv = new DataView(lh);
+        lv.setUint32(0, 0x04034b50, true);
+        lv.setUint16(4, 20, true);
+        lv.setUint16(6, 0x0800, true);
+        lv.setUint16(8, 0, true);
+        lv.setUint16(10, 0, true);
+        lv.setUint16(12, 0, true);
+        lv.setUint32(14, crc, true);
+        lv.setUint32(18, size, true);
+        lv.setUint32(22, size, true);
+        lv.setUint16(26, nameBytes.length, true);
+        lv.setUint16(28, 0, true);
+
+        localParts.push(new Uint8Array(lh), nameBytes, dataBytes);
+
+        const ch = new ArrayBuffer(46);
+        const cv = new DataView(ch);
+        cv.setUint32(0, 0x02014b50, true);
+        cv.setUint16(4, 20, true);
+        cv.setUint16(6, 20, true);
+        cv.setUint16(8, 0x0800, true);
+        cv.setUint16(10, 0, true);
+        cv.setUint16(12, 0, true);
+        cv.setUint16(14, 0, true);
+        cv.setUint32(16, crc, true);
+        cv.setUint32(20, size, true);
+        cv.setUint32(24, size, true);
+        cv.setUint16(28, nameBytes.length, true);
+        cv.setUint16(30, 0, true);
+        cv.setUint16(32, 0, true);
+        cv.setUint16(34, 0, true);
+        cv.setUint16(36, 0, true);
+        cv.setUint32(38, 0, true);
+        cv.setUint32(42, offset, true);
+
+        centralParts.push(new Uint8Array(ch), nameBytes);
+        offset += 30 + nameBytes.length + size;
+      }
+
+      const centralSize = centralParts.reduce((s, p) => s + p.length, 0);
+      const eocd = new ArrayBuffer(22);
+      const ev = new DataView(eocd);
+      ev.setUint32(0, 0x06054b50, true);
+      ev.setUint16(4, 0, true);
+      ev.setUint16(6, 0, true);
+      ev.setUint16(8, files.length, true);
+      ev.setUint16(10, files.length, true);
+      ev.setUint32(12, centralSize, true);
+      ev.setUint32(16, offset, true);
+      ev.setUint16(20, 0, true);
+
+      return new Blob([...localParts, ...centralParts, new Uint8Array(eocd)], { type: 'application/zip' });
+    }
+
+    function dataUriToBytes(uri) {
+      if (!uri || !uri.includes(',')) return null;
+      const b64 = uri.split(',')[1];
+      const bin = atob(b64);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return arr;
+    }
+
+    function downloadKdpUploadZip() {
+      const p = state.pkg;
+      const rev = calcRevenueMetrics();
+      const s = state.sim;
+      const slug = (p.title || 'dampy-kdp-package').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 42);
+      const authorUrl = isSafeHttpUrl(p.authorUrl) ? p.authorUrl : 'https://share.google/m4m6ubNMiOr8dDPjD';
+      const plates = Math.max(12, Math.round(p.pages * 0.28));
+
+      const metadataTxt = [
+        '=== DAMPY KDP PLANNING METADATA — REVIEW BEFORE USE ===',
+        `Release Week: Week ${state.activeWeekNumber}`,
+        `Book Title: ${p.title}`,
+        `Subtitle: ${p.subtitle}`,
+        `Series / Collector Badge: ${p.badge}`,
+        `Author Pen Name: ${p.author}`,
+        `Amazon Author Page URL: ${authorUrl}`,
+        `Trim Size: ${p.trim === 'large' ? '8.5" x 11" Large Trim' : '6" x 9" Regular Trim'}`,
+        `Interior Ink & Paper: Premium Color (White Paper)`,
+        `Cover Finish: ${p.finish}`,
+        `Page Count: ${p.pages} pages (${plates} illustration placeholders (not generated image files))`,
+        `KDP Select 90-Day Exclusivity: ${p.kdpSelect ? 'YES - Enroll in Kindle Unlimited' : 'NO'}`,
+        `KDP AI-Generated Content Disclosure: ${p.aiDisclosure ? 'YES - Disclose AI-assisted text & images in KDP Title Setup' : 'Pending'}`,
+        '',
+        '--- 7 AMAZON KDP BACKEND KEYWORDS ---',
+        ...p.keywords.map((k, i) => `${i + 1}. ${k}`),
+        '',
+        '--- 3 BISAC CATEGORIES ---',
+        ...p.categories.map((c, i) => `${i + 1}. ${c}`)
+      ].join('\n');
+
+      const blurbHtml = generateKdpBlurbHtml().htmlCode;
+      const bibMd = '# Research Source List — verify before publication\n\nThese URLs are saved leads, not independently verified citations. Open each source, confirm the exact facts and page details, and cite the material actually used.\n\n' + state.sources.filter(x => x.included)
+        .map((x, i) => `${i + 1}. **${x.title}** — ${x.url}\n   - *${x.category} (${x.chapter}):* ${x.note}`).join('\n\n');
+
+      const hypeTxt = [
+        '=== 30-SECOND YOUTUBE SHORTS / REELS COMMERCIAL ===',
+        '[0:00-0:04 HOOK]: "History textbooks skipped this chapter—and what archaeologists just uncovered changes everything."',
+        `[0:04-0:14 VISUAL REVEAL]: "Introducing ${p.title} by ${p.author}—a ${p.pages}-page Premium Color Collector's Edition with a plan for ${plates} illustrations."`,
+        `[0:14-0:23 PROOF]: "From ${p.chapters[0][0]} to ${p.chapters[2][0]}, research leads are listed in the source vault; verify them before publication—available in Kindle Select, Premium Color Paperback, and Collector Hardcover."`,
+        `[0:23-0:30 CTA]: "Read FREE on Kindle Unlimited or order your Collector's Edition via ${p.author}'s Amazon Author Page: ${authorUrl}"`,
+        '',
+        '=== AMAZON A+ CONTENT 4-MODULE PLAN ===',
+        `1. Hero Banner (970x600): ${p.badge} — ${p.title}`,
+        '2. 3-Column Interior Plate Showcase: 3 planned color illustrations.',
+        `3. Collector Specs Callout: ${p.pages} Premium Color pages, ${p.finish} cover, saved research source list.`,
+        `4. Dampy Catalog Cross-Sell Chart: Link to ${authorUrl}`
+      ].join('\n');
+
+      const revenueCsv = [
+        'Format,ListPriceUSD,PrintOrDeliveryCostUSD,RoyaltyPerUnitUSD,MonthlyUnits,MonthlyNetUSD,MonthlyNetINR',
+        `Kindle eBook (${rev.bestEbookTier}),${s.ebookPrice.toFixed(2)},${rev.deliveryFee.toFixed(2)},${rev.ebookUnit.toFixed(2)},${s.ebookUnits},${rev.ebookMonthly.toFixed(2)},${Math.round(rev.ebookMonthly * s.fxInr)}`,
+        `KDP Select KENP (${s.kenpPages}p),0.00,0.00,${rev.kenpFullRead.toFixed(2)},${s.kenpReaders},${rev.kenpMonthly.toFixed(2)},${Math.round(rev.kenpMonthly * s.fxInr)}`,
+        `Premium Color Paperback,${s.pbPrice.toFixed(2)},${rev.print.pbCost.toFixed(2)},${rev.pbUnit.toFixed(2)},${s.pbUnits},${rev.pbMonthly.toFixed(2)},${Math.round(rev.pbMonthly * s.fxInr)}`,
+        `Premium Color Hardcover,${s.hcPrice.toFixed(2)},${rev.print.hcCost.toFixed(2)},${rev.hcUnit.toFixed(2)},${s.hcUnits},${rev.hcMonthly.toFixed(2)},${Math.round(rev.hcMonthly * s.fxInr)}`,
+        `TOTAL MONTHLY,,,,,${rev.totalMonthlyUsd.toFixed(2)},${Math.round(rev.totalMonthlyInr)}`
+      ].join('\n');
+
+      const uploadGuide = [
+        `KDP PRE-PUBLICATION CHECKLIST — ${p.title} by ${p.author}`,
+        `Amazon Author Page: ${authorUrl}`,
+        '',
+        'Step 1: Open https://kdp.amazon.com and click "+ Create" -> Kindle eBook.',
+        'Step 2: Paste Title, Subtitle, Author ("Dampy"), 7 Keywords, and 3 Categories from 01_KDP_Metadata_Keywords_Categories.txt.',
+        'Step 3: Paste the HTML description from 02_Amazon_Book_Description_HTML.html into the Book Description box.',
+        'Step 4: Under AI-Generated Content, select YES and declare AI-assisted text/illustrations.',
+        'Step 5: The included Markdown file is a planning outline, not a finished manuscript or EPUB. Write, fact-check, cite and format the complete book; create a compliant full-wrap print cover and ebook cover separately before uploading.',
+        'Step 6: Review current KDP Select terms and marketplace-specific royalty eligibility before enrolling or setting a price.',
+        'Step 7: Use the pricing CSV as a scenario estimate only. Confirm current trim, page-count, ink, paper, printing cost and minimum list price in the KDP Print Cost Calculator.',
+        'Step 8: Review every factual claim and source, obtain rights for all images, complete the AI-content disclosure accurately, then publish only after proofing the final files.'
+      ].join('\n');
+
+      const files = [
+        { name: '01_KDP_Metadata_Keywords_Categories.txt', data: metadataTxt },
+        { name: '02_Amazon_Book_Description_HTML.html', data: blurbHtml },
+        { name: '03_Illustrated_Manuscript_Blueprint.md', data: buildMarkdownPackage() },
+        { name: '04_Research_Source_List.md', data: bibMd },
+        { name: '06_Market_Hype_YouTube_Shorts_and_APlus.txt', data: hypeTxt },
+        { name: '07_2026_KDP_Revenue_and_Pricing_Sheet.csv', data: revenueCsv },
+        { name: 'README_PREPUBLICATION_CHECKLIST.txt', data: uploadGuide }
+      ];
+
+      const coverBytes = dataUriToBytes(getCoverSrc(p.coverId));
+      if (coverBytes) {
+        files.push({ name: '05_Cover_Concept_Reference.jpg', data: coverBytes });
+      }
+
+      const zipBlob = createZipBlob(files);
+      const zipName = `${slug}-week${state.activeWeekNumber}-kdp-planning-package.zip`;
+      saveBlob(zipBlob, zipName, () => showToast(`Downloaded ${zipName} (${files.length} files)!`));
+    }
+
+    function renderWeeklyPipeline() {
+      const grid = document.getElementById('weeklyScheduleGrid');
+      const startDate = new Date();
+      startDate.setHours(0, 0, 0, 0);
+      grid.innerHTML = TRENDING_BOOKS_2026.map((trend, idx) => {
+        const weekNum = idx + 1;
+        const releaseDate = new Date(startDate.getTime() + idx * 7 * 86400000);
+        const promoDate = new Date(releaseDate.getTime() + 30 * 86400000);
+        const fmtDate = d => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        const isActive = state.activeWeekNumber === weekNum;
+        const isDone = !!state.completedWeeks[weekNum];
+        return `
+          <article class="${isActive ? 'surface-card-gold' : 'surface-card'} rounded-2xl p-4 flex flex-col justify-between gap-3">
+            <div class="flex items-start gap-3">
+              <img src="${getCoverSrc(trend.blueprint.coverId)}" alt="Week ${weekNum} Cover"
+                   class="w-14 h-20 object-cover rounded-lg border border-amber-400/30 shrink-0" />
+              <div class="min-w-0 space-y-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">Week ${weekNum} • ${fmtDate(releaseDate)}</span>
+                  <span class="text-[10px] px-2 py-0.5 rounded ${isDone ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-300'}">${isDone ? 'Uploaded ✓' : 'Scheduled'}</span>
+                </div>
+                <h4 class="text-sm font-bold text-white leading-snug">${escapeHtml(trend.blueprint.title)}</h4>
+                <p class="text-[11px] text-slate-400">Trend Anchor: ${escapeHtml(trend.title)} (${escapeHtml(trend.subNiche)})</p>
+                <p class="text-[11px] text-sky-300">Day-30 KDP Select Countdown Deal: ${fmtDate(promoDate)}</p>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
+              <label class="inline-flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
+                <input type="checkbox" data-week-done="${weekNum}" ${isDone ? 'checked' : ''} class="rounded text-amber-500" />
+                <span>Mark Uploaded</span>
+              </label>
+              <div class="flex items-center gap-2">
+                <button type="button" data-week-load="${weekNum}" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-amber-300 border border-amber-500/25">
+                  Load Week ${weekNum}
+                </button>
+                <button type="button" data-week-zip="${weekNum}" class="gold-btn px-3 py-1.5 rounded-lg text-xs inline-flex items-center gap-1">
+                  <i data-lucide="archive" class="w-3.5 h-3.5"></i>
+                  <span>.ZIP</span>
+                </button>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join('');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // ==================== EXPORTS ====================
+    function buildMarkdownPackage() {
+      const p = state.pkg;
+      const rev = calcRevenueMetrics();
+      const bib = state.sources.filter(s => s.included)
+        .map((s, i) => `${i + 1}. **${s.title}** — ${s.url}\n   - *${s.category} (${s.chapter}):* ${s.note}`)
+        .join('\n');
+      const outline = p.chapters.map((c, i) => `- **${c[0]}** *(Illustration Plan ${i * 3 + 1}–${i * 3 + 3})*: ${c[1]}`).join('\n');
+
+      return `# ${p.title}\n## ${p.subtitle}\n\n- **Author Pen Name:** ${p.author}\n- **Amazon Author Page:** ${p.authorUrl}\n- **Edition Badge:** ${p.badge}\n- **Print Specs:** ${p.pages} Pages • ${p.trim === 'large' ? '8.5" x 11" Large Trim' : '6" x 9" Regular Trim'} • Premium Color • ${p.finish} Cover\n- **KDP Select 90-Day Exclusivity:** ${p.kdpSelect ? 'Yes' : 'No'}\n- **KDP AI-Generated Content Disclosure:** ${p.aiDisclosure ? 'Compliant (Declared)' : 'Pending'}\n\n---\n\n## Amazon KDP 7 Backend Keywords\n${p.keywords.map((k, i) => `${i + 1}. ${k}`).join('\n')}\n\n## BISAC Categories\n${p.categories.map((c, i) => `${i + 1}. ${c}`).join('\n')}\n\n## Amazon KDP HTML Description\n\`\`\`html\n${generateKdpBlurbHtml().htmlCode}\n\`\`\`\n\n## 12-Chapter Illustrated Documentary Outline\n${outline}\n\n## Research Source List — verify before publication\nThese are saved source leads. Independently verify each URL, factual claim, author, publication date and page reference before using it in a manuscript.\n\n${bib}\n\n## Planning Estimate — Not a Royalty Quote\nConfirm all rates and print costs in the current KDP calculator for the selected marketplace.\n\n## Projected Monthly Revenue\n- **Total Monthly Net:** $${rev.totalMonthlyUsd.toFixed(2)} (₹${Math.round(rev.totalMonthlyInr).toLocaleString('en-IN')})\n- **Total Annual Net:** $${rev.totalAnnualUsd.toFixed(2)} (₹${Math.round(rev.totalAnnualInr).toLocaleString('en-IN')})\n`;
+    }
+
+    function downloadFile(filename, content, mime) {
+      const blob = new Blob([content], { type: mime });
+      saveBlob(blob, filename, () => showToast('Downloaded ' + filename));
+    }
+
+    function applyTrendBlueprint(trendId) {
+      const trend = TRENDING_BOOKS_2026.find(t => t.id === trendId);
+      if (!trend) return;
+      state.selectedTrendId = trend.id;
+      const bp = trend.blueprint;
+      state.pkg.title = bp.title;
+      state.pkg.subtitle = bp.subtitle;
+      state.pkg.badge = bp.badge;
+      state.pkg.coverId = bp.coverId;
+      state.pkg.keywords = [...bp.keywords];
+      state.pkg.categories = [...bp.categories];
+      state.pkg.chapters = JSON.parse(JSON.stringify(bp.chapters));
+      saveState();
+      showToast('Loaded KDP Select blueprint inspired by "' + trend.title + '"');
+      switchTab('builder');
+    }
+
+    // ==================== FREE LIVE BOOK DISCOVERY ====================
+    async function searchOpenLibrary(cleanQuery) {
+      const params = new URLSearchParams({
+        q: cleanQuery + ' subject:history',
+        limit: '10',
+        fields: 'title,author_name,first_publish_year,publisher,edition_count,key'
+      });
+      const response = await fetch('https://openlibrary.org/search.json?' + params.toString(), { headers: { 'Accept': 'application/json' } });
+      if (!response.ok) throw new Error('Catalogue request failed (' + response.status + ').');
+      const data = await response.json();
+      const docs = Array.isArray(data.docs) ? data.docs : [];
+      return docs.map(d => ({
+        volumeInfo: {
+          title: d.title,
+          authors: Array.isArray(d.author_name) ? d.author_name : undefined,
+          publishedDate: d.first_publish_year ? String(d.first_publish_year) : undefined,
+          publisher: Array.isArray(d.publisher) && d.publisher.length ? d.publisher[0] : undefined,
+          description: d.edition_count ? d.edition_count + ' editions listed in the Open Library catalogue.' : undefined,
+          infoLink: d.key ? 'https://openlibrary.org' + d.key : undefined
+        }
+      }));
+    }
+    async function searchLiveBooks(query) {
+      const status = document.getElementById('liveBookSearchStatus');
+      const results = document.getElementById('liveBookResults');
+      const cleanQuery = String(query || '').trim();
+      if (!cleanQuery) {
+        status.textContent = 'Enter a topic or keyword to search.';
+        results.innerHTML = '';
+        return;
+      }
+      status.textContent = 'Searching the Google Books catalogue…';
+      results.innerHTML = '';
+      try {
+        let items = [];
+        let catalogueName = 'Google Books';
+        try {
+          const endpoint = 'https://www.googleapis.com/books/v1/volumes?q=' + encodeURIComponent(cleanQuery + ' subject:history') + '&maxResults=10&orderBy=relevance&printType=books';
+          const response = await fetch(endpoint, { headers: { 'Accept': 'application/json' } });
+          if (!response.ok) throw new Error('Catalogue request failed (' + response.status + ').');
+          const data = await response.json();
+          items = Array.isArray(data.items) ? data.items : [];
+        } catch (googleError) {
+          // Google Books limits requests made without an API key, so fall back to the free Open Library catalogue.
+          status.textContent = 'Google Books is busy, trying the Open Library catalogue…';
+          items = await searchOpenLibrary(cleanQuery);
+          catalogueName = 'Open Library';
+        }
+        if (!items.length) {
+          status.textContent = 'No catalogue matches found. Try a broader topic.';
+          return;
+        }
+        status.textContent = `Found ${items.length} ${catalogueName} catalogue records. Publication dates and descriptions are publisher/catalogue metadata—not sales or demand metrics.`;
+        results.innerHTML = items.map(item => {
+          const v = item.volumeInfo || {};
+          const title = v.title || 'Untitled';
+          const authors = Array.isArray(v.authors) ? v.authors.join(', ') : 'Author not listed';
+          const published = v.publishedDate || 'Date not listed';
+          const publisher = v.publisher || 'Publisher not listed';
+          const description = String(v.description || 'No catalogue description available.').replace(/<[^>]*>/g, ' ').slice(0, 260);
+          const link = isSafeHttpUrl(v.infoLink) ? v.infoLink : (isSafeHttpUrl(item.selfLink) ? item.selfLink : 'https://books.google.com/');
+          return `<article class="rounded-xl bg-slate-900/80 border border-slate-700 p-3 space-y-1.5">
+            <div class="text-sm font-bold text-white">${escapeHtml(title)}</div>
+            <div class="text-[11px] text-amber-200">${escapeHtml(authors)}</div>
+            <div class="text-[10px] text-slate-400">${escapeHtml(publisher)} • ${escapeHtml(published)}</div>
+            <p class="text-xs text-slate-300 leading-relaxed">${escapeHtml(description)}${description.length >= 260 ? '…' : ''}</p>
+            <a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" class="text-xs text-sky-300 underline">Open catalogue record ↗</a>
+          </article>`;
+        }).join('');
+      } catch (error) {
+        status.textContent = 'Live search unavailable: ' + error.message + ' You can still use the saved trend list and open Amazon Best Sellers manually.';
+      }
+    }
+
+    // ==================== EVENT WIRING ====================
+    function wireEvents() {
+      // Free live catalogue search
+      document.getElementById('liveBookSearchForm').addEventListener('submit', e => {
+        e.preventDefault();
+        searchLiveBooks(document.getElementById('liveBookSearchInput').value);
+      });
+
+      // Tab navigation
+      document.querySelectorAll('.tab-pill').forEach(btn => {
+        btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+      });
+
+      document.getElementById('quickJumpBuilderBtn').addEventListener('click', () => switchTab('builder'));
+      document.getElementById('headerExportBtn').addEventListener('click', downloadKdpUploadZip);
+      document.getElementById('bannerZipBtn').addEventListener('click', downloadKdpUploadZip);
+      document.getElementById('downloadZipBtn').addEventListener('click', downloadKdpUploadZip);
+      document.getElementById('weeklyDownloadActiveZipBtn').addEventListener('click', downloadKdpUploadZip);
+      document.getElementById('generateNextWeekBtn').addEventListener('click', () => {
+        const nextWeek = (state.activeWeekNumber % TRENDING_BOOKS_2026.length) + 1;
+        state.activeWeekNumber = nextWeek;
+        const trend = TRENDING_BOOKS_2026[nextWeek - 1];
+        applyTrendBlueprint(trend.id);
+        switchTab('weekly');
+        showToast(`Generated Week ${nextWeek} Trendy Book: "${trend.blueprint.title}"`);
+      });
+      document.getElementById('weeklyScheduleGrid').addEventListener('click', e => {
+        const loadBtn = e.target.closest('[data-week-load]');
+        if (loadBtn) {
+          const w = Number(loadBtn.dataset.weekLoad);
+          state.activeWeekNumber = w;
+          applyTrendBlueprint(TRENDING_BOOKS_2026[w - 1].id);
+          return;
+        }
+        const zipBtn = e.target.closest('[data-week-zip]');
+        if (zipBtn) {
+          const w = Number(zipBtn.dataset.weekZip);
+          state.activeWeekNumber = w;
+          const trend = TRENDING_BOOKS_2026[w - 1];
+          state.selectedTrendId = trend.id;
+          const bp = trend.blueprint;
+          state.pkg.title = bp.title;
+          state.pkg.subtitle = bp.subtitle;
+          state.pkg.badge = bp.badge;
+          state.pkg.coverId = bp.coverId;
+          state.pkg.keywords = [...bp.keywords];
+          state.pkg.categories = [...bp.categories];
+          state.pkg.chapters = JSON.parse(JSON.stringify(bp.chapters));
+          saveState();
+          renderHeaderAndBanner();
+          renderWeeklyPipeline();
+          downloadKdpUploadZip();
+        }
+      });
+      document.getElementById('weeklyScheduleGrid').addEventListener('change', e => {
+        const chk = e.target.closest('[data-week-done]');
+        if (!chk) return;
+        state.completedWeeks[chk.dataset.weekDone] = chk.checked;
+        saveState();
+        renderWeeklyPipeline();
+      });
+
+      // Trend filters
+      document.getElementById('trendSearchInput').addEventListener('input', e => {
+        state.trendSearch = e.target.value;
+        renderTrends();
+      });
+      document.getElementById('trendFormatFilter').addEventListener('change', e => {
+        state.trendFormat = e.target.value;
+        renderTrends();
+      });
+      document.getElementById('trendNicheFilter').addEventListener('change', e => {
+        state.trendNiche = e.target.value;
+        renderTrends();
+      });
+      document.getElementById('trendsGrid').addEventListener('click', e => {
+        const btn = e.target.closest('[data-select-trend]');
+        if (btn) applyTrendBlueprint(btn.dataset.selectTrend);
+      });
+
+      // Web Sources
+      document.getElementById('sourceCategoryFilter').addEventListener('change', e => {
+        state.sourceCategoryFilter = e.target.value;
+        renderSources();
+      });
+      document.getElementById('addSourceForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const title = document.getElementById('srcTitle').value.trim();
+        const url = document.getElementById('srcUrl').value.trim();
+        const category = document.getElementById('srcCategory').value;
+        const chapter = document.getElementById('srcChapter').value.trim() || 'General';
+        const note = document.getElementById('srcNote').value.trim();
+        if (!title || !url) return;
+        if (!isSafeHttpUrl(url)) {
+          showToast('Please enter a valid http:// or https:// source URL.');
+          return;
+        }
+        state.sources.unshift({
+          id: 'custom-' + Date.now(),
+          title, url, category, chapter, note,
+          included: true,
+          custom: true
+        });
+        e.target.reset();
+        document.getElementById('srcChapter').value = 'Ch. 1–3';
+        saveState();
+        renderSources();
+        renderHeaderAndBanner();
+        showToast('Web source added to Dampy’s Research Vault!');
+      });
+      document.getElementById('sourcesList').addEventListener('click', e => {
+        const toggleBtn = e.target.closest('[data-toggle-source]');
+        if (toggleBtn) {
+          const item = state.sources.find(s => s.id === toggleBtn.dataset.toggleSource);
+          if (item) {
+            item.included = !item.included;
+            saveState();
+            renderSources();
+            renderHeaderAndBanner();
+          }
+          return;
+        }
+        const delBtn = e.target.closest('[data-delete-source]');
+        if (delBtn) {
+          state.sources = state.sources.filter(s => s.id !== delBtn.dataset.deleteSource);
+          saveState();
+          renderSources();
+          renderHeaderAndBanner();
+          showToast('Removed custom source.');
+        }
+      });
+      document.getElementById('copyBibBtn').addEventListener('click', () => {
+        const bib = state.sources.filter(s => s.included)
+          .map((s, i) => `${i + 1}. ${s.title} (${s.url}) — ${s.note}`).join('\n');
+        copyText(bib, 'Bibliography');
+      });
+
+      // Package Builder Inputs
+      const bindPkgInput = (id, key, isNum = false) => {
+        document.getElementById(id).addEventListener('input', e => {
+          const target = e.target;
+          const start = typeof target.selectionStart === 'number' ? target.selectionStart : null;
+          const end = typeof target.selectionEnd === 'number' ? target.selectionEnd : null;
+          state.pkg[key] = isNum ? Number(target.value) : target.value;
+          saveState();
+          renderBuilder();
+          renderHeaderAndBanner();
+          if (document.activeElement === target && start !== null && end !== null && target.setSelectionRange) {
+            try { target.setSelectionRange(start, end); } catch (err) { /* range input does not support text selection */ }
+          }
+        });
+      };
+      bindPkgInput('pkgTitle', 'title');
+      bindPkgInput('pkgSubtitle', 'subtitle');
+      bindPkgInput('pkgAuthor', 'author');
+      bindPkgInput('pkgBadge', 'badge');
+      bindPkgInput('pkgAuthorUrl', 'authorUrl');
+      bindPkgInput('pkgTrim', 'trim');
+      bindPkgInput('pkgFinish', 'finish');
+      bindPkgInput('pkgPages', 'pages', true);
+
+      document.getElementById('pkgKdpSelect').addEventListener('change', e => {
+        state.pkg.kdpSelect = e.target.checked;
+        saveState();
+        renderBuilder();
+        renderHeaderAndBanner();
+      });
+      document.getElementById('pkgAiDisclosure').addEventListener('change', e => {
+        state.pkg.aiDisclosure = e.target.checked;
+        saveState();
+        renderBuilder();
+        renderHeaderAndBanner();
+      });
+
+      document.getElementById('coverArtPicker').addEventListener('click', e => {
+        const btn = e.target.closest('[data-pick-cover]');
+        if (!btn) return;
+        state.pkg.coverId = btn.dataset.pickCover;
+        saveState();
+        renderBuilder();
+        renderHeaderAndBanner();
+      });
+
+      document.querySelectorAll('.mockup-mode-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.mockupMode = btn.dataset.mockup;
+          renderBuilder();
+        });
+      });
+
+      document.getElementById('generatePackageBtn').addEventListener('click', () => {
+        // Cycles to next trending concept or refreshes active blueprint with fresh market angle
+        const idx = TRENDING_BOOKS_2026.findIndex(t => t.id === state.selectedTrendId);
+        const next = TRENDING_BOOKS_2026[(idx + 1) % TRENDING_BOOKS_2026.length];
+        applyTrendBlueprint(next.id);
+      });
+
+      document.getElementById('copyOutlineBtn').addEventListener('click', () => {
+        const txt = state.pkg.chapters.map((c, i) => `${c[0]} [Plates ${i * 3 + 1}-${i * 3 + 3}]: ${c[1]}`).join('\n');
+        copyText(txt, '12-Chapter Outline');
+      });
+      document.getElementById('copyKeywordsBtn').addEventListener('click', () => {
+        const txt = 'KDP 7 Keywords:\n' + state.pkg.keywords.join('\n') + '\n\nCategories:\n' + state.pkg.categories.join('\n');
+        copyText(txt, 'KDP Keywords & Categories');
+      });
+      document.getElementById('copyBlurbBtn').addEventListener('click', () => {
+        copyText(generateKdpBlurbHtml().htmlCode, 'Amazon KDP HTML Blurb');
+      });
+      document.getElementById('downloadMdBtn').addEventListener('click', () => {
+        const slug = (state.pkg.title || 'dampy-kdp').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 42);
+        downloadFile(`${slug}-kdp-package.md`, buildMarkdownPackage(), 'text/markdown');
+      });
+      document.getElementById('downloadJsonBtn').addEventListener('click', () => {
+        const slug = (state.pkg.title || 'dampy-kdp').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 42);
+        downloadFile(`${slug}-spec.json`, JSON.stringify({ pkg: state.pkg, sources: state.sources, sim: state.sim }, null, 2), 'application/json');
+      });
+
+      // Hype Kit
+      document.getElementById('copyShortsBtn').addEventListener('click', () => {
+        copyText(document.getElementById('shortsScriptBox').innerText, 'YouTube Shorts Commercial Script');
+      });
+      document.getElementById('launchChecklist').addEventListener('change', e => {
+        const chk = e.target.closest('[data-check-item]');
+        if (!chk) return;
+        state.checklist[chk.dataset.checkItem] = chk.checked;
+        saveState();
+        renderHypeKit();
+      });
+
+      // Revenue Simulator
+      const bindSim = (id, key) => {
+        document.getElementById(id).addEventListener('input', e => {
+          const val = parseFloat(e.target.value);
+          state.sim[key] = Number.isFinite(val) && val >= 0 ? val : 0;
+          saveState();
+          renderRevenueSimulator();
+          renderHeaderAndBanner();
+        });
+      };
+      bindSim('fxInrRate', 'fxInr');
+      bindSim('simEbookPrice', 'ebookPrice');
+      bindSim('simEbookMb', 'ebookMb');
+      bindSim('simEbookUnits', 'ebookUnits');
+      bindSim('simKenpPages', 'kenpPages');
+      bindSim('simKenpRate', 'kenpRate');
+      bindSim('simKenpReaders', 'kenpReaders');
+      bindSim('simPbPrice', 'pbPrice');
+      bindSim('simPbUnits', 'pbUnits');
+      bindSim('simHcPrice', 'hcPrice');
+      bindSim('simHcUnits', 'hcUnits');
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      loadState();
+      wireEvents();
+      pubInit();
+      dampyKeywordInit();
+      dampyProfitInit();
+      document.querySelectorAll('[data-dampy-go]').forEach(btn=>btn.addEventListener('click',()=>switchTab(btn.dataset.dampyGo)));
+      const more=document.getElementById('dampyMore'),nav=document.getElementById('dampyNav');
+      more.addEventListener('click',()=>{const open=nav.classList.toggle('expanded');more.setAttribute('aria-expanded',String(open));});
+      ['pubManuscript','pubPlateTarget'].forEach(id=>document.getElementById(id).addEventListener('input',dampyRefreshReadiness));
+      new MutationObserver(dampyRefreshReadiness).observe(document.getElementById('pubPlateStatus'),{childList:true,characterData:true,subtree:true});
+      switchTab('home');
+      searchLiveBooks(document.getElementById('liveBookSearchInput').value);
+      if (window.lucide) lucide.createIcons();
+    });
+
+    // Offline support for the installed website. The Android app ships its files inside the APK and skips this.
+    if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.DampyAndroid) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(() => { /* offline mode is optional */ });
+      });
+    }
+
+    // ==================== COMPLETE KDP OUTPUT GENERATOR ====================
+    let pubCoverDataUrl = '';
+    let pubAplusAssets = [];
+    let pubPlateAssets = [];
+    const pubEsc = value => String(value || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    function pubReadInputs() {
+      return {
+        manuscript: document.getElementById('pubManuscript').value.trim(),
+        aplus: document.getElementById('pubAplusCopy').value.trim(),
+        trimW: Number(document.getElementById('pubTrimWidth').value),
+        trimH: Number(document.getElementById('pubTrimHeight').value),
+        pages: Number(document.getElementById('pubPageCount').value),
+        plateTarget: Number(document.getElementById('pubPlateTarget').value || 60),
+        interior: document.getElementById('pubInteriorType').value,
+        hcW: Number(document.getElementById('pubHcWidth').value),
+        hcH: Number(document.getElementById('pubHcHeight').value)
+      };
+    }
+    function pubSpineWidth(p) {
+      const factors = { premium:0.002347, standard:0.002252, white:0.002252, cream:0.0025 };
+      return p.pages * factors[p.interior];
+    }
+    function pubDrawCover(widthPx,heightPx,background,frontOnly=false) {
+      const c=document.createElement('canvas'); c.width=widthPx; c.height=heightPx;
+      const x=c.getContext('2d');
+      const draw=()=>{
+        const grad=x.createLinearGradient(0,0,widthPx,heightPx);
+        grad.addColorStop(0,'#101b2d'); grad.addColorStop(1,'#263b4d');
+        x.fillStyle=grad; x.fillRect(0,0,widthPx,heightPx);
+        if(background) {
+          const scale=Math.max(widthPx/background.width,heightPx/background.height);
+          const w=background.width*scale,h=background.height*scale;
+          x.drawImage(background,(widthPx-w)/2,(heightPx-h)/2,w,h);
+          x.fillStyle='rgba(5,12,22,.48)'; x.fillRect(0,0,widthPx,heightPx);
+        }
+        const p=state.pkg;
+        const pad=widthPx*.075;
+        x.strokeStyle='#d4a853'; x.lineWidth=Math.max(4,widthPx*.003); x.strokeRect(pad,pad,widthPx-2*pad,heightPx-2*pad);
+        x.textAlign='center'; x.fillStyle='#f5d58b'; x.shadowColor='#000'; x.shadowBlur=12;
+        x.font='bold '+Math.round(widthPx*.075)+'px Georgia';
+        const titleLines=String(p.title||'Untitled').split(/\s+/); let lines=[],line='';
+        titleLines.forEach(word=>{const test=(line+' '+word).trim(); if(x.measureText(test).width>widthPx*.78&&line){lines.push(line);line=word;}else line=test;}); if(line)lines.push(line);
+        const titleSize=Math.round(widthPx*.075), lineH=titleSize*1.18;
+        let y=heightPx*.42-(lines.length*lineH)/2;
+        lines.slice(0,5).forEach(t=>{x.fillText(t,widthPx/2,y,widthPx*.8);y+=lineH;});
+        x.shadowBlur=0; x.fillStyle='#fff'; x.font='600 '+Math.round(widthPx*.032)+'px Arial';
+        if(p.subtitle) x.fillText(p.subtitle,widthPx/2,Math.min(heightPx*.76,y+titleSize*.6),widthPx*.8);
+        x.fillStyle='#f5d58b'; x.font='bold '+Math.round(widthPx*.035)+'px Arial';
+        x.fillText('BY '+String(p.author||'AUTHOR').toUpperCase(),widthPx/2,heightPx*.9,widthPx*.8);
+        return c;
+      };
+      return draw();
+    }
+
+    function pubDrawPaperbackWrap(widthPx,heightPx,background,p) {
+      const c=document.createElement('canvas');c.width=widthPx;c.height=heightPx;
+      const x=c.getContext('2d');
+      const grad=x.createLinearGradient(0,0,widthPx,heightPx);
+      grad.addColorStop(0,'#101b2d');grad.addColorStop(1,'#263b4d');
+      x.fillStyle=grad;x.fillRect(0,0,widthPx,heightPx);
+      if(background){
+        const scale=Math.max(widthPx/background.width,heightPx/background.height);
+        const w=background.width*scale,h=background.height*scale;
+        x.drawImage(background,(widthPx-w)/2,(heightPx-h)/2,w,h);
+        x.fillStyle='rgba(5,12,22,.50)';x.fillRect(0,0,widthPx,heightPx);
+      }
+      const dpi=300,bleed=.125*dpi,trimW=p.trimW*dpi,trimH=p.trimH*dpi,spine=pubSpineWidth(p)*dpi;
+      const frontX=bleed+trimW+spine,frontY=bleed;
+      const frontCx=frontX+trimW/2;
+      x.save();x.strokeStyle='#d4a853';x.lineWidth=4;
+      x.strokeRect(frontX+.25*dpi,frontY+.25*dpi,trimW-.5*dpi,trimH-.5*dpi);
+      x.textAlign='center';x.textBaseline='middle';x.fillStyle='#f5d58b';x.shadowColor='#000';x.shadowBlur=12;
+      const maxW=trimW*.80,words=String(state.pkg.title||'Untitled').split(/\s+/),lines=[];let line='';
+      x.font='bold '+Math.round(34*dpi/72)+'px Georgia';
+      for(const word of words){const test=(line+' '+word).trim();if(x.measureText(test).width>maxW&&line){lines.push(line);line=word;}else line=test;}if(line)lines.push(line);
+      const fs=Math.round(34*dpi/72),lh=fs*1.18;
+      let y=frontY+trimH*.40-(Math.min(lines.length,5)-1)*lh/2;
+      lines.slice(0,5).forEach(t=>{x.fillText(t,frontCx,y,maxW);y+=lh;});
+      x.shadowBlur=0;x.fillStyle='#fff';x.font='600 '+Math.round(15*dpi/72)+'px Arial';
+      if(state.pkg.subtitle)x.fillText(String(state.pkg.subtitle),frontCx,frontY+trimH*.72,maxW);
+      x.fillStyle='#f5d58b';x.font='bold '+Math.round(17*dpi/72)+'px Arial';
+      x.fillText('BY '+String(state.pkg.author||'AUTHOR').toUpperCase(),frontCx,frontY+trimH*.88,maxW);
+      if(p.pages>79&&spine>0){
+        x.translate(bleed+trimW+spine/2,frontY+trimH/2);x.rotate(-Math.PI/2);
+        x.fillStyle='#f5d58b';x.font='bold '+Math.round(8*dpi/72)+'px Georgia';
+        const spineText=(String(state.pkg.title||'').trim()+'  •  '+String(state.pkg.author||'')).trim();
+        x.fillText(spineText,0,0,trimH-.5*dpi);
+      }
+      x.restore();return c;
+    }
+
+    function pubCanvasJpeg(canvas,quality=0.94){return dataUriToBytes(canvas.toDataURL('image/jpeg',quality));}
+    function pubPdfFromJpeg(jpeg,widthIn,heightIn,pixelW,pixelH) {
+      const enc=new TextEncoder(), chunks=[]; let offset=0; const offsets=[0];
+      const add=(v)=>{const b=typeof v==='string'?enc.encode(v):v;chunks.push(b);offset+=b.length;};
+      const obj=(n,body)=>{offsets[n]=offset;add(n+' 0 obj\n'+body+'\nendobj\n');};
+      const w=widthIn*72,h=heightIn*72;
+      add('%PDF-1.4\n%âãÏÓ\n');
+      obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
+      obj(2,'<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+      obj(3,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+w.toFixed(3)+' '+h.toFixed(3)+'] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>');
+      offsets[4]=offset; add('4 0 obj\n<< /Type /XObject /Subtype /Image /Width '+pixelW+' /Height '+pixelH+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+jpeg.length+' >>\nstream\n'); add(jpeg); add('\nendstream\nendobj\n');
+      const stream='q\n'+w.toFixed(3)+' 0 0 '+h.toFixed(3)+' 0 0 cm\n/Im0 Do\nQ\n';
+      obj(5,'<< /Length '+enc.encode(stream).length+' >>\nstream\n'+stream+'endstream');
+      const xref=offset; add('xref\n0 6\n0000000000 65535 f \n');
+      for(let n=1;n<=5;n++)add(String(offsets[n]).padStart(10,'0')+' 00000 n \n');
+      add('trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF');
+      const total=chunks.reduce((a,b)=>a+b.length,0),out=new Uint8Array(total);let pos=0;chunks.forEach(b=>{out.set(b,pos);pos+=b.length;});return out;
+    }
+    function pubSplitChapters(manuscript) {
+      const lines=String(manuscript||'').replace(/\r/g,'').split('\n');
+      const chapters=[];let current=null;let preface=[];
+      const isHeading=line=>{
+        const t=line.trim();
+        if(!t||t.length>110)return false;
+        if(/^#{1,3}\s+\S/.test(t))return true;
+        if(/^(chapter|part)\s+([0-9ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten|[a-z]+)(\s*[:.\-–—]?\s*.*)?$/i.test(t))return true;
+        if(/^(introduction|prologue|preface|foreword|epilogue|conclusion|afterword|acknowledgements|acknowledgments|bibliography|references|appendix(\s+[a-z0-9]+)?)$/i.test(t))return true;
+        return false;
+      };
+      const cleanHeading=line=>line.trim().replace(/^#{1,3}\s+/,'').replace(/^\*+|\*+$/g,'').trim();
+      for(const line of lines){
+        if(isHeading(line)){
+          if(current && current.body.join('\n').trim())chapters.push(current);
+          else if(!current && preface.join('\n').trim())chapters.push({title:'Opening',body:preface});
+          current={title:cleanHeading(line),body:[]};
+        }else if(current){current.body.push(line);}
+        else{preface.push(line);}
+      }
+      if(current && current.body.join('\n').trim())chapters.push(current);
+      else if(current && !current.body.length)chapters.push(current);
+      if(!chapters.length)chapters.push({title:'Main Text',body:lines});
+      else if(preface.join('\n').trim() && chapters[0].title!=='Opening')chapters.unshift({title:'Opening',body:preface});
+      return chapters.map((c,i)=>({title:c.title||('Chapter '+(i+1)),body:c.body.join('\n').trim(),index:i+1}));
+    }
+    function pubXhtml(chapterTitle,text) {
+      const paras=String(text||'').split(/\n\s*\n/).filter(p=>p.trim()).map(p=>'<p>'+pubEsc(p.trim()).replace(/\n/g,'<br/>')+'</p>').join('');
+      return '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html><html xmlns="http://www.w3.org/1999/xhtml" xml:lang="en"><head><title>'+pubEsc(chapterTitle)+'</title><meta charset="utf-8"/></head><body><section epub:type="chapter" xmlns:epub="http://www.idpf.org/2007/ops"><h1>'+pubEsc(chapterTitle)+'</h1>'+paras+'</section></body></html>';
+    }
+    function pubBuildEpub(manuscript,coverJpg) {
+      const title=pubEsc(state.pkg.title),author=pubEsc(state.pkg.author),uid='urn:uuid:dampy-'+Date.now();
+      const chapters=pubSplitChapters(manuscript);
+      const chapterFiles=chapters.map((c,i)=>({name:'OEBPS/chapter'+String(i+1).padStart(2,'0')+'.xhtml',data:pubXhtml(c.title,c.body)}));
+      const manifestItems=chapters.map((c,i)=>'<item id="ch'+(i+1)+'" href="chapter'+String(i+1).padStart(2,'0')+'.xhtml" media-type="application/xhtml+xml"/>').join('');
+      const spineItems=chapters.map((c,i)=>'<itemref idref="ch'+(i+1)+'"/>').join('');
+      const tocItems=chapters.map((c,i)=>'<li><a href="chapter'+String(i+1).padStart(2,'0')+'.xhtml">'+pubEsc(c.title)+'</a></li>').join('');
+      const opf='<?xml version="1.0" encoding="UTF-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="bookid" xml:lang="en"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="bookid">'+uid+'</dc:identifier><dc:title>'+title+'</dc:title><dc:creator>'+author+'</dc:creator><dc:language>en</dc:language><meta property="dcterms:modified">'+new Date().toISOString().replace(/\.\d{3}Z$/,'Z')+'</meta></metadata><manifest><item id="nav" href="nav.xhtml" properties="nav" media-type="application/xhtml+xml"/><item id="cover" href="cover.jpg" media-type="image/jpeg" properties="cover-image"/>'+manifestItems+'</manifest><spine><itemref idref="nav"/>'+spineItems+'</spine></package>';
+      const nav='<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head><body><nav epub:type="toc" id="toc"><h1>Contents</h1><ol>'+tocItems+'</ol></nav></body></html>';
+      return createZipBlob([{name:'mimetype',data:'application/epub+zip'},{name:'META-INF/container.xml',data:'<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'},{name:'OEBPS/content.opf',data:opf},{name:'OEBPS/nav.xhtml',data:nav}].concat(chapterFiles,[{name:'OEBPS/cover.jpg',data:coverJpg}]));
+    }
+    function pubSaveLocal() {
+      try { localStorage.setItem('dampy_pub_inputs',JSON.stringify({manuscript:document.getElementById('pubManuscript').value,aplus:document.getElementById('pubAplusCopy').value,trimW:document.getElementById('pubTrimWidth').value,trimH:document.getElementById('pubTrimHeight').value,pages:document.getElementById('pubPageCount').value,interior:document.getElementById('pubInteriorType').value,plateTarget:document.getElementById('pubPlateTarget').value,hcW:document.getElementById('pubHcWidth').value,hcH:document.getElementById('pubHcHeight').value,cover:pubCoverDataUrl,aplusAssets:pubAplusAssets})); showToast('Publishing inputs saved on this device.'); } catch(e){showToast('Storage full. Export your ZIP before closing.');}
+    }
+    function pubInit() {
+      try {const v=JSON.parse(localStorage.getItem('dampy_pub_inputs')||'{}'); for(const [id,key] of [['pubManuscript','manuscript'],['pubAplusCopy','aplus'],['pubTrimWidth','trimW'],['pubTrimHeight','trimH'],['pubPageCount','pages'],['pubInteriorType','interior'],['pubPlateTarget','plateTarget'],['pubHcWidth','hcW'],['pubHcHeight','hcH']]) if(v[key]!=null)document.getElementById(id).value=v[key]; pubCoverDataUrl=v.cover||'';pubAplusAssets=Array.isArray(v.aplusAssets)?v.aplusAssets:[]; if(pubCoverDataUrl){const im=document.getElementById('pubCoverPreview');im.src=pubCoverDataUrl;im.classList.remove('hidden');} pubRenderAplus();}catch(e){}
+      const refresh=()=>{const p=pubReadInputs();const spine=pubSpineWidth(p),coverW=2*p.trimW+spine+.25,coverH=p.trimH+.25;document.getElementById('pubSpineReadout').textContent='KDP formula: spine '+spine.toFixed(6)+' in • paperback wrap '+coverW.toFixed(6)+' × '+coverH.toFixed(3)+' in. Compare with the official KDP template before upload.';};
+      ['pubPageCount','pubInteriorType'].forEach(id=>document.getElementById(id).addEventListener('input',refresh));
+      document.getElementById('pubCoverUpload').addEventListener('change',e=>{const file=e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{pubCoverDataUrl=String(reader.result);const im=document.getElementById('pubCoverPreview');im.src=pubCoverDataUrl;im.classList.remove('hidden');};reader.readAsDataURL(file);});
+      document.getElementById('pubAplusUpload').addEventListener('change',e=>{Array.from(e.target.files||[]).forEach(file=>{const reader=new FileReader();reader.onload=()=>{pubAplusAssets.push({name:file.name,data:String(reader.result)});pubRenderAplus();};reader.readAsDataURL(file);});});
+      document.getElementById('pubPlateUpload').addEventListener('change',e=>{const incoming=Array.from(e.target.files||[]);incoming.forEach(file=>{if(pubPlateAssets.length>=200){showToast('Maximum 200 plate assets per book.');return;}const reader=new FileReader();reader.onload=()=>{const data=String(reader.result);const im=new Image();im.onload=()=>{pubPlateAssets.push({name:file.name,data,width:im.naturalWidth,height:im.naturalHeight,type:file.type});pubRenderPlates();};im.onerror=()=>showToast('Could not read image: '+file.name);im.src=data;};reader.readAsDataURL(file);});e.target.value='';});
+      document.getElementById('pubSaveInputs').addEventListener('click',pubSaveLocal);
+      document.getElementById('pubGenerateZip').addEventListener('click',pubGeneratePackage);
+      document.getElementById('pubPlateTarget').addEventListener('input',pubRenderPlates);
+      refresh();pubRenderPlates();
+    }
+    function pubRenderPlates(){
+      const el=document.getElementById('pubPlateList'),status=document.getElementById('pubPlateStatus');if(!el||!status)return;
+      const target=Number(document.getElementById('pubPlateTarget').value||60);
+      const qualified=pubPlateAssets.filter(a=>(a.width>=1800&&a.height>=2700)||(a.width>=2700&&a.height>=1800)).length;
+      status.textContent=pubPlateAssets.length+' images imported • '+qualified+' meet 300-DPI pixel target for full-page 6×9 • '+target+' required';
+      status.className='text-xs '+(pubPlateAssets.length>=target&&qualified>=target?'text-emerald-300':'text-amber-200');
+      el.innerHTML=pubPlateAssets.map((a,i)=>'<div class="rounded-lg bg-slate-950 p-2"><img src="'+a.data+'" class="w-full aspect-[2/3] object-cover rounded" alt="Plate '+(i+1)+'"/><div class="text-[10px] text-slate-300 truncate mt-1">'+pubEsc(a.name)+'</div><div class="text-[10px] text-slate-500">'+a.width+'×'+a.height+' px</div><button type="button" data-remove-plate="'+i+'" class="text-[10px] text-rose-300 mt-1">Remove</button></div>').join('');
+      el.querySelectorAll('[data-remove-plate]').forEach(b=>b.addEventListener('click',()=>{pubPlateAssets.splice(Number(b.dataset.removePlate),1);pubRenderPlates();}));
+    }
+    function pubRenderAplus(){const el=document.getElementById('pubAplusList');if(!el)return;el.innerHTML=pubAplusAssets.map((a,i)=>'<div class="rounded-lg bg-slate-950 p-2"><img src="'+a.data+'" class="w-full aspect-video object-cover rounded" alt="A+ module '+(i+1)+'"/><div class="text-[10px] text-slate-300 truncate mt-1">'+pubEsc(a.name)+'</div><button type="button" data-remove-aplus="'+i+'" class="text-[10px] text-rose-300 mt-1">Remove</button></div>').join('');el.querySelectorAll('[data-remove-aplus]').forEach(b=>b.addEventListener('click',()=>{pubAplusAssets.splice(Number(b.dataset.removeAplus),1);pubRenderAplus();}));}
+
+    // Rasterized 300-DPI print-interior proof. Text is rendered to page images;
+    // this is a layout proof, not the final embedded-font KDP manuscript.
+    async function pubBuildInteriorProof(p) {
+      const target=Math.max(1,Math.min(200,Number(p.plateTarget)||60));
+      const qualified=pubPlateAssets.filter(a=>(a.width>=1800&&a.height>=2700)||(a.width>=2700&&a.height>=1800));
+      if(pubPlateAssets.length<target||qualified.length<target) {
+        throw new Error('Print interior proof requires '+target+' imported images meeting the 300-DPI full-page pixel target. Current: '+pubPlateAssets.length+' imported, '+qualified.length+' qualified.');
+      }
+      if(p.pages<75||p.pages>550) throw new Error('Print interior proof page count must be 75–550 for this profile.');
+      const pageW=Math.round(p.trimW*300),pageH=Math.round(p.trimH*300);
+      if(pageW<1200||pageH<1800) throw new Error('Trim dimensions are outside the supported proof range.');
+      const words=String(p.manuscript||'').replace(/[#*_\x60]/g,' ').replace(/\s+/g,' ').trim().split(' ').filter(Boolean);
+      const imagePageIndex=i=>i>0&&i%2===1&&((i-1)/2)<target;
+      const lineCaps=Array.from({length:p.pages},(_,i)=>imagePageIndex(i)?21:40);
+      const totalCap=lineCaps.reduce((a,b)=>a+b,0);
+      if(words.length<Math.max(500,Math.ceil(totalCap/Math.min(...lineCaps)*10))) throw new Error('Manuscript is too short for a meaningful '+p.pages+'-page proof. Add the complete manuscript first.');
+      const pageWords=lineCaps.map((cap,i)=>{
+        const start=Math.floor(words.length*lineCaps.slice(0,i).reduce((a,b)=>a+b,0)/totalCap);
+        const end=Math.floor(words.length*lineCaps.slice(0,i+1).reduce((a,b)=>a+b,0)/totalCap);
+        return words.slice(start,end);
+      });
+      const encoder=new TextEncoder(),chunks=[];let offset=0;const offsets=[0];
+      const add=v=>{const b=typeof v==='string'?encoder.encode(v):v;chunks.push(b);offset+=b.length;};
+      const obj=(n,body)=>{offsets[n]=offset;add(n+' 0 obj\n'+body+'\nendobj\n');};
+      const kids=Array.from({length:p.pages},(_,i)=>(3+i*3)+' 0 R').join(' ');
+      add('%PDF-1.4\n%âãÏÓ\n');
+      obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
+      obj(2,'<< /Type /Pages /Kids ['+kids+'] /Count '+p.pages+' >>');
+      const fontPx=Math.round(11*300/72),leading=Math.round(14*300/72);
+      const margin=Math.round(.5*300),outside=Math.round(.375*300);
+      for(let i=0;i<p.pages;i++){
+        const canvas=document.createElement('canvas');canvas.width=pageW;canvas.height=pageH;
+        const c=canvas.getContext('2d',{alpha:false});c.fillStyle='#fff';c.fillRect(0,0,pageW,pageH);
+        const left=(i%2===0)?margin:outside,right=(i%2===0)?outside:margin;
+        c.fillStyle='#222';c.textAlign='left';c.textBaseline='top';
+        c.font='bold '+Math.round(fontPx*.82)+'px Georgia';
+        c.fillText(String(state.pkg.title||'Untitled').slice(0,90),left,Math.round(.24*300),pageW-left-right);
+        let textTop=Math.round(.68*300);
+        const isPlate=imagePageIndex(i);
+        if(isPlate){
+          const plateIndex=(i-1)/2,a=pubPlateAssets[plateIndex];
+          const im=new Image();im.src=a.data;
+          await new Promise((resolve,reject)=>{im.onload=resolve;im.onerror=()=>reject(new Error('Could not decode plate '+(plateIndex+1)+'.'));});
+          const boxX=left,boxY=Math.round(.82*300),boxW=pageW-left-right,boxH=Math.round(2.8*300);
+          const scale=Math.min(boxW/im.naturalWidth,boxH/im.naturalHeight);
+          const dw=im.naturalWidth*scale,dh=im.naturalHeight*scale;
+          c.drawImage(im,boxX+(boxW-dw)/2,boxY+(boxH-dh)/2,dw,dh);
+          c.font='italic '+Math.round(fontPx*.78)+'px Georgia';c.fillStyle='#555';
+          c.fillText('Documentary plate '+String(plateIndex+1).padStart(2,'0'),left,Math.round(3.72*300),pageW-left-right);
+          textTop=Math.round(4.05*300);
+        }
+        c.font=fontPx+'px Georgia';c.fillStyle='#171717';
+        const maxWidth=pageW-left-right,lines=[];
+        let line='';
+        for(const word of pageWords[i]){
+          const candidate=line?line+' '+word:word;
+          if(c.measureText(candidate).width>maxWidth&&line){lines.push(line);line=word;}else line=candidate;
+        }
+        if(line)lines.push(line);
+        const maxLines=Math.floor((pageH-Math.round(.55*300)-textTop)/leading);
+        if(lines.length>maxLines) throw new Error('Manuscript text overflows page '+(i+1)+'. Reduce text or increase page count before export.');
+        lines.forEach((ln,j)=>c.fillText(ln,left,textTop+j*leading,maxWidth));
+        c.font=Math.round(fontPx*.72)+'px Arial';c.fillStyle='#666';c.textAlign='center';
+        c.fillText(String(i+1),pageW/2,pageH-Math.round(.34*300));
+        const jpeg=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('Could not encode interior page '+(i+1)+'.')),'image/jpeg',.88));
+        const bytes=new Uint8Array(await jpeg.arrayBuffer());
+        const pageObj=3+i*3,imageObj=pageObj+1,contentObj=pageObj+2;
+        obj(pageObj,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+(p.trimW*72).toFixed(3)+' '+(p.trimH*72).toFixed(3)+'] /Resources << /XObject << /Im0 '+imageObj+' 0 R >> >> /Contents '+contentObj+' 0 R >>');
+        offsets[imageObj]=offset;
+        add(imageObj+' 0 obj\n<< /Type /XObject /Subtype /Image /Width '+pageW+' /Height '+pageH+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+bytes.length+' >>\nstream\n');
+        add(bytes);add('\nendstream\nendobj\n');
+        const stream='q\n'+(p.trimW*72).toFixed(3)+' 0 0 '+(p.trimH*72).toFixed(3)+' 0 0 cm\n/Im0 Do\nQ\n';
+        obj(contentObj,'<< /Length '+encoder.encode(stream).length+' >>\nstream\n'+stream+'endstream');
+      }
+      const xref=offset;add('xref\n0 '+(2+p.pages*3+1)+'\n0000000000 65535 f \n');
+      for(let n=1;n<=2+p.pages*3;n++)add(String(offsets[n]).padStart(10,'0')+' 00000 n \n');
+      add('trailer\n<< /Size '+(2+p.pages*3+1)+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF');
+      const total=chunks.reduce((a,b)=>a+b.length,0),out=new Uint8Array(total);let pos=0;
+      chunks.forEach(b=>{out.set(b,pos);pos+=b.length;});
+      return {data:out,pageCount:p.pages,widthIn:p.trimW,heightIn:p.trimH,renderDpi:300,platesUsed:target,fontsEmbedded:false,bleed:false};
+    }
+
+    async function pubGeneratePackage() {
+      const p=pubReadInputs(),status=document.getElementById('pubStatus');
+      if(!p.manuscript){showToast('Paste the finished manuscript before creating the EPUB.');return;}
+      if(p.plateTarget<12||p.plateTarget>200){showToast('Illustration target must be between 12 and 200.');return;}
+      if(p.pages<24||p.pages>830||p.trimW<4||p.trimW>8.5||p.trimH<6||p.trimH>11.69){showToast('Check trim size and page count.');return;}
+      if(p.pages<75){showToast('Hardcover requires at least 75 pages. Increase page count or omit hardcover.');return;}
+      if(!(p.hcW>0&&p.hcH>0)){showToast('Enter the exact full hardcover width and height from the official KDP template first.');return;}
+      status.textContent='Generating cover artwork, EPUB and print-interior proof PDFs…';
+      try {
+        let bg=null;if(pubCoverDataUrl){bg=new Image();bg.src=pubCoverDataUrl;await new Promise((ok,no)=>{bg.onload=ok;bg.onerror=no;});}
+        const slug=(state.pkg.title||'dampy-book').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||'dampy-book';
+        const front=pubDrawCover(1600,2560,bg,true),frontJpg=pubCanvasJpeg(front);
+        const pbSpine=pubSpineWidth(p),bleed=.125,pbW=2*p.trimW+pbSpine+2*bleed,pbH=p.trimH+2*bleed;
+        const pbCanvas=pubDrawPaperbackWrap(Math.round(pbW*300),Math.round(pbH*300),bg,p);
+        const pbJpg=pubCanvasJpeg(pbCanvas);
+        const hcCanvas=pubDrawCover(Math.round(p.hcW*300),Math.round(p.hcH*300),bg);
+        const hcJpg=pubCanvasJpeg(hcCanvas);
+        const epub=pubBuildEpub(p.manuscript,frontJpg);
+        const interiorProof=await pubBuildInteriorProof(p);
+        const aplusFiles=pubAplusAssets.map((a,i)=>({name:'A_PLUS_CONTENT/Module_'+String(i+1).padStart(2,'0')+'_'+a.name.replace(/[^a-zA-Z0-9._-]/g,'_'),data:dataUriToBytes(a.data)}));
+        const platePlan=['DAMPY DOCUMENTARY PLATE PRODUCTION MANIFEST','Target: '+p.plateTarget+' documentary image plates','Imported assets: '+pubPlateAssets.length,'Pixel target: 1800×2700 portrait or 2700×1800 landscape for a full-page 6×9 plate (pixel dimensions only; DPI metadata is not verified).','Default profile: 6 x 9 inch trim; Premium Color.','Create original, rights-cleared images; do not label reconstructions as authentic photographs.','',...Array.from({length:p.plateTarget},(_,i)=>{const a=pubPlateAssets[i];return String(i+1).padStart(3,'0')+' | Chapter '+(Math.floor(i/Math.max(1,Math.ceil(p.plateTarget/20)))+1)+' | '+(a?'Asset: '+a.name+' ('+a.width+'×'+a.height+') | Status: IMPORTED':'Image brief: requires a chapter-specific visual brief | Status: NOT IMPORTED');})].join('\n');
+        const plateRegister='Filename,Width_px,Height_px,Media_Type,Source_or_Licence,Notes\n'+pubPlateAssets.map(a=>[a.name,a.width,a.height,a.type,'',''].map(v=>'"'+String(v||'').replace(/"/g,'""')+'"').join(',')).join('\n')+'\n\nRights statement: '+(document.getElementById('pubPlateProvenance').value||'NOT PROVIDED — verify rights and attribution before publication.');
+        const coverDimReport=['DAMPY KDP COVER DIMENSION WORKSHEET','Profile: '+p.trimW+' x '+p.trimH+' inches | '+p.pages+' pages | '+p.interior+' color','Paperback spine formula: page count x '+({premium:'0.002347',standard:'0.002252',white:'0.002252',cream:'0.0025'}[p.interior]||'0.002347')+' inches','Paperback spine width: '+pbSpine.toFixed(6)+' inches','Paperback full cover width: 0.125 + '+p.trimW+' + '+pbSpine.toFixed(6)+' + '+p.trimW+' + 0.125 = '+pbW.toFixed(6)+' inches','Paperback full cover height: 0.125 + '+p.trimH+' + 0.125 = '+pbH.toFixed(3)+' inches','Paperback cover bleed: 0.125 inches on all outside edges','Spine text eligibility: '+(p.pages>79?'Eligible by page count (>79 pages); preserve 0.0625 inch safety on both sides of spine.':'Do not include spine text at this page count.'),'','Hardcover full cover dimensions entered from KDP calculator: '+p.hcW.toFixed(3)+' x '+p.hcH.toFixed(3)+' inches','Hardcover panel/hinge/wrap geometry: NOT VALIDATED — use the exact official KDP template as a guide layer.','KDP official calculator: https://kdp.amazon.com/cover-templates/','Do not treat this worksheet as template approval. Check the final cover in KDP Print Previewer.'].join('\n');
+        const aplusPlan='DAMPY A+ CONTENT MODULE PLAN\n\n'+(p.aplus||'Add your module copy in the app.')+'\n\nUpload the included module images in Amazon KDP > Marketing > A+ Content Manager. Build each module using Amazon’s available layouts, preview desktop/mobile, then submit for review. This package does not submit content automatically.';
+        const files=[
+          {name:'01_KINDLE/Kindle_Manuscript.epub',data:new Uint8Array(await epub.arrayBuffer())},
+          {name:'01_KINDLE/Kindle_Front_Cover_1600x2560.jpg',data:frontJpg},
+          {name:'02_PAPERBACK/Paperback_Full_Wrap.jpg',data:pbJpg},
+          {name:'02_PAPERBACK/Paperback_Full_Wrap.pdf',data:pubPdfFromJpeg(pbJpg,pbW,pbH,pbCanvas.width,pbCanvas.height)},
+          {name:'02_PAPERBACK/Paperback_Interior_PROOF_NOT_FINAL.pdf',data:interiorProof.data},
+          {name:'03_HARDCOVER/Hardcover_Full_Wrap.jpg',data:hcJpg},
+          {name:'03_HARDCOVER/Hardcover_Full_Wrap.pdf',data:pubPdfFromJpeg(hcJpg,p.hcW,p.hcH,hcCanvas.width,hcCanvas.height)},
+          {name:'03_HARDCOVER/Hardcover_Interior_PROOF_NOT_FINAL.pdf',data:interiorProof.data},
+          {name:'04_A_PLUS_CONTENT/Aplus_Module_Plan.txt',data:aplusPlan},
+          {name:'04_A_PLUS_CONTENT/Aplus_Content_Copy.txt',data:p.aplus},
+          {name:'05_ILLUSTRATIONS/60_Plate_Production_Manifest.txt',data:platePlan},
+          {name:'06_PRINT_SPECS/KDP_COVER_DIMENSIONS.txt',data:coverDimReport}
+        ].concat(aplusFiles,pubPlateAssets.map((a,i)=>({name:'05_ILLUSTRATIONS/Plates/Plate_'+String(i+1).padStart(2,'0')+'_'+a.name.replace(/[^a-zA-Z0-9._-]/g,'_'),data:dataUriToBytes(a.data)})),[{name:'05_ILLUSTRATIONS/Plate_Asset_Register.csv',data:plateRegister}]);
+        const keywordResearch=state.pkg.keywordResearch;
+        const validResearch=keywordResearch&&keywordResearch.title===state.pkg.title&&JSON.stringify(keywordResearch.phrases)===JSON.stringify(state.pkg.keywords);
+        files.push({name:'07_MARKETING/KDP_Keyword_Draft.txt',data:['DAMPY KEYWORD DRAFT — MANUAL REVIEW REQUIRED',...state.pkg.keywords.map((k,i)=>(i+1)+'. '+k),'',validResearch?JSON.stringify(keywordResearch,null,2):'No matching marketplace evidence recorded.'].join('\n')});
+        const chapterCount=pubSplitChapters(p.manuscript).length;
+        const packageStatus={status:'INCOMPLETE_NOT_KDP_UPLOAD_READY',profile:{trim:p.trimW+' x '+p.trimH+' inches',pages:p.pages,interior:p.interior,illustrationTarget:p.plateTarget},coverDimensions:{paperback:{spineIn:pbSpine,fullWidthIn:pbW,fullHeightIn:pbH,bleedIn:0.125,spineTextEligible:p.pages>79},hardcover:{fullWidthIn:p.hcW,fullHeightIn:p.hcH,officialTemplateVerified:false}},counts:{uploadedPlateImages:pubPlateAssets.length,highResolutionPlateImages:pubPlateAssets.filter(a=>(a.width>=1800&&a.height>=2700)||(a.width>=2700&&a.height>=1800)).length,aplusImages:pubAplusAssets.length,epubChapters:chapterCount},checks:{zipGenerated:true,epubStructured:true,printInteriorProofPdfsGenerated:true,printInteriorPdfsGenerated:false,interiorProofPages:interiorProof.pageCount,interiorRenderDpi:interiorProof.renderDpi,interiorFontsEmbedded:interiorProof.fontsEmbedded,officialPaperbackTemplateValidated:false,officialHardcoverTemplateApplied:false,kdpPreviewerValidated:false,amazonSubmission:false},blockingItems:['Interior PDFs are rasterized 300-DPI proof files, not final embedded-font production interiors.','Verify all documentary plates and their item-level source/licence records.','Apply current official KDP cover templates for the exact print specifications.','Validate EPUB and print files in Kindle Previewer / Print Previewer.','Review A+ assets and manually submit through Amazon A+ Content Manager.']};
+        files.push({name:'PACKAGE_STATUS.json',data:JSON.stringify(packageStatus,null,2)});
+        files.push({name:'README_KDP_VALIDATION.txt',data:'Generated by Dampy History KDP Studio. Default publishing profile: 6 x 9 inch trim, Premium Color, target 60 illustration plates. The plate manifest is a production plan, not 60 generated image files. Kindle EPUB contains the manuscript text supplied by the user. Paperback wrap dimensions use the current KDP Premium Color spine-width formula and place title/author on the front panel and title on the spine. The exact official KDP template, safe zones and barcode area still require final validation. Hardcover dimensions use the exact width/height manually entered from the KDP template; this generator does not apply the template hinge/wrap guide layer, so do not treat it as final upload-ready. Check both PDFs in KDP Print Previewer before publishing. The app creates 300-DPI rasterized interior proof PDFs using the imported plates and manuscript. These are not final embedded-font production interiors and are not guaranteed to pass KDP Print Previewer. Cover artwork is generated at 300 DPI nominal output; verify source image resolution and all safe areas. A+ images and copy are supplied for manual upload; this app does not publish A+ content.'});
+        const zip=createZipBlob(files);
+        saveBlob(zip,slug+'-complete-kdp-publishing-package.zip',()=>showToast('Production proof ZIP generated.'));
+        status.textContent='Production ZIP generated. Confirm all target illustration assets, source/licence records, print interiors and official KDP templates before upload.';
+      } catch(err){status.textContent='Could not generate package: '+err.message;showToast('Generation failed: '+err.message);}
+    }
+
+  </script>
+
+</body>
+</html>
++Math.abs(n).toFixed(2);
+      [ ['profitLow',.5],['profitBase',1],['profitHigh',1.5] ].forEach(([id,k])=>document.getElementById(id).textContent=money(m.totalMonthlyUsd*k-fixed)+' / month');
+      const base=m.totalMonthlyUsd-fixed;
+      document.getElementById('profitPayback').textContent=base>0?(startup>0?'Illustrative payback at base volume: '+(startup/base).toFixed(1)+' months, before tax.':'No one-time budget entered; monthly contribution before tax: '+money(base)+'.'):'Base case does not cover monthly expenses; no positive payback estimate.';
+    }
+    function dampyProfitInit(){
+      [['profitAds','profitAds'],['profitCosts','profitCosts'],['profitStartup','profitStartup']].forEach(([id,key])=>{const el=document.getElementById(id);el.value=Number(state.sim[key])||0;el.addEventListener('input',()=>{state.sim[key]=Math.max(0,Number(el.value)||0);saveState();dampyProfitRefresh();});});
+      dampyProfitRefresh();
     }
 
     const dampySections = {
