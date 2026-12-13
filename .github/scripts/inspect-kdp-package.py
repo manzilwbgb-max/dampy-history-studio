@@ -25,6 +25,8 @@ with zipfile.ZipFile(archive) as z:
     with zipfile.ZipFile(root / "sample.epub") as epub:
         assert epub.testzip() is None, "EPUB ZIP structure is corrupt"
         epub_names = epub.namelist()
+        epub_chapters = [n for n in epub_names if re.fullmatch(r"OEBPS/chapter\\d{2}\\.xhtml", n)]
+        assert len(epub_chapters) >= 2, f"Expected at least 2 structured EPUB chapters, found {len(epub_chapters)}"
         for x in ["mimetype", "META-INF/container.xml", "OEBPS/content.opf", "OEBPS/chapter01.xhtml", "OEBPS/chapter02.xhtml", "OEBPS/nav.xhtml"]:
             assert x in epub_names, f"Missing EPUB member: {x}"
         for x in ["META-INF/container.xml", "OEBPS/content.opf", "OEBPS/chapter01.xhtml", "OEBPS/chapter02.xhtml", "OEBPS/nav.xhtml"]:
@@ -47,7 +49,7 @@ with zipfile.ZipFile(archive) as z:
       "No paperback or hardcover print interior PDF is generated.",
       "Paperback wrap uses estimated spine/bleed dimensions; it is not validated against a current KDP template.",
       "Hardcover wrap dimensions in this test are placeholders and must be replaced with exact dimensions from the user's KDP template.",
-      "EPUB currently has a single manuscript chapter; a structured chapter/navigation workflow and Kindle Previewer validation are still required.",
+      "Structured chapter files and navigation are generated when manuscript headings are recognized; run Kindle Previewer and manually review all formatting before upload.",
       "A+ images are only included if manually uploaded; this test did not submit anything to Amazon."
     ]
     report = {
@@ -55,6 +57,7 @@ with zipfile.ZipFile(archive) as z:
       "zipIntegrity": "PASS",
       "requiredFiles": "PASS",
       "epubZipAndXml": "PASS",
+      "epubChapterFiles": len(epub_chapters),
       "pdfSignatures": "PASS",
       "plateManifestRows": len(entries),
       "actualPlateImageFiles": len(actual_plate_files),
