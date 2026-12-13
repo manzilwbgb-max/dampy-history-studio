@@ -47,6 +47,9 @@ with zipfile.ZipFile(archive) as z:
         data = z.read(x)
         assert data.startswith(b"%PDF-"), f"Invalid PDF signature: {x}"
 
+    paperback_cover_raw = z.read("02_PAPERBACK/Paperback_Full_Wrap.pdf").decode("latin1")
+    assert "/MediaBox [0 0 903.630 666.000]" in paperback_cover_raw, "Paperback cover PDF page size does not match the 12.550416 x 9.25 inch KDP formula dimensions"
+
     proof_names = ["02_PAPERBACK/Paperback_Interior_PROOF_NOT_FINAL.pdf", "03_HARDCOVER/Hardcover_Interior_PROOF_NOT_FINAL.pdf"]
     proof_reports = []
     for x in proof_names:
