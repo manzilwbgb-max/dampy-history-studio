@@ -49,6 +49,13 @@ with ZipFile(bundle) as review:
     assert status["status"]=="FILES_ASSEMBLED_MANUAL_KDP_REVIEW_REQUIRED" and status["amazonSubmitted"] is False
     assert status["print"]["plates"]==60 and status["kindle"]["plates"]==60
     assert status["print"]["trim"]=="6x9" and status["print"]["bleed"] is False
+    manifest_name="00_START_HERE/FILE_MANIFEST.json"
+    manifest=json.loads(review.read(manifest_name))
+    assert manifest["schema"]=="DAMPY_STORY_REVIEW_V1" and manifest["sharedPlateCount"]==60
+    assert {x["path"] for x in manifest["entries"]}==set(review.namelist())-{manifest_name}
+    for entry in manifest["entries"]:
+        raw=review.read(entry["path"])
+        assert len(raw)==entry["bytes"] and hashlib.sha256(raw).hexdigest()==entry["sha256"]
     assert len(json.loads(review.read("05_METADATA/Bibliography.json")))>=6
     assert len(json.loads(review.read("05_METADATA/Illustration_Credits.json")))==60
     assert len(json.loads(review.read("04_A_PLUS/Image_Specs_and_Alt_Text.json")))==1
