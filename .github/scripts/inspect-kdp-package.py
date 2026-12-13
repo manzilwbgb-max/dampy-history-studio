@@ -25,7 +25,7 @@ with zipfile.ZipFile(archive) as z:
     with zipfile.ZipFile(root / "sample.epub") as epub:
         assert epub.testzip() is None, "EPUB ZIP structure is corrupt"
         epub_names = epub.namelist()
-        epub_chapters = [n for n in epub_names if re.fullmatch(r"OEBPS/chapter\\d{2}\\.xhtml", n)]
+        epub_chapters = [n for n in epub_names if re.fullmatch(r"OEBPS/chapter\d{2}\.xhtml", n)]
         assert len(epub_chapters) >= 2, f"Expected at least 2 structured EPUB chapters, found {len(epub_chapters)}"
         for x in ["mimetype", "META-INF/container.xml", "OEBPS/content.opf", "OEBPS/chapter01.xhtml", "OEBPS/chapter02.xhtml", "OEBPS/nav.xhtml"]:
             assert x in epub_names, f"Missing EPUB member: {x}"
@@ -39,7 +39,7 @@ with zipfile.ZipFile(archive) as z:
         assert data.startswith(b"%PDF-"), f"Invalid PDF signature: {x}"
 
     manifest = z.read("05_ILLUSTRATIONS/60_Plate_Production_Manifest.txt").decode("utf-8")
-    entries = re.findall(r"^\\d{3} \\| Chapter", manifest, re.M)
+    entries = re.findall(r"^\d{3} \| Chapter", manifest, re.M)
     assert len(entries) == 60, f"Expected 60 manifest rows, found {len(entries)}"
     actual_plate_files = [n for n in names if n.startswith("05_ILLUSTRATIONS/") and n.lower().endswith((".jpg",".jpeg",".png",".webp"))]
     interiors = [n for n in names if re.search(r"(interior|print.*pdf)", n, re.I) and n.lower().endswith(".pdf")]
