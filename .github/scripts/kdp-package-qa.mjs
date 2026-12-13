@@ -57,13 +57,25 @@ try {
     throw new Error('Publishing defaults do not match the requested profile: ' + JSON.stringify(defaults));
   }
 
-  const [download] = await Promise.all([
-    page.waitForEvent('download', { timeout: 60000 }),
-    page.evaluate(() => document.getElementById('pubGenerateZip').click())
-  ]);
+  const downloadPromise = page.waitForEvent('download', { timeout: 120000 }).catch(() => null);
+  await page.evaluate(() => document.getElementById('pubGenerateZip').click());
+  await page.waitForFunction(() => {
+    const t=document.querySelector('#pubStatus')?.textContent||'';
+    return t.includes('ZIP generated') || t.startsWith('Could not generate package:');
+  }, { timeout: 120000 });
+  const generatorStatus=await page.locator('#pubStatus').textContent();
+  if (!generatorStatus?.includes('ZIP generated')) {
+    await fs.writeFile(path.join(out,'browser-qa-failure.json'),JSON.stringify({
+      result:'FAIL',generatorStatus,browserErrors:errors,externalConsoleWarnings:externalWarnings,
+      plateStatus:await page.locator('#pubPlateStatus').textContent(),
+      manuscriptWords:await page.locator('#pubManuscript').evaluate(el=>el.value.trim().split(/\\s+/).length)
+    },null,2));
+    throw new Error('Package generator failed: '+generatorStatus);
+  }
+  const download=await downloadPromise;
+  if(!download) throw new Error('ZIP generation status was successful but browser download did not fire.');
   const filePath = path.join(out, 'sample-kdp-package.zip');
   await download.saveAs(filePath);
-  await page.waitForFunction(() => document.querySelector('#pubStatus')?.textContent?.includes('ZIP generated'), { timeout: 15000 });
   if (errors.length) throw new Error('Browser JavaScript errors: ' + errors.join(' | '));
 
   await fs.writeFile(path.join(out, 'browser-qa.json'), JSON.stringify({
