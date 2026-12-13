@@ -45,6 +45,24 @@ try {
   await page.screenshot({path:path.join(out,'mobile-production.png'),fullPage:true});
   // Verify keyword validation, marketplace routing, and the saved metadata.
   await page.locator('[data-tab="trends"]').click();
+  if(!(await page.locator('#launchRecommendation').textContent()).includes('No recommendation'))throw Error('Advisor inferred demand from empty inputs');
+  await page.locator('#launchMarket').selectOption('IN');
+  await page.locator('#launch-0-topic').fill('QA archaeology topic');
+  await page.locator('#launch-0-demand').fill('QA synthetic momentum observation');
+  await page.locator('#launch-0-comps').fill('QA synthetic comparable title');
+  await page.locator('#launch-0-date').fill(new Date().toISOString().slice(0,10));
+  await page.locator('#launch-0-momentum').selectOption('3');
+  await page.locator('#launch-0-gap').selectOption('2');
+  await page.locator('#launch-0-readiness').selectOption('3');
+  await page.locator('#launch-0-visual').selectOption('yes');
+  if(!(await page.locator('#launchRecommendation').textContent()).includes('QA archaeology topic (90/100)'))throw Error('Advisor did not rank an evidenced candidate');
+  if(!(await page.locator('#launchMarketNote').textContent()).includes('February 27, 2027'))throw Error('India launch guidance missing');
+  if(!(await page.locator('#launch-0-store').getAttribute('href')).includes('amazon.in'))throw Error('Advisor evidence marketplace failed');
+  await page.locator('#launchMarket').selectOption('US');
+  if(!(await page.locator('#launchRecommendation').textContent()).includes('No recommendation'))throw Error('Advisor mixed two marketplaces');
+  await page.locator('#launchMarket').selectOption('IN');
+  await page.locator('#launch-0-date').fill('2000-01-01');
+  if(!(await page.locator('#launchRecommendation').textContent()).includes('No recommendation'))throw Error('Advisor accepted expired evidence');
   await page.locator('#kwMarket').selectOption('GB');
   await page.locator('#kwSeed').fill('Bronze Age maritime archaeology');
   if(!(await page.locator('#kwAmazon').getAttribute('href')).includes('amazon.co.uk'))throw Error('Keyword marketplace routing failed');
