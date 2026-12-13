@@ -101,8 +101,18 @@ try {
     return out;
   });
   const files=testPlates.map((uri,i)=>({name:'QA_TEST_ONLY_plate_'+String(i+1).padStart(2,'0')+'.jpg',mimeType:'image/jpeg',buffer:Buffer.from(uri.split(',')[1],'base64')}));
+  const tiny=await page.evaluate(() => {
+    const c=document.createElement('canvas');c.width=120;c.height=120;return c.toDataURL('image/jpeg');
+  });
+  await page.locator('#pubPlateUpload').setInputFiles({name:'QA_TEST_ONLY_low_resolution.jpg',mimeType:'image/jpeg',buffer:Buffer.from(tiny.split(',')[1],'base64')});
+  await page.waitForFunction(() => document.querySelector('#pubPlateStatus')?.textContent?.includes('1 images imported'));
   await page.locator('#pubPlateUpload').setInputFiles(files);
-  await page.waitForFunction(() => document.querySelector('#pubPlateStatus')?.textContent?.includes('60 images imported'), { timeout: 60000 });
+  await page.waitForFunction(() => document.querySelector('#pubPlateStatus')?.textContent?.includes('61 images imported • 60 meet 300 PPI'), { timeout: 60000 });
+  const shortage=await page.evaluate(async()=>{
+    try { await pubBuildInteriorProof({...pubReadInputs(),pages:100}); return ''; }
+    catch(e) { return e.message; }
+  });
+  if (!shortage.includes('Too few pages for 60 plates')) throw new Error('Insufficient placement slots must block proof export: '+shortage);
 
   const defaults = await page.evaluate(() => ({
     trimW: document.querySelector('#pubTrimWidth').value,
