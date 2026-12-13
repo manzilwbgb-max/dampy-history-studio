@@ -118,6 +118,11 @@ try {
     set('pubPlateProvenance', 'QA ONLY: synthetic test pixel, not a publication asset.');
   });
   await page.locator('[data-tab="production"]').click();
+  const addReferenceFixture=()=>page.evaluate(()=>{
+    const p=pubReadInputs();
+    document.getElementById('pubReferences').value=pubSplitChapters(p.manuscript).map((c,i)=>(i+1)+' | QA synthetic source for '+c.title.replace(/\|/g,' ')+' | https://example.org/qa-source-'+i).join('\n');
+  });
+  await addReferenceFixture();
   const epubDownload=page.waitForEvent('download',{timeout:30000});
   await page.locator('#pubExportEpub').click();
   await (await epubDownload).saveAs(path.join(out,'standalone-kindle.epub'));
@@ -152,6 +157,10 @@ try {
   await page.locator('#pubExportPrintInterior').click();
   if(!(await page.locator('#pubStatus').textContent()).includes('confirm rights'))throw Error('Print export must stop for missing rights confirmation');
   await page.locator('#pubPrintRights').check();
+  await page.locator('#pubExportPrintInterior').click();
+  if(!(await page.locator('#pubStatus').textContent()).includes('image origin'))throw Error('Per-plate provenance must block print export');
+  await page.locator('[data-plate-origin]').evaluateAll(nodes=>nodes.forEach((node,i)=>{node.value=i===1?'ai':'original';node.dispatchEvent(new Event('input',{bubbles:true}));}));
+  await page.locator('[data-plate-credit]').evaluateAll(nodes=>nodes.forEach((node,i)=>{node.value='QA ONLY synthetic test illustration '+i;node.dispatchEvent(new Event('input',{bubbles:true}));}));
   await page.locator('#pubIllustratedEpub').check();
   const printDownload=page.waitForEvent('download',{timeout:120000});
   await page.locator('#pubExportPrintInterior').click();
@@ -172,6 +181,7 @@ try {
   if(!coverChecks)throw Error('Paperback cover PDF preflight regression');
   const originalManuscript=await page.locator('#pubManuscript').inputValue();
   await page.locator('#pubManuscript').fill(Array.from({length:8},()=>originalManuscript).join('\n\n'));
+  await addReferenceFixture();
   const sizedCovers=await page.evaluate(async()=>{
     const p=pubReadInputs(), interior=await DampyProductionPDF.build(pubCheckedPrintConfig(p)), pages=Math.ceil(interior.pageCount/2)*2;
     const out={pages};
@@ -190,6 +200,12 @@ try {
   await page.locator('#pubCoverUpload').setInputFiles(exampleImage);
   await page.locator('#pubAplusUpload').setInputFiles(exampleImage);
   await page.waitForFunction(()=>Boolean(pubCoverDataUrl)&&pubAplusAssets.length>0);
+  await page.locator('[data-aplus="layout"]').selectOption('overlay');
+  await page.locator('[data-aplus="alt"]').fill('A synthetic archaeological illustration for format testing');
+  const policy=await page.evaluate(async()=>{
+    try {await pubPrepareAplus('Buy now');return false;}catch(e){return e.message.includes('promotional');}
+  });
+  if(!policy)throw Error('A+ copy preflight accepted buying language');
   await page.locator('#pubWrapReviewed').check();
   await page.locator('#pubAplusReviewed').check();
   const review=page.waitForEvent('download',{timeout:150000});
@@ -197,6 +213,7 @@ try {
   await (await review).saveAs(path.join(out,'assembled-review.zip'));
   if(!(await page.locator('#pubStatus').textContent()).includes('has not uploaded or published'))throw Error('Review package must not imply Amazon submission');
   await page.locator('#pubManuscript').fill(originalManuscript);
+  await addReferenceFixture();
   const shortage=await page.evaluate(async()=>{
     try { await pubBuildInteriorProof({...pubReadInputs(),pages:100}); return ''; }
     catch(e) { return e.message; }
