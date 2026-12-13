@@ -2706,6 +2706,44 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       };
       return draw();
     }
+
+    function pubDrawPaperbackWrap(widthPx,heightPx,background,p) {
+      const c=document.createElement('canvas');c.width=widthPx;c.height=heightPx;
+      const x=c.getContext('2d');
+      const grad=x.createLinearGradient(0,0,widthPx,heightPx);
+      grad.addColorStop(0,'#101b2d');grad.addColorStop(1,'#263b4d');
+      x.fillStyle=grad;x.fillRect(0,0,widthPx,heightPx);
+      if(background){
+        const scale=Math.max(widthPx/background.width,heightPx/background.height);
+        const w=background.width*scale,h=background.height*scale;
+        x.drawImage(background,(widthPx-w)/2,(heightPx-h)/2,w,h);
+        x.fillStyle='rgba(5,12,22,.50)';x.fillRect(0,0,widthPx,heightPx);
+      }
+      const dpi=300,bleed=.125*dpi,trimW=p.trimW*dpi,trimH=p.trimH*dpi,spine=pubSpineWidth(p)*dpi;
+      const frontX=bleed+trimW+spine,frontY=bleed;
+      const frontCx=frontX+trimW/2;
+      x.save();x.strokeStyle='#d4a853';x.lineWidth=4;
+      x.strokeRect(frontX+.25*dpi,frontY+.25*dpi,trimW-.5*dpi,trimH-.5*dpi);
+      x.textAlign='center';x.textBaseline='middle';x.fillStyle='#f5d58b';x.shadowColor='#000';x.shadowBlur=12;
+      const maxW=trimW*.80,words=String(state.pkg.title||'Untitled').split(/\s+/),lines=[];let line='';
+      x.font='bold '+Math.round(34*dpi/72)+'px Georgia';
+      for(const word of words){const test=(line+' '+word).trim();if(x.measureText(test).width>maxW&&line){lines.push(line);line=word;}else line=test;}if(line)lines.push(line);
+      const fs=Math.round(34*dpi/72),lh=fs*1.18;
+      let y=frontY+trimH*.40-(Math.min(lines.length,5)-1)*lh/2;
+      lines.slice(0,5).forEach(t=>{x.fillText(t,frontCx,y,maxW);y+=lh;});
+      x.shadowBlur=0;x.fillStyle='#fff';x.font='600 '+Math.round(15*dpi/72)+'px Arial';
+      if(state.pkg.subtitle)x.fillText(String(state.pkg.subtitle),frontCx,frontY+trimH*.72,maxW);
+      x.fillStyle='#f5d58b';x.font='bold '+Math.round(17*dpi/72)+'px Arial';
+      x.fillText('BY '+String(state.pkg.author||'AUTHOR').toUpperCase(),frontCx,frontY+trimH*.88,maxW);
+      if(p.pages>79&&spine>0){
+        x.translate(bleed+trimW+spine/2,frontY+trimH/2);x.rotate(-Math.PI/2);
+        x.fillStyle='#f5d58b';x.font='bold '+Math.round(8*dpi/72)+'px Georgia';
+        const spineText=(String(state.pkg.title||'').trim()+'  •  '+String(state.pkg.author||'')).trim();
+        x.fillText(spineText,0,0,trimH-.5*dpi);
+      }
+      x.restore();return c;
+    }
+
     function pubCanvasJpeg(canvas,quality=0.94){return dataUriToBytes(canvas.toDataURL('image/jpeg',quality));}
     function pubPdfFromJpeg(jpeg,widthIn,heightIn,pixelW,pixelH) {
       const enc=new TextEncoder(), chunks=[]; let offset=0; const offsets=[0];
@@ -2886,7 +2924,7 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
         const slug=(state.pkg.title||'dampy-book').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||'dampy-book';
         const front=pubDrawCover(1600,2560,bg,true),frontJpg=pubCanvasJpeg(front);
         const pbSpine=pubSpineWidth(p),bleed=.125,pbW=2*p.trimW+pbSpine+2*bleed,pbH=p.trimH+2*bleed;
-        const pbCanvas=pubDrawCover(Math.round(pbW*300),Math.round(pbH*300),bg);
+        const pbCanvas=pubDrawPaperbackWrap(Math.round(pbW*300),Math.round(pbH*300),bg,p);
         const pbJpg=pubCanvasJpeg(pbCanvas);
         const hcCanvas=pubDrawCover(Math.round(p.hcW*300),Math.round(p.hcH*300),bg);
         const hcJpg=pubCanvasJpeg(hcCanvas);
@@ -2912,7 +2950,7 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
         const chapterCount=pubSplitChapters(p.manuscript).length;
         const packageStatus={status:'INCOMPLETE_NOT_KDP_UPLOAD_READY',profile:{trim:'6 x 9 inches',pages:p.pages,interior:p.interior,illustrationTarget:p.plateTarget},counts:{uploadedPlateImages:pubPlateAssets.length,highResolutionPlateImages:pubPlateAssets.filter(a=>(a.width>=1800&&a.height>=2700)||(a.width>=2700&&a.height>=1800)).length,aplusImages:pubAplusAssets.length,epubChapters:chapterCount},checks:{zipGenerated:true,epubStructured:true,printInteriorProofPdfsGenerated:true,printInteriorPdfsGenerated:false,interiorProofPages:interiorProof.pageCount,interiorRenderDpi:interiorProof.renderDpi,interiorFontsEmbedded:interiorProof.fontsEmbedded,officialPaperbackTemplateValidated:false,officialHardcoverTemplateApplied:false,kdpPreviewerValidated:false,amazonSubmission:false},blockingItems:['Interior PDFs are rasterized 300-DPI proof files, not final embedded-font production interiors.','Verify all documentary plates and their item-level source/licence records.','Apply current official KDP cover templates for the exact print specifications.','Validate EPUB and print files in Kindle Previewer / Print Previewer.','Review A+ assets and manually submit through Amazon A+ Content Manager.']};
         files.push({name:'PACKAGE_STATUS.json',data:JSON.stringify(packageStatus,null,2)});
-        files.push({name:'README_KDP_VALIDATION.txt',data:'Generated by Dampy History KDP Studio. Default publishing profile: 6 x 9 inch trim, Premium Color, target 60 illustration plates. The plate manifest is a production plan, not 60 generated image files. Kindle EPUB contains the manuscript text supplied by the user. Paperback wrap size is estimated using KDP trim/bleed and the Premium Color spine-width formula. Exact dimensions must be taken from the current KDP cover calculator template. Hardcover dimensions use the exact width/height manually entered from the KDP template; this generator does not apply the template hinge/wrap guide layer, so do not treat it as final upload-ready. Check both PDFs in KDP Print Previewer before publishing. The app creates 300-DPI rasterized interior proof PDFs using the imported plates and manuscript. These are not final embedded-font production interiors and are not guaranteed to pass KDP Print Previewer. Cover artwork is generated at 300 DPI nominal output; verify source image resolution and all safe areas. A+ images and copy are supplied for manual upload; this app does not publish A+ content.'});
+        files.push({name:'README_KDP_VALIDATION.txt',data:'Generated by Dampy History KDP Studio. Default publishing profile: 6 x 9 inch trim, Premium Color, target 60 illustration plates. The plate manifest is a production plan, not 60 generated image files. Kindle EPUB contains the manuscript text supplied by the user. Paperback wrap dimensions use the current KDP Premium Color spine-width formula and place title/author on the front panel and title on the spine. The exact official KDP template, safe zones and barcode area still require final validation. Hardcover dimensions use the exact width/height manually entered from the KDP template; this generator does not apply the template hinge/wrap guide layer, so do not treat it as final upload-ready. Check both PDFs in KDP Print Previewer before publishing. The app creates 300-DPI rasterized interior proof PDFs using the imported plates and manuscript. These are not final embedded-font production interiors and are not guaranteed to pass KDP Print Previewer. Cover artwork is generated at 300 DPI nominal output; verify source image resolution and all safe areas. A+ images and copy are supplied for manual upload; this app does not publish A+ content.'});
         const zip=createZipBlob(files);
         saveBlob(zip,slug+'-complete-kdp-publishing-package.zip',()=>showToast('Complete KDP ZIP generated.'));
         status.textContent='Production ZIP generated. Confirm all target illustration assets, source/licence records, print interiors and official KDP templates before upload.';
