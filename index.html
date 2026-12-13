@@ -859,7 +859,14 @@
         </div>
       </div>
       <div class="surface-card rounded-xl p-4 space-y-3">
-        <h3 class="font-bold text-amber-200">3. Hardcover template dimensions</h3>
+        <h3 class="font-bold text-amber-200">3. Illustration production target</h3>
+        <label class="block text-xs text-slate-400">Premium documentary image plates per book
+          <input id="pubPlateTarget" type="number" min="12" max="200" step="1" value="60" class="block w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 p-2 text-white"/>
+        </label>
+        <p class="text-xs text-slate-400">Default: 60 planned image plates. This creates a plate-by-plate production manifest and placement plan. Actual AI image files require an enabled image-generation service and are not fabricated by this planning export.</p>
+      </div>
+      <div class="surface-card rounded-xl p-4 space-y-3">
+        <h3 class="font-bold text-amber-200">4. Hardcover template dimensions</h3>
         <p class="text-xs text-slate-400">Hardcover wrap and hinge measurements vary by the exact KDP template. Enter the full cover width and height shown in the official KDP cover calculator/template. The app will not guess these values.</p>
         <div class="grid grid-cols-2 gap-2">
           <label class="text-xs text-slate-400">Full hardcover cover width (in)<input id="pubHcWidth" type="number" min="8" max="30" step="0.001" placeholder="From KDP template" class="block w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 p-2 text-white"/></label>
@@ -868,7 +875,7 @@
         <a class="text-xs text-sky-300 underline" href="https://kdp.amazon.com/cover-templates/" target="_blank" rel="noopener noreferrer">Open official KDP Cover Calculator &amp; Templates ↗</a>
       </div>
       <div class="surface-card rounded-xl p-4 space-y-3">
-        <h3 class="font-bold text-amber-200">4. A+ Content Manager</h3>
+        <h3 class="font-bold text-amber-200">5. A+ Content Manager</h3>
         <p class="text-xs text-slate-400">Upload your own A+ module images. The ZIP will include the original images and an editable module plan/HTML draft. Upload the images and build the modules in Amazon's A+ Content Manager; the app cannot publish A+ content to Amazon automatically.</p>
         <input id="pubAplusUpload" type="file" accept="image/jpeg,image/png,image/webp" multiple class="w-full text-xs text-slate-300"/>
         <div id="pubAplusList" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
@@ -2650,6 +2657,7 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
         trimW: Number(document.getElementById('pubTrimWidth').value),
         trimH: Number(document.getElementById('pubTrimHeight').value),
         pages: Number(document.getElementById('pubPageCount').value),
+        plateTarget: Number(document.getElementById('pubPlateTarget').value || 60),
         interior: document.getElementById('pubInteriorType').value,
         hcW: Number(document.getElementById('pubHcWidth').value),
         hcH: Number(document.getElementById('pubHcHeight').value)
@@ -2719,10 +2727,10 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       return createZipBlob([{name:'mimetype',data:'application/epub+zip'},{name:'META-INF/container.xml',data:'<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'},{name:'OEBPS/content.opf',data:opf},{name:'OEBPS/nav.xhtml',data:nav},{name:'OEBPS/chapter1.xhtml',data:chapter},{name:'OEBPS/cover.jpg',data:coverJpg}]);
     }
     function pubSaveLocal() {
-      try { localStorage.setItem('dampy_pub_inputs',JSON.stringify({manuscript:document.getElementById('pubManuscript').value,aplus:document.getElementById('pubAplusCopy').value,trimW:document.getElementById('pubTrimWidth').value,trimH:document.getElementById('pubTrimHeight').value,pages:document.getElementById('pubPageCount').value,interior:document.getElementById('pubInteriorType').value,hcW:document.getElementById('pubHcWidth').value,hcH:document.getElementById('pubHcHeight').value,cover:pubCoverDataUrl,aplusAssets:pubAplusAssets})); showToast('Publishing inputs saved on this device.'); } catch(e){showToast('Storage full. Export your ZIP before closing.');}
+      try { localStorage.setItem('dampy_pub_inputs',JSON.stringify({manuscript:document.getElementById('pubManuscript').value,aplus:document.getElementById('pubAplusCopy').value,trimW:document.getElementById('pubTrimWidth').value,trimH:document.getElementById('pubTrimHeight').value,pages:document.getElementById('pubPageCount').value,interior:document.getElementById('pubInteriorType').value,plateTarget:document.getElementById('pubPlateTarget').value,hcW:document.getElementById('pubHcWidth').value,hcH:document.getElementById('pubHcHeight').value,cover:pubCoverDataUrl,aplusAssets:pubAplusAssets})); showToast('Publishing inputs saved on this device.'); } catch(e){showToast('Storage full. Export your ZIP before closing.');}
     }
     function pubInit() {
-      try {const v=JSON.parse(localStorage.getItem('dampy_pub_inputs')||'{}'); for(const [id,key] of [['pubManuscript','manuscript'],['pubAplusCopy','aplus'],['pubTrimWidth','trimW'],['pubTrimHeight','trimH'],['pubPageCount','pages'],['pubInteriorType','interior'],['pubHcWidth','hcW'],['pubHcHeight','hcH']]) if(v[key]!=null)document.getElementById(id).value=v[key]; pubCoverDataUrl=v.cover||'';pubAplusAssets=Array.isArray(v.aplusAssets)?v.aplusAssets:[]; if(pubCoverDataUrl){const im=document.getElementById('pubCoverPreview');im.src=pubCoverDataUrl;im.classList.remove('hidden');} pubRenderAplus();}catch(e){}
+      try {const v=JSON.parse(localStorage.getItem('dampy_pub_inputs')||'{}'); for(const [id,key] of [['pubManuscript','manuscript'],['pubAplusCopy','aplus'],['pubTrimWidth','trimW'],['pubTrimHeight','trimH'],['pubPageCount','pages'],['pubInteriorType','interior'],['pubPlateTarget','plateTarget'],['pubHcWidth','hcW'],['pubHcHeight','hcH']]) if(v[key]!=null)document.getElementById(id).value=v[key]; pubCoverDataUrl=v.cover||'';pubAplusAssets=Array.isArray(v.aplusAssets)?v.aplusAssets:[]; if(pubCoverDataUrl){const im=document.getElementById('pubCoverPreview');im.src=pubCoverDataUrl;im.classList.remove('hidden');} pubRenderAplus();}catch(e){}
       const refresh=()=>{const p=pubReadInputs();document.getElementById('pubSpineReadout').textContent='Estimated spine: '+pubSpineWidth(p).toFixed(3)+' in. Final dimensions must be checked against KDP template.';};
       ['pubPageCount','pubInteriorType'].forEach(id=>document.getElementById(id).addEventListener('input',refresh));
       document.getElementById('pubCoverUpload').addEventListener('change',e=>{const file=e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{pubCoverDataUrl=String(reader.result);const im=document.getElementById('pubCoverPreview');im.src=pubCoverDataUrl;im.classList.remove('hidden');};reader.readAsDataURL(file);});
@@ -2735,7 +2743,7 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
     async function pubGeneratePackage() {
       const p=pubReadInputs(),status=document.getElementById('pubStatus');
       if(!p.manuscript){showToast('Paste the finished manuscript before creating the EPUB.');return;}
-      if(p.pages<24||p.pages>830||p.trimW<4||p.trimW>8.5||p.trimH<6||p.trimH>11.69){showToast('Check trim size and page count.');return;}
+      if(p.plateTarget<12||p.plateTarget>200){showToast('Illustration target must be between 12 and 200.');return;}\n      if(p.pages<24||p.pages>830||p.trimW<4||p.trimW>8.5||p.trimH<6||p.trimH>11.69){showToast('Check trim size and page count.');return;}
       if(p.pages<75){showToast('Hardcover requires at least 75 pages. Increase page count or omit hardcover.');return;}
       if(!(p.hcW>0&&p.hcH>0)){showToast('Enter the exact full hardcover width and height from the official KDP template first.');return;}
       status.textContent='Generating cover artwork, EPUB and print PDFs…';
@@ -2750,6 +2758,7 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
         const hcJpg=pubCanvasJpeg(hcCanvas);
         const epub=pubBuildEpub(p.manuscript,frontJpg);
         const aplusFiles=pubAplusAssets.map((a,i)=>({name:'A_PLUS_CONTENT/Module_'+String(i+1).padStart(2,'0')+'_'+a.name.replace(/[^a-zA-Z0-9._-]/g,'_'),data:dataUriToBytes(a.data)}));
+        const platePlan=['DAMPY DOCUMENTARY PLATE PRODUCTION MANIFEST','Target: '+p.plateTarget+' original illustrations','Default profile: 6 x 9 inch trim; Premium Color; 300 DPI target for print placement.','Create original, rights-cleared images; do not label reconstructions as authentic photographs.','Place images only where they support the chapter narrative. Keep captions, source notes and image credits.','',...Array.from({length:p.plateTarget},(_,i)=>String(i+1).padStart(3,'0')+' | Chapter '+(Math.floor(i/Math.max(1,Math.ceil(p.plateTarget/20)))+1)+' | Image brief: write a historically grounded scene/artefact/map brief | Status: NOT GENERATED')].join('\\n');
         const aplusPlan='DAMPY A+ CONTENT MODULE PLAN\n\n'+(p.aplus||'Add your module copy in the app.')+'\n\nUpload the included module images in Amazon KDP > Marketing > A+ Content Manager. Build each module using Amazon’s available layouts, preview desktop/mobile, then submit for review. This package does not submit content automatically.';
         const files=[
           {name:'01_KINDLE/Kindle_Manuscript.epub',data:new Uint8Array(await epub.arrayBuffer())},
@@ -2759,9 +2768,9 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
           {name:'03_HARDCOVER/Hardcover_Full_Wrap.jpg',data:hcJpg},
           {name:'03_HARDCOVER/Hardcover_Full_Wrap.pdf',data:pubPdfFromJpeg(hcJpg,p.hcW,p.hcH,hcCanvas.width,hcCanvas.height)},
           {name:'04_A_PLUS_CONTENT/Aplus_Module_Plan.txt',data:aplusPlan},
-          {name:'04_A_PLUS_CONTENT/Aplus_Content_Copy.txt',data:p.aplus}
+          {name:'04_A_PLUS_CONTENT/Aplus_Content_Copy.txt',data:p.aplus},\n          {name:'05_ILLUSTRATIONS/60_Plate_Production_Manifest.txt',data:platePlan}
         ].concat(aplusFiles);
-        files.push({name:'README_KDP_VALIDATION.txt',data:'Generated by Dampy History KDP Studio. Kindle EPUB contains the manuscript text supplied by the user. Paperback wrap size is estimated using KDP trim/bleed and spine-width formulas. Hardcover dimensions use the exact width/height manually entered from the KDP template; this generator does not apply the template hinge/wrap guide layer. Check both PDFs in KDP Print Previewer before publishing. Cover artwork is generated at 300 DPI nominal output; verify source image resolution and all safe areas. A+ images and copy are supplied for manual upload; this app does not publish A+ content.'});
+        files.push({name:'README_KDP_VALIDATION.txt',data:'Generated by Dampy History KDP Studio. Default publishing profile: 6 x 9 inch trim, Premium Color, target 60 illustration plates. The plate manifest is a production plan, not 60 generated image files. Kindle EPUB contains the manuscript text supplied by the user. Paperback wrap size is estimated using KDP trim/bleed and the Premium Color spine-width formula. Exact dimensions must be taken from the current KDP cover calculator template. Hardcover dimensions use the exact width/height manually entered from the KDP template; this generator does not apply the template hinge/wrap guide layer, so do not treat it as final upload-ready. Check both PDFs in KDP Print Previewer before publishing. The current generator does not create print interior PDFs and does not guarantee Previewer acceptance. Cover artwork is generated at 300 DPI nominal output; verify source image resolution and all safe areas. A+ images and copy are supplied for manual upload; this app does not publish A+ content.'});
         const zip=createZipBlob(files);
         saveBlob(zip,slug+'-complete-kdp-publishing-package.zip',()=>showToast('Complete KDP ZIP generated.'));
         status.textContent='ZIP generated. Check README_KDP_VALIDATION.txt and validate every file in KDP Previewer before upload.';
