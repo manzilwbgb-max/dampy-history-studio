@@ -863,7 +863,14 @@
         <label class="block text-xs text-slate-400">Premium documentary image plates per book
           <input id="pubPlateTarget" type="number" min="12" max="200" step="1" value="60" class="block w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 p-2 text-white"/>
         </label>
-        <p class="text-xs text-slate-400">Default: 60 planned image plates. This creates a plate-by-plate production manifest and placement plan. Actual AI image files require an enabled image-generation service and are not fabricated by this planning export.</p>
+        <p class="text-xs text-slate-400">Default: 60 plates. Import approved, rights-cleared historical images or AI reconstructions here. Images must be high-resolution; for a full-page 6×9 plate, target at least 1800×2700 pixels. AI reconstructions must be labelled as reconstructions, not authentic photographs.</p>
+        <input id="pubPlateUpload" type="file" accept="image/jpeg,image/png,image/webp" multiple class="w-full text-xs text-slate-300"/>
+        <div id="pubPlateStatus" class="text-xs text-amber-200">0 images imported • 60 required for the default profile</div>
+        <div id="pubPlateList" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+        <label class="block text-xs text-slate-400">Rights / provenance statement for uploaded plates
+          <textarea id="pubPlateProvenance" rows="2" class="w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 p-3 text-sm text-white" placeholder="Record the source, licence or AI reconstruction disclosure. Add item-level credits in the exported register."></textarea>
+        </label>
+        <p class="text-[10px] text-slate-500">Files are kept in this browser session until ZIP export; large sets may use substantial device memory. This importer does not verify copyright ownership or generate images.</p>
       </div>
       <div class="surface-card rounded-xl p-4 space-y-3">
         <h3 class="font-bold text-amber-200">4. Hardcover template dimensions</h3>
@@ -2649,6 +2656,7 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
     // ==================== COMPLETE KDP OUTPUT GENERATOR ====================
     let pubCoverDataUrl = '';
     let pubAplusAssets = [];
+    let pubPlateAssets = [];
     const pubEsc = value => String(value || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     function pubReadInputs() {
       return {
@@ -2766,9 +2774,19 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
       ['pubPageCount','pubInteriorType'].forEach(id=>document.getElementById(id).addEventListener('input',refresh));
       document.getElementById('pubCoverUpload').addEventListener('change',e=>{const file=e.target.files[0];if(!file)return;const reader=new FileReader();reader.onload=()=>{pubCoverDataUrl=String(reader.result);const im=document.getElementById('pubCoverPreview');im.src=pubCoverDataUrl;im.classList.remove('hidden');};reader.readAsDataURL(file);});
       document.getElementById('pubAplusUpload').addEventListener('change',e=>{Array.from(e.target.files||[]).forEach(file=>{const reader=new FileReader();reader.onload=()=>{pubAplusAssets.push({name:file.name,data:String(reader.result)});pubRenderAplus();};reader.readAsDataURL(file);});});
+      document.getElementById('pubPlateUpload').addEventListener('change',e=>{const incoming=Array.from(e.target.files||[]);incoming.forEach(file=>{if(pubPlateAssets.length>=200){showToast('Maximum 200 plate assets per book.');return;}const reader=new FileReader();reader.onload=()=>{const data=String(reader.result);const im=new Image();im.onload=()=>{pubPlateAssets.push({name:file.name,data,width:im.naturalWidth,height:im.naturalHeight,type:file.type});pubRenderPlates();};im.onerror=()=>showToast('Could not read image: '+file.name);im.src=data;};reader.readAsDataURL(file);});e.target.value='';});
       document.getElementById('pubSaveInputs').addEventListener('click',pubSaveLocal);
       document.getElementById('pubGenerateZip').addEventListener('click',pubGeneratePackage);
       refresh();
+    }
+    function pubRenderPlates(){
+      const el=document.getElementById('pubPlateList'),status=document.getElementById('pubPlateStatus');if(!el||!status)return;
+      const target=Number(document.getElementById('pubPlateTarget').value||60);
+      const qualified=pubPlateAssets.filter(a=>(a.width>=1800&&a.height>=2700)||(a.width>=2700&&a.height>=1800)).length;
+      status.textContent=pubPlateAssets.length+' images imported • '+qualified+' meet 300-DPI pixel target for full-page 6×9 • '+target+' required';
+      status.className='text-xs '+(pubPlateAssets.length>=target&&qualified>=target?'text-emerald-300':'text-amber-200');
+      el.innerHTML=pubPlateAssets.map((a,i)=>'<div class="rounded-lg bg-slate-950 p-2"><img src="'+a.data+'" class="w-full aspect-[2/3] object-cover rounded" alt="Plate '+(i+1)+'"/><div class="text-[10px] text-slate-300 truncate mt-1">'+pubEsc(a.name)+'</div><div class="text-[10px] text-slate-500">'+a.width+'×'+a.height+' px</div><button type="button" data-remove-plate="'+i+'" class="text-[10px] text-rose-300 mt-1">Remove</button></div>').join('');
+      el.querySelectorAll('[data-remove-plate]').forEach(b=>b.addEventListener('click',()=>{pubPlateAssets.splice(Number(b.dataset.removePlate),1);pubRenderPlates();}));
     }
     function pubRenderAplus(){const el=document.getElementById('pubAplusList');if(!el)return;el.innerHTML=pubAplusAssets.map((a,i)=>'<div class="rounded-lg bg-slate-950 p-2"><img src="'+a.data+'" class="w-full aspect-video object-cover rounded" alt="A+ module '+(i+1)+'"/><div class="text-[10px] text-slate-300 truncate mt-1">'+pubEsc(a.name)+'</div><button type="button" data-remove-aplus="'+i+'" class="text-[10px] text-rose-300 mt-1">Remove</button></div>').join('');el.querySelectorAll('[data-remove-aplus]').forEach(b=>b.addEventListener('click',()=>{pubAplusAssets.splice(Number(b.dataset.removeAplus),1);pubRenderAplus();}));}
     async function pubGeneratePackage() {
@@ -2790,7 +2808,8 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
         const hcJpg=pubCanvasJpeg(hcCanvas);
         const epub=pubBuildEpub(p.manuscript,frontJpg);
         const aplusFiles=pubAplusAssets.map((a,i)=>({name:'A_PLUS_CONTENT/Module_'+String(i+1).padStart(2,'0')+'_'+a.name.replace(/[^a-zA-Z0-9._-]/g,'_'),data:dataUriToBytes(a.data)}));
-        const platePlan=['DAMPY DOCUMENTARY PLATE PRODUCTION MANIFEST','Target: '+p.plateTarget+' original illustrations','Default profile: 6 x 9 inch trim; Premium Color; 300 DPI target for print placement.','Create original, rights-cleared images; do not label reconstructions as authentic photographs.','Place images only where they support the chapter narrative. Keep captions, source notes and image credits.','',...Array.from({length:p.plateTarget},(_,i)=>String(i+1).padStart(3,'0')+' | Chapter '+(Math.floor(i/Math.max(1,Math.ceil(p.plateTarget/20)))+1)+' | Image brief: write a historically grounded scene/artefact/map brief | Status: NOT GENERATED')].join('\n');
+        const platePlan=['DAMPY DOCUMENTARY PLATE PRODUCTION MANIFEST','Target: '+p.plateTarget+' documentary image plates','Imported assets: '+pubPlateAssets.length,'Pixel target: 1800×2700 portrait or 2700×1800 landscape for a full-page 6×9 plate (pixel dimensions only; DPI metadata is not verified).','Default profile: 6 x 9 inch trim; Premium Color.','Create original, rights-cleared images; do not label reconstructions as authentic photographs.','',...Array.from({length:p.plateTarget},(_,i)=>{const a=pubPlateAssets[i];return String(i+1).padStart(3,'0')+' | Chapter '+(Math.floor(i/Math.max(1,Math.ceil(p.plateTarget/20)))+1)+' | '+(a?'Asset: '+a.name+' ('+a.width+'×'+a.height+') | Status: IMPORTED':'Image brief: requires a chapter-specific visual brief | Status: NOT IMPORTED');})].join('\n');
+        const plateRegister='Filename,Width_px,Height_px,Media_Type,Source_or_Licence,Notes\n'+pubPlateAssets.map(a=>[a.name,a.width,a.height,a.type,'',''].map(v=>'"'+String(v||'').replace(/"/g,'""')+'"').join(',')).join('\n')+'\n\nRights statement: '+(document.getElementById('pubPlateProvenance').value||'NOT PROVIDED — verify rights and attribution before publication.');
         const aplusPlan='DAMPY A+ CONTENT MODULE PLAN\n\n'+(p.aplus||'Add your module copy in the app.')+'\n\nUpload the included module images in Amazon KDP > Marketing > A+ Content Manager. Build each module using Amazon’s available layouts, preview desktop/mobile, then submit for review. This package does not submit content automatically.';
         const files=[
           {name:'01_KINDLE/Kindle_Manuscript.epub',data:new Uint8Array(await epub.arrayBuffer())},
@@ -2802,7 +2821,7 @@ Explore the complete catalog by <b>${p.author}</b>: ${authorUrl}`,
           {name:'04_A_PLUS_CONTENT/Aplus_Module_Plan.txt',data:aplusPlan},
           {name:'04_A_PLUS_CONTENT/Aplus_Content_Copy.txt',data:p.aplus},
           {name:'05_ILLUSTRATIONS/60_Plate_Production_Manifest.txt',data:platePlan}
-        ].concat(aplusFiles);
+        ].concat(aplusFiles,pubPlateAssets.map((a,i)=>({name:'05_ILLUSTRATIONS/Plates/Plate_'+String(i+1).padStart(2,'0')+'_'+a.name.replace(/[^a-zA-Z0-9._-]/g,'_'),data:dataUriToBytes(a.data)})),[{name:'05_ILLUSTRATIONS/Plate_Asset_Register.csv',data:plateRegister}]);
         files.push({name:'README_KDP_VALIDATION.txt',data:'Generated by Dampy History KDP Studio. Default publishing profile: 6 x 9 inch trim, Premium Color, target 60 illustration plates. The plate manifest is a production plan, not 60 generated image files. Kindle EPUB contains the manuscript text supplied by the user. Paperback wrap size is estimated using KDP trim/bleed and the Premium Color spine-width formula. Exact dimensions must be taken from the current KDP cover calculator template. Hardcover dimensions use the exact width/height manually entered from the KDP template; this generator does not apply the template hinge/wrap guide layer, so do not treat it as final upload-ready. Check both PDFs in KDP Print Previewer before publishing. The current generator does not create print interior PDFs and does not guarantee Previewer acceptance. Cover artwork is generated at 300 DPI nominal output; verify source image resolution and all safe areas. A+ images and copy are supplied for manual upload; this app does not publish A+ content.'});
         const zip=createZipBlob(files);
         saveBlob(zip,slug+'-complete-kdp-publishing-package.zip',()=>showToast('Complete KDP ZIP generated.'));
