@@ -25,10 +25,12 @@ with zipfile.ZipFile(archive) as z:
     with zipfile.ZipFile(root / "sample.epub") as epub:
         assert epub.testzip() is None, "EPUB ZIP structure is corrupt"
         epub_names = epub.namelist()
-        for x in ["mimetype", "META-INF/container.xml", "OEBPS/content.opf", "OEBPS/chapter1.xhtml", "OEBPS/nav.xhtml"]:
+        for x in ["mimetype", "META-INF/container.xml", "OEBPS/content.opf", "OEBPS/chapter01.xhtml", "OEBPS/chapter02.xhtml", "OEBPS/nav.xhtml"]:
             assert x in epub_names, f"Missing EPUB member: {x}"
-        for x in ["META-INF/container.xml", "OEBPS/content.opf", "OEBPS/chapter1.xhtml", "OEBPS/nav.xhtml"]:
+        for x in ["META-INF/container.xml", "OEBPS/content.opf", "OEBPS/chapter01.xhtml", "OEBPS/chapter02.xhtml", "OEBPS/nav.xhtml"]:
             ET.fromstring(epub.read(x))
+        toc = epub.read("OEBPS/nav.xhtml").decode("utf-8")
+        assert "The Hidden City" in toc and "The Evidence" in toc, "EPUB navigation TOC is missing chapter links"
 
     for x in ["02_PAPERBACK/Paperback_Full_Wrap.pdf", "03_HARDCOVER/Hardcover_Full_Wrap.pdf"]:
         data = z.read(x)
