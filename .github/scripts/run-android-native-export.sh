@@ -5,6 +5,13 @@ debug="$2"
 tests="$3"
 out=smoke-test
 mkdir -p "$out"
+capture_failure() {
+  adb exec-out screencap -p > "$out/native-export-failure.png" || true
+  adb shell uiautomator dump /sdcard/dampy-native-failure.xml >/dev/null 2>&1 || true
+  adb pull /sdcard/dampy-native-failure.xml "$out/native-export-ui.xml" >/dev/null 2>&1 || true
+  adb logcat -d -s DampyWeb:V AndroidRuntime:E > "$out/native-export-logcat.txt" || true
+}
+trap capture_failure ERR
 bash .github/scripts/smoke-test.sh "$release"
 
 # The instrumentation APK targets the debug-signed build, not the production APK.
