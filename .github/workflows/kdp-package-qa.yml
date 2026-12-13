@@ -3,7 +3,9 @@ name: KDP package QA (local, protected deployment untouched)
 on:
   workflow_dispatch:
   push:
-    branches: [qa/kdp-package-validation]
+    branches: [revamp/dampy-studio-v2]
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: read
