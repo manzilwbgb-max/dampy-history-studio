@@ -20,6 +20,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check the web app's scripts
+        run: node .github/scripts/check-web-scripts.mjs
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

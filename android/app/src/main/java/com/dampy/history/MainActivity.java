@@ -17,6 +17,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.webkit.ConsoleMessage;
+import android.webkit.ValueCallback;
 import android.webkit.JavascriptInterface;
 import android.webkit.MimeTypeMap;
 import android.webkit.WebChromeClient;
@@ -28,6 +29,7 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -49,11 +51,18 @@ public class MainActivity extends Activity {
     static final String START_URL = "https://" + APP_HOST + "/index.html";
     private static final String TAG = "DampyWeb";
     private static final int REQUEST_SAVE_FILE = 4201;
+    private static final int REQUEST_PICK_FILES = 4202;
     private static final String DEFAULT_BACKGROUND = "#0B0F17";
 
     private WebView webView;
     private byte[] pendingFileBytes;
     private String pendingFileName;
+    private ValueCallback<Uri[]> pendingFilePicker;
+
+    // A large file (such as the complete KDP ZIP) arrives from the page in pieces.
+    private ByteArrayOutputStream incomingFile;
+    private String incomingFileName;
+    private String incomingFileType;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -84,6 +93,28 @@ public class MainActivity extends Activity {
         webView.addJavascriptInterface(new AndroidBridge(), "DampyAndroid");
         webView.setWebViewClient(new AppWebViewClient());
         webView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                                             FileChooserParams params) {
+                // Lets the page's "upload image" buttons open the phone's file picker.
+                if (pendingFilePicker != null) {
+                    pendingFilePicker.onReceiveValue(null);
+                }
+                pendingFilePicker = callback;
+                Intent intent = params.createIntent();
+                if (params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) {
+                    intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+                }
+                try {
+                    startActivityForResult(intent, REQUEST_PICK_FILES);
+                } catch (ActivityNotFoundException e) {
+                    pendingFilePicker = null;
+                    Toast.makeText(MainActivity.this, "No app available to choose files", Toast.LENGTH_LONG).show();
+                    return false;
+                }
+                return true;
+            }
+
             @Override
             public boolean onConsoleMessage(ConsoleMessage message) {
                 Log.i(TAG, message.messageLevel() + " " + message.message()
@@ -155,6 +186,10 @@ public class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_PICK_FILES) {
+            deliverPickedFiles(resultCode, data);
+            return;
+        }
         if (requestCode != REQUEST_SAVE_FILE) {
             return;
         }
@@ -178,6 +213,51 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void deliverPickedFiles(int resultCode, Intent data) {
+        ValueCallback<Uri[]> callback = pendingFilePicker;
+        pendingFilePicker = null;
+        if (callback == null) {
+            return;
+        }
+        Uri[] result = null;
+        if (resultCode == RESULT_OK && data != null) {
+            ClipData clip = data.getClipData();
+            if (clip != null && clip.getItemCount() > 0) {
+                result = new Uri[clip.getItemCount()];
+                for (int i = 0; i < clip.getItemCount(); i++) {
+                    result[i] = clip.getItemAt(i).getUri();
+                }
+            } else if (data.getData() != null) {
+                result = new Uri[] { data.getData() };
+            }
+        }
+        callback.onReceiveValue(result);
+    }
+
+    private void askWhereToSave(byte[] bytes, String fileName, String mimeType) {
+        final String safeName = sanitizeFileName(fileName);
+        final String type = (mimeType == null || mimeType.isEmpty()) ? "application/octet-stream" : mimeType;
+        runOnUiThread(() -> {
+            pendingFileBytes = bytes;
+            pendingFileName = safeName;
+            Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.setType(type);
+            intent.putExtra(Intent.EXTRA_TITLE, safeName);
+            try {
+                startActivityForResult(intent, REQUEST_SAVE_FILE);
+            } catch (ActivityNotFoundException e) {
+                pendingFileBytes = null;
+                pendingFileName = null;
+                Toast.makeText(MainActivity.this, "No app available to save files", Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private void showLongToast(String text) {
+        runOnUiThread(() -> Toast.makeText(MainActivity.this, text, Toast.LENGTH_LONG).show());
+    }
+
     private void openExternally(Uri uri) {
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, uri));
@@ -195,27 +275,54 @@ public class MainActivity extends Activity {
             try {
                 bytes = Base64.decode(base64Data, Base64.DEFAULT);
             } catch (IllegalArgumentException e) {
-                runOnUiThread(() -> Toast.makeText(MainActivity.this,
-                        "Could not read the file to save", Toast.LENGTH_LONG).show());
+                showLongToast("Could not read the file to save");
                 return;
             }
-            final String safeName = sanitizeFileName(fileName);
-            final String type = (mimeType == null || mimeType.isEmpty()) ? "application/octet-stream" : mimeType;
-            runOnUiThread(() -> {
-                pendingFileBytes = bytes;
-                pendingFileName = safeName;
-                Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-                intent.addCategory(Intent.CATEGORY_OPENABLE);
-                intent.setType(type);
-                intent.putExtra(Intent.EXTRA_TITLE, safeName);
-                try {
-                    startActivityForResult(intent, REQUEST_SAVE_FILE);
-                } catch (ActivityNotFoundException e) {
-                    pendingFileBytes = null;
-                    pendingFileName = null;
-                    Toast.makeText(MainActivity.this, "No app available to save files", Toast.LENGTH_LONG).show();
+            askWhereToSave(bytes, fileName, mimeType);
+        }
+
+        @JavascriptInterface
+        public void beginFile(String fileName, String mimeType) {
+            synchronized (MainActivity.this) {
+                incomingFile = new ByteArrayOutputStream();
+                incomingFileName = fileName;
+                incomingFileType = mimeType;
+            }
+        }
+
+        @JavascriptInterface
+        public boolean appendFile(String base64Chunk) {
+            synchronized (MainActivity.this) {
+                if (incomingFile == null) {
+                    return false;
                 }
-            });
+                try {
+                    byte[] part = Base64.decode(base64Chunk, Base64.DEFAULT);
+                    incomingFile.write(part, 0, part.length);
+                    return true;
+                } catch (IllegalArgumentException | OutOfMemoryError e) {
+                    incomingFile = null;
+                    showLongToast("The file is too large to save on this phone");
+                    return false;
+                }
+            }
+        }
+
+        @JavascriptInterface
+        public void finishFile() {
+            byte[] bytes;
+            String name;
+            String type;
+            synchronized (MainActivity.this) {
+                if (incomingFile == null) {
+                    return;
+                }
+                bytes = incomingFile.toByteArray();
+                name = incomingFileName;
+                type = incomingFileType;
+                incomingFile = null;
+            }
+            askWhereToSave(bytes, name, type);
         }
 
         @JavascriptInterface
