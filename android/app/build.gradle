@@ -14,6 +14,12 @@ def copyWebAssets = tasks.register('copyWebAssets', Sync) {
     into generatedWebAssets.map { it.dir('www') }
 }
 
+def stablePath = System.getenv('DAMPY_RELEASE_KEYSTORE')
+def stableStorePass = System.getenv('DAMPY_RELEASE_STORE_PASSWORD')
+def stableAlias = System.getenv('DAMPY_RELEASE_KEY_ALIAS')
+def stableKeyPass = System.getenv('DAMPY_RELEASE_KEY_PASSWORD')
+def stableAvailable = [stablePath, stableStorePass, stableAlias, stableKeyPass].every { it?.trim() }
+
 android {
     namespace 'com.dampy.history'
     compileSdk 35
@@ -22,16 +28,27 @@ android {
         applicationId 'com.dampy.history'
         minSdk 24
         targetSdk 35
-        versionCode 3
+        versionCode 4
         versionName '2.0.0'
+    }
+
+    signingConfigs {
+        if (stableAvailable) {
+            stableRelease {
+                storeFile file(stablePath)
+                storePassword stableStorePass
+                keyAlias stableAlias
+                keyPassword stableKeyPass
+            }
+        }
     }
 
     buildTypes {
         release {
             minifyEnabled false
-            // No release key is stored in this repository. The APK is signed with the
-            // build machine's debug key so it can be installed directly on a phone.
-            signingConfig signingConfigs.debug
+            // CI smoke-test artifacts use debug signing only. Production publication
+            // requires stable signing in the release workflow; no credentials in Git.
+            signingConfig = stableAvailable ? signingConfigs.stableRelease : signingConfigs.debug
         }
     }
 
