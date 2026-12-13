@@ -1480,13 +1480,32 @@
     // Saves a generated file. In the Android app the browser download attribute
     // does nothing, so the file is handed to the app, which asks where to save it.
     function saveBlob(blob, filename, onDone) {
-      if (window.DampyAndroid && typeof window.DampyAndroid.saveFile === 'function') {
+      const bridge = window.DampyAndroid;
+      if (bridge && typeof bridge.beginFile === 'function') {
+        // Send the file to the app in pieces so large ZIPs do not overload the phone's memory.
+        blob.arrayBuffer().then(buffer => {
+          const bytes = new Uint8Array(buffer);
+          const CHUNK = 384 * 1024;
+          bridge.beginFile(filename, blob.type || 'application/octet-stream');
+          for (let pos = 0; pos < bytes.length; pos += CHUNK) {
+            const part = bytes.subarray(pos, Math.min(pos + CHUNK, bytes.length));
+            let binary = '';
+            for (let i = 0; i < part.length; i += 8192) {
+              binary += String.fromCharCode.apply(null, part.subarray(i, Math.min(i + 8192, part.length)));
+            }
+            if (bridge.appendFile(btoa(binary)) === false) return;
+          }
+          bridge.finishFile();
+        }).catch(e => showToast('Could not prepare ' + filename + ' for saving: ' + e.message));
+        return;
+      }
+      if (bridge && typeof bridge.saveFile === 'function') {
         const reader = new FileReader();
         reader.onload = () => {
           const dataUrl = String(reader.result || '');
           const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
           try {
-            window.DampyAndroid.saveFile(filename, blob.type || 'application/octet-stream', base64);
+            bridge.saveFile(filename, blob.type || 'application/octet-stream', base64);
           } catch (e) {
             showToast('Could not save ' + filename + ': ' + e.message);
           }
