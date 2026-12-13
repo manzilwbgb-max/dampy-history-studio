@@ -64,6 +64,7 @@ jobs:
           test -n "$jar"
           java -jar "$jar" qa-output/standalone-kindle.epub --failonwarnings
           java -jar "$jar" qa-output/sample.epub --failonwarnings
+          java -jar "$jar" qa-output/assembled-review.epub --failonwarnings
       - uses: actions/upload-artifact@v4
         if: always()
         with:
