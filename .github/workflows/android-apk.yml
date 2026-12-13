@@ -81,6 +81,40 @@ jobs:
           cp "$APK" dampy-history.apk
           ls -l dampy-history.apk
 
+      - name: Verify the configured production signing certificate
+        if: github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.publish_internal_apk
+        env:
+          EXPECTED_RELEASE_CERT: ${{ vars.DAMPY_RELEASE_CERT_SHA256 }}
+        run: bash .github/scripts/verify-android-signer.sh dampy-history.apk "$EXPECTED_RELEASE_CERT"
+
+      - name: Test the stable-signing code path with a disposable CI key
+        if: github.event_name == 'pull_request'
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          test_dir="$(mktemp -d)"
+          trap 'rm -rf "$test_dir"' EXIT
+          export DAMPY_RELEASE_KEYSTORE="$test_dir/ci-only.p12"
+          export DAMPY_RELEASE_KEY_ALIAS=dampy-ci-fixture
+          export DAMPY_RELEASE_STORE_PASSWORD="$(python3 -c 'import secrets;print(secrets.token_hex(24))')"
+          export DAMPY_RELEASE_KEY_PASSWORD="$DAMPY_RELEASE_STORE_PASSWORD"
+          keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$DAMPY_RELEASE_KEYSTORE" \
+            -storepass:env DAMPY_RELEASE_STORE_PASSWORD -keypass:env DAMPY_RELEASE_KEY_PASSWORD \
+            -alias "$DAMPY_RELEASE_KEY_ALIAS" -dname 'CN=DAMPY CI Signing Fixture' \
+            -keyalg RSA -keysize 2048 -validity 2
+          expected="$(keytool -exportcert -keystore "$DAMPY_RELEASE_KEYSTORE" \
+            -storepass:env DAMPY_RELEASE_STORE_PASSWORD -alias "$DAMPY_RELEASE_KEY_ALIAS" | sha256sum | cut -d' ' -f1)"
+          (cd android && ./gradlew --no-daemon assembleRelease)
+          signed=android/app/build/outputs/apk/release/app-release.apk
+          bash .github/scripts/verify-android-signer.sh "$signed" "$expected"
+          if bash .github/scripts/verify-android-signer.sh "$signed" "$(printf '%064d' 0)"; then
+            echo 'A deliberately wrong signer fingerprint was accepted.' >&2
+            exit 1
+          fi
+          echo 'PASS: Wrong signer fingerprint was rejected. No production key or publication used.'
+          # The CI-signed artifact is not retained; the earlier smoke-test copy stays separate.
+          rm -f "$signed"
+
       - uses: actions/upload-artifact@v4
         with:
           name: dampy-history-apk
