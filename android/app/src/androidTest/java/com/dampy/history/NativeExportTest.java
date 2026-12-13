@@ -1,0 +1,121 @@
+package com.dampy.history;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+
+import android.os.SystemClock;
+import android.view.View;
+import android.view.ViewGroup;
+import android.webkit.WebView;
+import androidx.test.core.app.ActivityScenario;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+import androidx.test.uiautomator.By;
+import androidx.test.uiautomator.UiDevice;
+import androidx.test.uiautomator.UiObject2;
+import androidx.test.uiautomator.Until;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Pattern;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+@RunWith(AndroidJUnit4.class)
+public class NativeExportTest {
+    private static final long SAVE_TIMEOUT = 120_000;
+    private static final Pattern DOCUMENTS = Pattern.compile(".*\\.documentsui");
+    private static final Pattern SAVE = Pattern.compile("^save$", Pattern.CASE_INSENSITIVE);
+
+    @Test
+    public void generatedEpubAndPrintPdfReachAndroidDocumentPicker() throws Exception {
+        UiDevice dev = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
+        try (ActivityScenario<MainActivity> screen = ActivityScenario.launch(MainActivity.class)) {
+            long deadline = SystemClock.elapsedRealtime() + 45_000;
+            boolean ready = false;
+            do {
+                String answer = eval(screen, "Boolean(document.getElementById('pubExportEpub') && window.DampyAndroid && window.DampyProductionPDF)");
+                ready = "true".equals(answer);
+                if (!ready) SystemClock.sleep(500);
+            } while (!ready && SystemClock.elapsedRealtime() < deadline);
+            assertTrue("Bundled production WebView did not become ready", ready);
+            String prepared = eval(screen, """
+                (() => {
+                  state.pkg.title='Dampy Android Export QA'; state.pkg.author='Test fixture';
+                  document.querySelector('[data-tab="production"]').click();
+                  document.getElementById('pubManuscript').value=
+                    'Chapter 1: Native Save\\n\\n'+('This synthetic manuscript exercises the Android document picker. '.repeat(95));
+                  document.getElementById('pubReferences').value=
+                    '1 | Android export test reference (fixture only) | https://example.org/qa';
+                  return document.getElementById('pubExportEpub')!==null;
+                })()
+                """);
+            assertEquals("true",prepared);
+            eval(screen,"document.getElementById('pubExportEpub').click(); true");
+            saveInDownloads(dev, "Kindle EPUB");
+
+            String plates = eval(screen, """
+                (() => {
+                  document.getElementById('pubPlateTarget').value='12';
+                  document.getElementById('pubPlateProvenance').value='QA only: locally generated geometric fixture.';
+                  document.getElementById('pubPrintRights').checked=true;
+                  const c=document.createElement('canvas'); c.width=1500; c.height=1000;
+                  const ctx=c.getContext('2d');ctx.fillStyle='#d8c9a6';ctx.fillRect(0,0,c.width,c.height);
+                  ctx.fillStyle='#2f3d46';ctx.fillRect(120,110,750,550);
+                  const data=c.toDataURL('image/jpeg',0.93);
+                  pubPlateAssets.splice(0,pubPlateAssets.length,...Array.from({length:12},(_,i)=>({
+                    name:'qa-'+i+'.jpg',data,width:1500,height:1000,type:'image/jpeg',
+                    caption:'QA geometric figure '+(i+1),origin:'original',credit:'Synthetic local format test only'
+                  })));
+                  return pubPlateAssets.length;
+                })()
+                """);
+            assertEquals("12",plates);
+            eval(screen,"document.getElementById('pubExportPrintInterior').click(); true");
+            saveInDownloads(dev, "6 x 9 print interior");
+        }
+    }
+
+    private static void saveInDownloads(UiDevice dev,String label) {
+        assertTrue(label+" did not open Android's document picker",
+            dev.wait(Until.hasObject(By.pkg(DOCUMENTS)), SAVE_TIMEOUT));
+        UiObject2 roots = dev.findObject(By.desc(Pattern.compile("show roots|open navigation drawer",Pattern.CASE_INSENSITIVE)));
+        if(roots!=null){
+            roots.click();
+            UiObject2 downloads = dev.wait(Until.findObject(By.text("Downloads")),5_000);
+            if(downloads!=null) downloads.click(); else dev.pressBack();
+        }
+        UiObject2 button = dev.wait(Until.findObject(By.text(SAVE)),10_000);
+        if(button==null)button=dev.findObject(By.desc(SAVE));
+        assertNotNull("The native Save button is unavailable for "+label,button);
+        button.click();
+        assertTrue("The Android document picker did not close after saving "+label,
+            dev.wait(Until.gone(By.pkg(DOCUMENTS)),20_000));
+        dev.waitForIdle();
+    }
+
+    private static String eval(ActivityScenario<MainActivity> screen,String js) throws Exception {
+        CountDownLatch latch=new CountDownLatch(1);
+        AtomicReference<String> result=new AtomicReference<>();
+        screen.onActivity(activity -> {
+            WebView web=findWeb(activity.getWindow().getDecorView());
+            if(web==null){result.set("null");latch.countDown();return;}
+            web.evaluateJavascript(js,value->{result.set(value);latch.countDown();});
+        });
+        assertTrue("WebView JavaScript did not answer",latch.await(15,TimeUnit.SECONDS));
+        return result.get();
+    }
+
+    private static WebView findWeb(View node) {
+        if(node instanceof WebView)return (WebView)node;
+        if(node instanceof ViewGroup){
+            ViewGroup group=(ViewGroup)node;
+            for(int i=0;i<group.getChildCount();i++){
+                WebView view=findWeb(group.getChildAt(i));
+                if(view!=null)return view;
+            }
+        }
+        return null;
+    }
+}
