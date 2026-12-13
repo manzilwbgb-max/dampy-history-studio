@@ -2,6 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://books.google.com https://books.googleusercontent.com https://covers.openlibrary.org; connect-src 'self' https://www.googleapis.com https://openlibrary.org; font-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; worker-src 'self';" />
+  <meta name="referrer" content="no-referrer" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#10191c" />
   <meta name="description" content="Discover history book topics, organize research sources, build Kindle Direct Publishing book plans, and prepare promotional publishing materials." />
@@ -1658,7 +1660,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
     function isSafeHttpUrl(value) {
       try {
         const url = new URL(String(value || '').trim());
-        return url.protocol === 'https:' || url.protocol === 'http:';
+        return url.protocol === 'https:' && !url.username && !url.password;
       } catch (e) {
         return false;
       }
