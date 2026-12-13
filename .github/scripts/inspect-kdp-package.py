@@ -26,6 +26,7 @@ with zipfile.ZipFile(archive) as z:
     package_status = json.loads(z.read("PACKAGE_STATUS.json").decode("utf-8"))
     assert package_status.get("status") == "INCOMPLETE_NOT_KDP_UPLOAD_READY", "Package readiness status must be explicit and conservative"
     assert package_status.get("checks", {}).get("amazonSubmission") is False, "QA must never submit to Amazon"
+    assert package_status.get("checks", {}).get("printInteriorProofPdfsGenerated") is True, "Rasterized print interior proof files must be recorded in readiness metadata"
 
     epub_bytes = z.read("01_KINDLE/Kindle_Manuscript.epub")
     (root / "sample.epub").write_bytes(epub_bytes)
