@@ -126,9 +126,12 @@ jobs:
         with:
           api-level: 34
           arch: x86_64
-          target: google_apis
+          # These checks need Android WebView and DocumentsUI, not Play services.
+          target: default
+          cores: 4
+          ram-size: 4096M
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          emulator-options: -no-window -gpu swiftshader -noaudio -no-boot-anim -no-snapshot
           script: bash .github/scripts/run-android-native-export.sh dampy-history.apk native-test-apks/debug/app-debug.apk native-test-apks/androidTest/debug/app-debug-androidTest.apk
 
       - uses: actions/upload-artifact@v4
