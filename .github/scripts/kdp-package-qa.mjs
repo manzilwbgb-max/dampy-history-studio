@@ -208,6 +208,11 @@ try {
   if(!policy)throw Error('A+ copy preflight accepted buying language');
   await page.locator('#pubWrapReviewed').check();
   await page.locator('#pubAplusReviewed').check();
+  await page.locator('#pubStoryDescription').fill('A synthetic editorial story used to exercise one complete Android and KDP review package.');
+  await page.locator('#pubStoryKeywords').fill('history writing\nresearch sources\nancient cities');
+  await page.locator('#pubExportReviewBundle').click();
+  await page.waitForFunction(()=>document.getElementById('pubStatus').textContent.includes('Confirm explicitly'),undefined,{timeout:15000});
+  await page.locator('#pubStoryReady').check();
   const review=page.waitForEvent('download',{timeout:150000});
   await page.locator('#pubExportReviewBundle').click();
   await (await review).saveAs(path.join(out,'assembled-review.zip'));
