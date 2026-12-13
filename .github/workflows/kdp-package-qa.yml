@@ -55,6 +55,7 @@ jobs:
           awk 'NR>2 && $3=="image" { if ($13<300||$14<300) bad=1; n++ } END{exit(bad||n!=60)}' qa-output/print-interior-images.txt
           grep -q 'The Hidden City' qa-output/print-interior-text.txt
           grep -q 'The Evidence' qa-output/print-interior-text.txt
+          grep -q 'Illustration Credits' qa-output/print-interior-text.txt
       # Independent PDF structure validator from qpdf/qpdf, not bundled in Android.
       - name: Cross-check final print PDFs with qpdf 12.4.3
         run: |
