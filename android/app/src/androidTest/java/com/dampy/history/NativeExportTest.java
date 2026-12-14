@@ -36,10 +36,23 @@ public class NativeExportTest {
     public void generatedEpubAndPrintPdfReachAndroidDocumentPicker() throws Exception {
         UiDevice dev = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
         try (ActivityScenario<MainActivity> screen = ActivityScenario.launch(MainActivity.class)) {
+            assertTrue("Native reader unavailable",tapFresh(dev,30_000,By.text("Read book")));
+            assertTrue(dev.wait(Until.hasObject(By.text("The survey")),15_000));
+            assertTrue(tapFresh(dev,10_000,By.textStartsWith("Next")));
+            assertTrue(dev.wait(Until.hasObject(By.text("The beacon")),15_000));
+            assertTrue(tapFresh(dev,10_000,By.text("‹  Library")));
+            assertTrue(dev.wait(Until.hasObject(By.text("Continue")),10_000));
+            int saved=0;
+            for(String action:new String[]{"Book ZIP","Kindle EPUB","Print PDF"}){
+                assertTrue("Missing "+action,tapFresh(dev,10_000,By.text(action)));
+                saveInDownloads(dev,action);
+                waitForPersistedExports(++saved);
+            }
+            assertTrue(tapFresh(dev,10_000,By.text("Studio")));
             long deadline = SystemClock.elapsedRealtime() + 45_000;
             boolean ready = false;
             do {
-                String answer = eval(screen, "Boolean(document.getElementById('pubExportEpub') && window.DampyAndroid && window.DampyProductionPDF)");
+                String answer = eval(screen, "Boolean(document.getElementById('pubManuscript')?.getClientRects().length && document.getElementById('pubExportEpub') && window.DampyAndroid && window.DampyProductionPDF)");
                 ready = "true".equals(answer);
                 if (!ready) SystemClock.sleep(500);
             } while (!ready && SystemClock.elapsedRealtime() < deadline);
@@ -58,7 +71,7 @@ public class NativeExportTest {
             assertEquals("true",prepared);
             eval(screen,"document.getElementById('pubExportEpub').click(); true");
             saveInDownloads(dev, "Kindle EPUB");
-            waitForPersistedExports(1);
+            waitForPersistedExports(4);
 
             String plates = eval(screen, """
                 (() => {
@@ -79,7 +92,7 @@ public class NativeExportTest {
             assertEquals("12",plates);
             eval(screen,"document.getElementById('pubExportPrintInterior').click(); true");
             saveInDownloads(dev, "6 x 9 print interior");
-            waitForPersistedExports(2);
+            waitForPersistedExports(5);
 
             assertEquals("\"started\"",eval(screen, """
                 (() => {
@@ -129,7 +142,7 @@ public class NativeExportTest {
             assertEquals("Android full bundle fixture did not prepare","\"ready\"",state);
             eval(screen,"document.getElementById('pubExportReviewBundle').click(); true");
             saveInDownloads(dev, "full KDP review ZIP");
-            waitForPersistedExports(3);
+            waitForPersistedExports(6);
             eval(screen, """
                 (() => {
                   const data=new Uint8Array(16*1024*1024);
@@ -139,7 +152,13 @@ public class NativeExportTest {
                 })()
                 """);
             saveInDownloads(dev, "16 MB streamed export");
-            waitForPersistedExports(4);
+            waitForPersistedExports(7);
+            // Confirm that a second ZIP download is the same review package, not a reconstruction.
+            dev.pressBack();
+            assertTrue(dev.wait(Until.hasObject(By.text("Dampy Android Export QA")),20_000));
+            assertTrue(tapFresh(dev,10_000,By.text("Book ZIP")));
+            saveInDownloads(dev,"offline copy of the last complete ZIP");
+            waitForPersistedExports(8);
         }
     }
 

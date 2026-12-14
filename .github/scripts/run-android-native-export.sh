@@ -12,15 +12,21 @@ capture_failure() {
   adb logcat -d -s DampyWeb:V AndroidRuntime:E > "$out/native-export-logcat.txt" || true
 }
 trap capture_failure ERR
+# This script runs only on the disposable CI emulator.
+adb shell svc wifi disable
+adb shell svc data disable
+adb shell cmd connectivity airplane-mode enable
+test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
 bash .github/scripts/smoke-test.sh "$release"
 
 # The instrumentation APK targets the debug-signed build, not the production APK.
 adb uninstall com.dampy.history >/dev/null
 adb install "$debug"
 adb install "$tests"
+adb logcat -c
 adb shell am instrument -w -r com.dampy.history.test/androidx.test.runner.AndroidJUnitRunner | tr -d '\r' | tee "$out/native-export-instrumentation.txt"
 grep -Eq 'OK \(1 test\)' "$out/native-export-instrumentation.txt"
-for name in dampy-android-export-qa.epub dampy-android-export-qa-6x9-no-bleed-interior.pdf dampy-android-export-qa-kdp-review.zip dampy-native-stream-fixture.zip; do
+for name in dampy-offline-qa.zip dampy-offline-qa.epub dampy-offline-qa.pdf "Dampy Android Export QA.zip" dampy-android-export-qa.epub dampy-android-export-qa-6x9-no-bleed-interior.pdf dampy-android-export-qa-kdp-review.zip dampy-native-stream-fixture.zip; do
   remote="$(adb shell find /sdcard/Download /sdcard/Documents -type f -name "$name" 2>/dev/null | tr -d '\r' | head -n 1 || true)"
   test -n "$remote" || { echo "DocumentsUI did not persist $name in shared storage"; exit 1; }
   adb pull "$remote" "$out/$name"
@@ -31,6 +37,15 @@ from zipfile import ZipFile
 from io import BytesIO
 import hashlib,json,re
 base=Path("smoke-test")
+with ZipFile(base/"dampy-offline-qa.zip") as sample:
+    assert sample.testzip() is None
+    assert sample.read("01_KINDLE/Book.epub") == (base/"dampy-offline-qa.epub").read_bytes()
+    assert sample.read("02_PAPERBACK/Interior_6x9_No_Bleed.pdf") == (base/"dampy-offline-qa.pdf").read_bytes()
+    assert (base/"dampy-offline-qa.pdf").read_bytes().startswith(b"%PDF-")
+    with ZipFile(base/"dampy-offline-qa.epub") as epub:
+        assert epub.testzip() is None
+        assert b"The beacon" in epub.read("OEBPS/chapter02.xhtml")
+print("PASS: Offline library persisted matching ZIP, EPUB and PDF in airplane mode.")
 with ZipFile(base/"dampy-android-export-qa.epub") as z:
     assert z.testzip() is None
     assert z.read("mimetype") == b"application/epub+zip"
@@ -42,6 +57,7 @@ assert re.search(rb"/MediaBox\s*\[\s*0\s+0\s+432\s+648\s*\]",pdf)
 assert b"/FontFile2" in pdf
 print("PASS: Both Android document-picker saves persisted complete EPUB and 6 x 9 embedded-font PDF files.")
 bundle=base/"dampy-android-export-qa-kdp-review.zip"
+assert bundle.read_bytes() == (base/"Dampy Android Export QA.zip").read_bytes(), "Saved review ZIP changed"
 assert bundle.stat().st_size>384*1024,"Native bundle must exercise multiple bridge chunks"
 with ZipFile(bundle) as review:
     assert review.testzip() is None
