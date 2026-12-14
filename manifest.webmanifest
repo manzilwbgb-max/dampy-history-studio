@@ -1,10 +1,10 @@
 {
   "id": "/",
-  "name": "DAMPY — Documentary Archaeology & History",
+  "name": "DAMPY Studio 2.0",
   "short_name": "DAMPY",
-  "description": "Discover history book topics, organize research sources, build Kindle Direct Publishing book plans, and prepare promotional publishing materials.",
+  "description": "A private-by-design history publishing workspace for Android and desktop, with Kindle, print and A+ preparation tools.",
   "lang": "en",
-  "start_url": "/?source=pwa",
+  "start_url": "/?source=web-app",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",

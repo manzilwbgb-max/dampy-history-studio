@@ -330,6 +330,8 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
 <section id="view-home" class="space-y-5">
 <div class="dampy-hero"><div class="dampy-eyebrow">Research → production → review</div><h2>Bring history to the page.</h2><p>Use a guided documentary publishing workflow, then verify the actual manuscript, images and print files before submitting to Amazon.</p><button type="button" class="gold-btn" data-dampy-go="production">Open production workspace <i data-lucide="arrow-right"></i></button></div>
 <div class="dampy-steps"><button type="button" class="dampy-tile" data-dampy-go="trends"><i data-lucide="search" aria-hidden="true"></i><strong>Discover topics</strong><span>Explore research leads and catalogue results.</span></button><button type="button" class="dampy-tile" data-dampy-go="sources"><i data-lucide="library" aria-hidden="true"></i><strong>Collect evidence</strong><span>Organize historical sources and references.</span></button><button type="button" class="dampy-tile" data-dampy-go="builder"><i data-lucide="book-open" aria-hidden="true"></i><strong>Build your book</strong><span>Develop the title, outline, description and keywords.</span></button><button type="button" class="dampy-tile" data-dampy-go="production"><i data-lucide="package-check" aria-hidden="true"></i><strong>Prepare files</strong><span>Import manuscript, artwork, illustrations and A+ assets.</span></button><button type="button" class="dampy-tile" data-dampy-go="hype"><i data-lucide="megaphone" aria-hidden="true"></i><strong>Plan your launch</strong><span>Prepare promotional copy and A+ module plans.</span></button><button type="button" class="dampy-tile" data-dampy-go="revenue"><i data-lucide="calculator" aria-hidden="true"></i><strong>Model royalties</strong><span>Compare illustrative format and KU scenarios.</span></button><button type="button" class="dampy-tile" data-dampy-go="weekly"><i data-lucide="calendar-days" aria-hidden="true"></i><strong>Manage pipeline</strong><span>Organize the next publishing projects.</span></button></div>
+<div class="surface-card p-4 space-y-2" id="dampyDesktopPanel">
+<h2 class="text-lg font-bold">DAMPY on desktop</h2><p id="dampyInstallHint" class="text-sm text-slate-300">Open this workspace in a desktop browser. If offered, use your browser’s Install app menu to open DAMPY in its own window.</p><button id="dampyInstallWeb" type="button" class="dampy-outline hidden">Install web app</button></div>
 <div class="dampy-readiness"><strong>Production readiness</strong><br>Planning exports and proof PDFs are available; final print files, rights verification, official cover templates and previewer approval are still required. No Amazon upload or submission is performed by this app. Use the official KDP Bookshelf on a desktop or laptop.</div></section>
     <!-- ==================== TAB 1: TREND RADAR ==================== -->
     <section id="view-trends" class="space-y-6">
@@ -1049,6 +1051,15 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         <label class="flex gap-2 items-start text-xs"><input id="pubSelectReviewed" type="checkbox"> I reviewed current eligibility, digital distribution rights, and exclusivity terms.</label>
         <a href="https://kdp.amazon.com/en_US/help/topic/G200798990" target="_blank" rel="noopener noreferrer" class="text-xs underline">Official KDP Select rules</a>
       </div>
+      <section class="surface-card rounded-xl p-4 space-y-3" aria-labelledby="dampyTransferTitle">
+        <h3 class="font-bold text-amber-200" id="dampyTransferTitle">Move this book between devices</h3>
+        <p class="text-xs text-slate-300">Export an encrypted project file on one device and open it in DAMPY on the other. It contains the draft, citations, artwork and working metadata. Approved wrap PDFs and review approvals stay local; reattach the PDFs and repeat those checks. This is not live cloud sync.</p>
+        <label class="block text-xs">Project passphrase (at least 12 characters)<input id="dampyTransferPass" type="password" maxlength="160" autocomplete="off" class="block w-full p-2 mt-1"></label>
+        <label class="block text-xs">Project file to open<input type="file" id="dampyTransferFile" accept=".dampy,application/octet-stream" class="block w-full mt-1"></label>
+        <label class="flex items-start gap-2 text-xs"><input id="dampyTransferReplace" type="checkbox"> Replace the current working draft when the project opens successfully.</label>
+        <div class="flex flex-wrap gap-2"><button id="dampyTransferSave" type="button" class="dampy-outline">Export encrypted project</button><button id="dampyTransferOpen" type="button" class="dampy-outline">Open encrypted project</button></div>
+        <p id="dampyTransferStatus" class="text-xs break-words" role="status"></p>
+      </section>
       <div class="flex flex-col sm:flex-row gap-2">
         <button type="button" id="pubExportPrintInterior" class="dampy-outline rounded-xl px-5 py-3 text-sm font-bold">Build 6 × 9 print interior</button>
         <button type="button" id="pubExportEpub" class="dampy-outline rounded-xl px-5 py-3 text-sm font-bold">Download Kindle EPUB</button>
@@ -2969,9 +2980,15 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
     });
 
     // Offline support for the installed website. The Android app ships its files inside the APK and skips this.
-    if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.DampyAndroid) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.register('sw.js').catch(() => { /* offline mode is optional */ });
+    if ('serviceWorker' in navigator && window.isSecureContext && !window.DampyAndroid) {
+      window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{}));
+      let promptEvent=null;
+      const install=()=>document.getElementById('dampyInstallWeb');
+      window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();promptEvent=event;install()?.classList.remove('hidden');});
+      window.addEventListener('appinstalled',()=>{promptEvent=null;install()?.classList.add('hidden');});
+      install()?.addEventListener('click',async()=>{
+        if(!promptEvent)return;
+        const request=promptEvent;promptEvent=null;install()?.classList.add('hidden');await request.prompt();
       });
     }
 
@@ -3164,6 +3181,110 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       const nav='<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head><body><nav epub:type="toc" id="toc"><h1>Contents</h1><ol>'+tocItems+'</ol></nav></body></html>';
       return createZipBlob([{name:'mimetype',data:'application/epub+zip'},{name:'META-INF/container.xml',data:'<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>'},{name:'OEBPS/content.opf',data:opf},{name:'OEBPS/nav.xhtml',data:nav}].concat(chapterFiles,[{name:'OEBPS/cover.jpg',data:coverJpg}],figures.map(x=>({name:'OEBPS/'+x.href,data:x.data}))));
     }
+    const pubTransferFields=['pubManuscript','pubReferences','pubAplusCopy','pubPageCount','pubInteriorType','pubPlateTarget','pubHcWidth','pubHcHeight','pubPlateProvenance'];
+    const pubTransferMeta=['title','subtitle','author','description'];
+    const pubTransferMax=90*1024*1024, pubTransferMagic=new TextEncoder().encode('DAMPY001');
+    const pubTransferImage=/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/i;
+    function pubTransferText(value,limit){
+      if(typeof value!=='string'||value.length>limit)throw Error('Project has an unsupported text field.');
+      return value;
+    }
+    async function pubTransferKey(pass,salt){
+      if(!globalThis.crypto?.subtle)throw Error('Open DAMPY in a secure, supported browser or Android app.');
+      const root=await crypto.subtle.importKey('raw',new TextEncoder().encode(pass),'PBKDF2',false,['deriveKey']);
+      return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},root,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+    }
+    async function pubEncryptProject(pass,payload){
+      const bytes=new TextEncoder().encode(JSON.stringify(payload));
+      if(bytes.byteLength>pubTransferMax)throw Error('Project exceeds the 90 MB handoff limit. Optimize the source artwork first.');
+      const header=new Uint8Array(36);header.set(pubTransferMagic,0);
+      if(!globalThis.crypto?.subtle)throw Error('Open DAMPY in a secure, supported browser or Android app.');
+      header.set(crypto.getRandomValues(new Uint8Array(16)),8);header.set(crypto.getRandomValues(new Uint8Array(12)),24);
+      const key=await pubTransferKey(pass,header.subarray(8,24));
+      const body=await crypto.subtle.encrypt({name:'AES-GCM',iv:header.subarray(24),additionalData:header},key,bytes);
+      return new Blob([header,body],{type:'application/octet-stream'});
+    }
+    async function pubDecryptProject(pass,file){
+      if(!file||file.size<53||file.size>pubTransferMax+52)throw Error('Choose an encrypted DAMPY project under 90 MB.');
+      const data=new Uint8Array(await file.arrayBuffer()),header=data.subarray(0,36);
+      if(!pubTransferMagic.every((x,i)=>x===header[i]))throw Error('This is not a supported DAMPY project format.');
+      const key=await pubTransferKey(pass,header.subarray(8,24));
+      let plain;
+      try{plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:header.subarray(24),additionalData:header},key,data.subarray(36));}
+      catch(e){throw Error('Passphrase incorrect or project file damaged. The current draft was not changed.');}
+      try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(plain));}
+      catch(e){throw Error('Project data cannot be read. The current draft was not changed.');}
+    }
+    async function pubTransferArtwork(data,optional=false){
+      if(optional&&data==='')return {data:'',width:0,height:0};
+      if(typeof data!=='string'||data.length>25*1024*1024||!pubTransferImage.test(data))throw Error('Project contains an unsupported image. Use JPG, PNG or WebP.');
+      const im=new Image();
+      await new Promise((resolve,reject)=>{im.onload=resolve;im.onerror=()=>reject(Error('A project image could not be decoded.'));im.src=data;});
+      if(!im.naturalWidth||!im.naturalHeight||im.naturalWidth*im.naturalHeight>60000000)throw Error('A project image exceeds the safe image size.');
+      return {data,width:im.naturalWidth,height:im.naturalHeight};
+    }
+    async function pubValidateTransfer(src){
+      if(!src||src.version!==1||!src.fields||!src.meta||!Array.isArray(src.plates)||!Array.isArray(src.aplus)||src.plates.length>200||src.aplus.length>25)throw Error('Unsupported DAMPY project content.');
+      const fields=Object.fromEntries(pubTransferFields.map(id=>[id,pubTransferText(src.fields[id],id==='pubManuscript'?2000000:id==='pubReferences'?300000:40000)]));
+      if(!['premium','standard','white','cream'].includes(fields.pubInteriorType))throw Error('Unsupported print profile.');
+      const meta=Object.fromEntries(pubTransferMeta.map(id=>[id,pubTransferText(src.meta[id],id==='description'?10000:400)]));
+      if(!Array.isArray(src.keywords)||src.keywords.length>7)throw Error('Unsupported keyword list in project.');
+      const keywords=src.keywords.map(x=>pubTransferText(x,100));
+      const plates=[],aplus=[];
+      for(const row of src.plates){
+        const art=await pubTransferArtwork(row.data);
+        plates.push({...art,name:pubTransferText(row.name,250),type:art.data.slice(5,art.data.indexOf(';')),caption:pubTransferText(row.caption||'',250),origin:pubTransferText(row.origin||'',25),credit:pubTransferText(row.credit||'',450)});
+      }
+      for(const row of src.aplus){
+        const art=await pubTransferArtwork(row.data);
+        aplus.push({data:art.data,name:pubTransferText(row.name,250),layout:pubTransferText(row.layout||'',25),module:pubTransferText(row.module||'1',2),alt:pubTransferText(row.alt||'',200)});
+      }
+      const cover=(await pubTransferArtwork(src.cover||'',true)).data;
+      return {fields,meta,keywords,plates,aplus,cover};
+    }
+    function pubTransferInit(){
+      const el=id=>document.getElementById(id),status=el('dampyTransferStatus');
+      const password=()=>{
+        const pass=el('dampyTransferPass').value;
+        if(pass.length<12)throw Error('Use a passphrase of at least 12 characters. Keep it separately; DAMPY cannot recover it.');
+        return pass;
+      };
+      const run=async fn=>{
+        el('dampyTransferSave').disabled=el('dampyTransferOpen').disabled=true;
+        try{await fn(password());el('dampyTransferPass').value='';}
+        catch(e){status.textContent=e.message;}
+        finally{el('dampyTransferSave').disabled=el('dampyTransferOpen').disabled=false;}
+      };
+      el('dampyTransferSave').addEventListener('click',()=>run(async pass=>{
+        status.textContent='Encrypting the current draft…';
+        const fields=Object.fromEntries(pubTransferFields.map(id=>[id,el(id).value]));
+        const meta=Object.fromEntries(pubTransferMeta.map(id=>[id,String(state.pkg[id]||'')]));
+        const payload={version:1,fields,meta,keywords:state.pkg.keywords||[],plates:pubPlateAssets,aplus:pubAplusAssets,cover:pubCoverDataUrl};
+        const packet=await pubEncryptProject(pass,payload);
+        saveBlob(packet,'DAMPY-book-project.dampy',()=>showToast('Encrypted project saved.'));
+        status.textContent='Encrypted project created. Move the file separately from its passphrase.';
+      }));
+      el('dampyTransferOpen').addEventListener('click',()=>run(async pass=>{
+        if(!el('dampyTransferReplace').checked)throw Error('Confirm that the imported file may replace the active draft.');
+        status.textContent='Decrypting and validating the entire project…';
+        const x=await pubValidateTransfer(await pubDecryptProject(pass,el('dampyTransferFile').files[0]));
+        for(const id of pubTransferFields)el(id).value=x.fields[id];
+        for(const id of pubTransferMeta)state.pkg[id]=x.meta[id];
+        state.pkg.keywords=x.keywords;delete state.pkg.keywordResearch;
+        pubPlateAssets.splice(0,pubPlateAssets.length,...x.plates);
+        pubAplusAssets.splice(0,pubAplusAssets.length,...x.aplus);
+        pubCoverDataUrl=x.cover;
+        const cover=el('pubCoverPreview');
+        if(x.cover){cover.src=x.cover;cover.classList.remove('hidden');}
+        else{cover.removeAttribute('src');cover.classList.add('hidden');}
+        for(const id of ['pubPaperbackCoverPdf','pubHardcoverCoverPdf','pubCoverUpload','pubPlateUpload','pubAplusUpload','dampyTransferFile'])el(id).value='';
+        for(const id of ['pubWrapReviewed','pubAplusReviewed','pubPrintRights','pubSelectIntent','pubSelectReviewed','pubIllustratedEpub','dampyTransferReplace'])el(id).checked=false;
+        el('pubManuscript').dispatchEvent(new Event('input',{bubbles:true}));
+        el('pubPageCount').dispatchEvent(new Event('input',{bubbles:true}));
+        pubRenderAplus();pubRenderPlates();renderBuilder();renderHeaderAndBanner();saveState();
+        status.textContent='Project opened. Reattach the final cover PDFs and repeat the publishing checks on this device.';
+      }));
+    }
     function pubSaveLocal() {
       try { localStorage.setItem('dampy_pub_inputs',JSON.stringify({manuscript:document.getElementById('pubManuscript').value,references:document.getElementById('pubReferences').value,storyDescription:document.getElementById('pubStoryDescription').value,storyKeywords:document.getElementById('pubStoryKeywords').value,aplus:document.getElementById('pubAplusCopy').value,trimW:document.getElementById('pubTrimWidth').value,trimH:document.getElementById('pubTrimHeight').value,pages:document.getElementById('pubPageCount').value,interior:document.getElementById('pubInteriorType').value,plateTarget:document.getElementById('pubPlateTarget').value,hcW:document.getElementById('pubHcWidth').value,hcH:document.getElementById('pubHcHeight').value,cover:pubCoverDataUrl,aplusAssets:pubAplusAssets})); showToast('Publishing inputs saved on this device.'); } catch(e){showToast('Storage full. Export your ZIP before closing.');}
     }
@@ -3189,6 +3310,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       document.getElementById('pubSaveInputs').addEventListener('click',pubSaveLocal);
       document.getElementById('pubGenerateZip').addEventListener('click',pubGeneratePackage);
       document.getElementById('pubExportEpub').addEventListener('click',pubExportEpub);
+      pubTransferInit();
       document.getElementById('pubExportPrintInterior').addEventListener('click',pubExportPrintInterior);
       document.getElementById('pubExportReviewBundle').addEventListener('click',pubExportReviewBundle);
       const storyAck=document.getElementById('pubStoryReady');

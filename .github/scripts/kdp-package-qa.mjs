@@ -13,6 +13,39 @@ page.on('console', m => { if (m.type() === 'error') externalWarnings.push(m.text
 
 try {
   await page.goto('http://127.0.0.1:8080/', { waitUntil: 'networkidle', timeout: 60000 });
+  // The same web build must open offline in desktop after its public shell is cached.
+  await page.waitForFunction(()=>navigator.serviceWorker?.controller,undefined,{timeout:60000});
+  await page.context().setOffline(true);
+  await page.reload({waitUntil:'load'});
+  const shell=await page.evaluate(()=>Boolean(document.getElementById('dampySectionTitle')&&globalThis.DampyProductionPDF));
+  if(!shell)throw Error('Desktop offline shell or print dependencies missing');
+  await page.context().setOffline(false);
+  // Verify a phone-sized browser can hand off an encrypted project to a clean desktop session.
+  const phone=await browser.newPage({viewport:{width:390,height:844},acceptDownloads:true});
+  const desktop=await browser.newPage({viewport:{width:1280,height:900}});
+  const movePass='QA-only long handoff passphrase', draft='QA private cross-device manuscript';
+  await Promise.all([phone,desktop].map(p=>p.goto('http://127.0.0.1:8080/',{waitUntil:'load'})));
+  for(const p of [phone,desktop])await p.locator('[data-tab="production"]').click();
+  await phone.locator('#pubManuscript').fill(draft);
+  await phone.locator('#pubReferences').fill('1 | QA Private bibliography record | https://example.org/reference');
+  await phone.locator('#dampyTransferPass').fill(movePass);
+  const handoff=phone.waitForEvent('download',{timeout:30000});
+  await phone.locator('#dampyTransferSave').click();
+  const packet=path.join(out,'synthetic-transfer.dampy');
+  await (await handoff).saveAs(packet);
+  if((await fs.readFile(packet)).includes(Buffer.from(draft)))throw Error('Manuscript was not encrypted');
+  await desktop.locator('#pubManuscript').fill('Existing desktop draft');
+  await desktop.locator('#dampyTransferFile').setInputFiles(packet);
+  await desktop.locator('#dampyTransferReplace').check();
+  await desktop.locator('#dampyTransferPass').fill('incorrect password for QA');
+  await desktop.locator('#dampyTransferOpen').click();
+  await desktop.waitForFunction(()=>document.getElementById('dampyTransferStatus').textContent.includes('Passphrase incorrect'));
+  if(await desktop.locator('#pubManuscript').inputValue()!=='Existing desktop draft')throw Error('Wrong passphrase modified the desktop project');
+  await desktop.locator('#dampyTransferPass').fill(movePass);
+  await desktop.locator('#dampyTransferOpen').click();
+  await desktop.waitForFunction(()=>document.getElementById('dampyTransferStatus').textContent.includes('Project opened'));
+  if(await desktop.locator('#pubManuscript').inputValue()!==draft||!(await desktop.locator('#pubReferences').inputValue()).includes('bibliography record')||await desktop.locator('#pubWrapReviewed').isChecked())throw Error('Cross-device restore or approval reset failed');
+  await phone.close();await desktop.close();
   // Test browser-enforced CSP using a harmless blocked request and a blocked inline frame.
   const security=await page.evaluate(async()=>{
     const events=[];
