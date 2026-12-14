@@ -961,7 +961,13 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         </div>
       </div>
 
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="weeklyScheduleGrid"></div>
+      <div class="surface-card p-4 rounded-2xl space-y-2">
+  <strong>Automatic weekly research</strong>
+  <p class="text-xs text-slate-300">On the first connected launch each week the app searches public book catalogues. Leads are not bestseller claims. Match the results against current storefront signals before choosing what to produce.</p>
+  <p id="dampyAutoWeekStatus" role="status" class="text-xs text-slate-300"></p>
+  <button type="button" id="dampyAutoWeekResults" class="dampy-outline">Open research results</button>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="weeklyScheduleGrid"></div>
 
       <div class="surface-card rounded-2xl p-5 space-y-2 text-xs text-slate-300">
         <div class="font-bold text-amber-300">What's Inside Every Downloaded Planning .ZIP Package (8 Draft/Planning Files):</div>
@@ -2562,6 +2568,35 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       saveBlob(zipBlob, zipName, () => showToast(`Downloaded ${zipName} (${files.length} files)!`));
     }
 
+    function dampyWeekStamp(now=Date.now()){
+      // Calendar weeks are anchored to Monday in the user's publishing time zone (India).
+      const local=new Date(now+19800000);
+      const days=Math.floor(local.getTime()/86400000)-(local.getUTCDay()+6)%7;
+      return {date:new Date(days*86400000).toISOString().slice(0,10),index:Math.floor(days/7)};
+    }
+
+    async function dampyStartWeeklyResearch(){
+      const week=dampyWeekStamp(),key='dampy_weekly_catalogue_v1';
+      const note=document.getElementById('dampyAutoWeekStatus'),input=document.getElementById('liveBookSearchInput');
+      const leads=['Dholavira water engineering','Derinkuyu underground cities','ancient Mediterranean shipwrecks','Nabta Playa archaeology','Roman water engineering','ancient Red Sea trade'];
+      const topic=leads[((week.index%leads.length)+leads.length)%leads.length];
+      document.getElementById('dampyAutoWeekResults').addEventListener('click',()=>{
+        switchTab('trends');input.value=topic;searchLiveBooks(topic);
+        input.scrollIntoView({block:'center'});
+      });
+      try{
+        const old=JSON.parse(localStorage.getItem(key)||'null');
+        if(old?.week===week.date&&old.topic===topic){note.textContent=old.summary;return;}
+      }catch(e){}
+      note.textContent='Looking up this week’s research lead: '+topic+'…';
+      input.value=topic;
+      await searchLiveBooks(topic);
+      const result=document.getElementById('liveBookSearchStatus').textContent;
+      const completed=/^Found \d+ |^No catalogue matches/.test(result);
+      note.textContent=completed?'Week of '+week.date+' · '+topic+' · '+result:'Could not complete the weekly catalogue check. It will retry on the next app launch.';
+      if(completed)try{localStorage.setItem(key,JSON.stringify({week:week.date,topic,summary:note.textContent}));}catch(e){}
+    }
+
     function renderWeeklyPipeline() {
       const grid = document.getElementById('weeklyScheduleGrid');
       const startDate = new Date();
@@ -3039,7 +3074,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       ['pubManuscript','pubPlateTarget'].forEach(id=>document.getElementById(id).addEventListener('input',dampyRefreshReadiness));
       new MutationObserver(dampyRefreshReadiness).observe(document.getElementById('pubPlateStatus'),{childList:true,characterData:true,subtree:true});
       switchTab('home');
-      searchLiveBooks(document.getElementById('liveBookSearchInput').value);
+      dampyStartWeeklyResearch();
       if (window.lucide) lucide.createIcons();
     });
 
