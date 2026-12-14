@@ -136,6 +136,17 @@ with zipfile.ZipFile(review_zip) as review:
         payload = review.read(entry["path"])
         assert len(payload) == entry["bytes"] and hashlib.sha256(payload).hexdigest() == entry["sha256"]
     assert "06_EDITORIAL_SOURCE/Master_Manuscript.txt" in review.namelist()
+    strategy = review.read("07_LAUNCH/Amazon_First_Strategy.txt").decode()
+    assert strategy.startswith("AMAZON KDP FIRST | " + manifest["title"])
+    assert "history writing" in strategy and "MARKET DEMAND" in strategy
+    import csv, io
+    evidence = list(csv.DictReader(io.StringIO(review.read("07_LAUNCH/Market_Evidence_Log.csv").decode())))
+    assert {"US", "UK", "India"}.issubset({x["Market"] for x in evidence})
+    assert all(x["Demand status"] == "UNVERIFIED" and not x["Observed signal"] for x in evidence)
+    scenarios = list(csv.DictReader(io.StringIO(review.read("07_LAUNCH/Royalty_Scenarios.csv").decode())))
+    assert len(scenarios) == 9 and {x["Scenario"] for x in scenarios} == {"Low", "Base", "High"}
+    assert scenarios[0]["Estimated royalty"] == '=IF(COUNT(D2:E2)=2,D2*E2,"")'
+    assert all(x["Break-even units"].startswith("=IF(") and not x["Units assumed"] for x in scenarios)
     wide = review.read("08_WIDE_EBOOK/Store_Release_Guide.txt").decode()
     assert wide.startswith("MULTI-STORE EBOOK GUIDE | " + manifest["title"])
     assert "SELECT NOT REQUESTED IN THIS PACKAGE" in wide and "90-day" in wide
