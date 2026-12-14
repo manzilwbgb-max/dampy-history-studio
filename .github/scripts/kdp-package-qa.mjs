@@ -13,6 +13,18 @@ page.on('console', m => { if (m.type() === 'error') externalWarnings.push(m.text
 
 try {
   await page.goto('http://127.0.0.1:8080/', { waitUntil: 'networkidle', timeout: 60000 });
+  await page.route('https://www.googleapis.com/books/v1/volumes?*', route=>route.fulfill({
+    status:200,headers:{'Access-Control-Allow-Origin':'*'},json:{items:[{id:'qa-catalogue',volumeInfo:{title:'QA History Catalogue Result'}}]}
+  }));
+  await page.evaluate(()=>switchTab('trends'));
+  await page.locator('#dampyChatInput').fill('search Dholavira reservoirs');
+  await page.locator('#dampyChatForm button[type=submit]').click();
+  await page.waitForFunction(()=>document.getElementById('dampyChatReply').textContent.includes('Found 1 Google Books'));
+  if(!((await page.locator('#dampyChatLinks a').first().getAttribute('href'))||'').includes('Dholavira%20reservoirs'))throw Error('Chat research link lost its subject');
+  await page.locator('[data-chat-task=package]').click();
+  await page.getByRole('button',{name:'Open package checks',exact:true}).click();
+  await page.locator('#publishing-production-studio').waitFor({state:'visible'});
+  await page.evaluate(()=>switchTab('home'));
   // Test browser-enforced CSP using a harmless blocked request and a blocked inline frame.
   const security=await page.evaluate(async()=>{
     const events=[];
