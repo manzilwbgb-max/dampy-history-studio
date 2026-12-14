@@ -136,6 +136,11 @@ with zipfile.ZipFile(review_zip) as review:
         payload = review.read(entry["path"])
         assert len(payload) == entry["bytes"] and hashlib.sha256(payload).hexdigest() == entry["sha256"]
     assert "06_EDITORIAL_SOURCE/Master_Manuscript.txt" in review.namelist()
+    wide = review.read("08_WIDE_EBOOK/Store_Release_Guide.txt").decode()
+    assert wide.startswith("MULTI-STORE EBOOK GUIDE | " + manifest["title"])
+    assert "SELECT NOT REQUESTED IN THIS PACKAGE" in wide and "90-day" in wide
+    for item in ("01_KINDLE/Book.epub", "Google Play Books", "Apple Books", "Kobo Writing Life", "Do not submit the outer ZIP"):
+        assert item in wide, f"Missing wide release guidance: {item}"
     launch_guide = review.read("07_LAUNCH/Book_Publish_Assistant.txt").decode()
     assert launch_guide.startswith("BOOK PUBLISH ASSISTANT | " + manifest["title"])
     for phrase in ("US, UK, India", "history writing", "break-even", "No bestseller", "Amazon Previewers"):
