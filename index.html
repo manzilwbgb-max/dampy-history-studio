@@ -333,6 +333,23 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
 <div class="dampy-readiness"><strong>Production readiness</strong><br>Planning exports and proof PDFs are available; final print files, rights verification, official cover templates and previewer approval are still required. No Amazon upload or submission is performed by this app. Use the official KDP Bookshelf on a desktop or laptop.</div></section>
     <!-- ==================== TAB 1: TREND RADAR ==================== -->
     <section id="view-trends" class="space-y-6">
+<div class="surface-card rounded-2xl p-4 sm:p-6 space-y-4" id="dampyBookChat">
+  <h2 class="text-xl font-extrabold text-white">Book Publish Chat</h2>
+  <p class="text-sm text-slate-300">Search history book catalogues, see ranked ideas with recorded evidence, or prepare the current story ZIP. This guided chat does not write a full manuscript or publish on Amazon.</p>
+  <div id="dampyChatReply" class="dampy-readiness break-words" role="status" aria-live="polite">Try “search Dholavira reservoirs” or choose a task.</div>
+  <form id="dampyChatForm" class="space-y-2">
+    <label class="text-sm" for="dampyChatInput">Ask the assistant</label>
+    <input id="dampyChatInput" class="block w-full p-3" maxlength="150" autocomplete="off" placeholder="Search ancient history, keywords, royalties or ZIP">
+    <button class="dampy-outline" type="submit">Send</button>
+  </form>
+  <div class="dampy-research-links">
+    <button type="button" class="dampy-outline" data-chat-task="topics">Compare topics</button>
+    <button type="button" class="dampy-outline" data-chat-task="keywords">Research keywords</button>
+    <button type="button" class="dampy-outline" data-chat-task="royalties">Estimate royalties</button>
+    <button type="button" class="dampy-outline" data-chat-task="package">Prepare story ZIP</button>
+  </div>
+  <div id="dampyChatLinks" class="dampy-research-links"></div>
+</div>
 <div class="surface-card rounded-2xl p-4 sm:p-6 space-y-4" id="launchAdvisor">
   <div class="dampy-eyebrow">Research only · no publishing access</div>
   <h2 class="text-xl font-extrabold text-white">Book Opportunity Assistant</h2>
@@ -2952,6 +2969,62 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       bindSim('simHcUnits', 'hcUnits');
     }
 
+    function dampyBookChatInit(){
+      const byId=id=>document.getElementById(id), input=byId('dampyChatInput'), reply=byId('dampyChatReply'), links=byId('dampyChatLinks');
+      let requestId=0;
+      function action(label, run){
+        const button=document.createElement('button');button.type='button';button.className='dampy-outline';
+        button.textContent=label;button.addEventListener('click',run);links.append(button);
+      }
+      function link(label,href){
+        const a=document.createElement('a');a.className='dampy-outline';a.textContent=label;
+        a.href=href;a.target='_blank';a.rel='noopener noreferrer';links.append(a);
+      }
+      async function respond(task, subject=''){
+        const request=++requestId;links.replaceChildren();
+        const market=byId('launchMarket').value;
+        if(task==='topics'){
+          reply.textContent=byId('launchRecommendation').textContent+' Rankings use recorded research, not Amazon sales.';
+          action('Open market comparison',()=>byId('launchAdvisor').scrollIntoView({block:'start'}));
+        }else if(task==='keywords'){
+          reply.textContent='Check relevant phrases against the active story and keep market evidence separate. Save reviewed keywords before exporting.';
+          action('Open Keyword Research Lab',()=>byId('keywordLab').scrollIntoView({block:'start'}));
+        }else if(task==='royalties'){
+          reply.textContent='Run low, base and high sales assumptions. Estimates are scenarios, not predicted income.';
+          action('Open Royalties',()=>switchTab('revenue'));
+        }else if(task==='package'){
+          reply.textContent='Prepare the active story: '+state.pkg.title+'. Add the finished manuscript and sources, licensed art and two print covers, then confirm the metadata. The exporter runs its normal checks; it does not publish.';
+          action('Open package checks',()=>switchTab('production'));
+          action('Run checks and assemble ZIP',()=>{switchTab('production');byId('pubExportReviewBundle').click();});
+        }else if(task==='search'){
+          subject=subject.trim().slice(0,120);
+          if(!subject){reply.textContent='Enter a subject to search, for example “search Dholavira reservoirs”.';return;}
+          reply.textContent='Searching public book catalogues for '+subject+'…';
+          const query=encodeURIComponent(subject);
+          link('Search Amazon listings', 'https://'+launchStoreHost(market)+'/s?i=digital-text&k='+query);
+          link('Check Google Trends', launchTrendsUrl(market,query));
+          byId('liveBookSearchInput').value=subject;
+          await searchLiveBooks(subject);
+          if(request!==requestId)return;
+          reply.textContent=byId('liveBookSearchStatus').textContent+' This does not verify Amazon sales or search volume.';
+          action('See catalogue results',()=>byId('liveBookResults').scrollIntoView({block:'start'}));
+        }
+      }
+      byId('dampyChatForm').addEventListener('submit',event=>{
+        event.preventDefault();
+        const text=input.value.trim();
+        if(!text)return;
+        const search=text.match(/^(?:search|find|খুঁজুন|সার্চ)\s+(.+)/i);
+        if(search)respond('search',search[1]);
+        else if(/\b(royalty|royalties|revenue|income|profit)\b|আয়|রয়্যালটি/i.test(text))respond('royalties');
+        else if(/\b(keyword|keywords|seo)\b|কিওয়ার্ড/i.test(text))respond('keywords');
+        else if(/\b(zip|package|export|assemble)\b|প্যাকেজ/i.test(text))respond('package');
+        else if(/\b(trending|best|compare|topic|topics|viral)\b|বিষয়/i.test(text))respond('topics');
+        else{requestId++;links.replaceChildren();reply.textContent='Choose a task or type “search” followed by a history subject.';}
+      });
+      document.querySelectorAll('[data-chat-task]').forEach(button=>button.addEventListener('click',()=>respond(button.dataset.chatTask)));
+    }
+
     window.addEventListener('DOMContentLoaded', () => {
       loadState();
       wireEvents();
@@ -2959,6 +3032,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       dampyKeywordInit();
       dampyProfitInit();
       dampyLaunchAdvisorInit();
+      dampyBookChatInit();
       document.querySelectorAll('[data-dampy-go]').forEach(btn=>btn.addEventListener('click',()=>switchTab(btn.dataset.dampyGo)));
       const more=document.getElementById('dampyMore'),nav=document.getElementById('dampyNav');
       more.addEventListener('click',()=>{const open=nav.classList.toggle('expanded');more.setAttribute('aria-expanded',String(open));});
