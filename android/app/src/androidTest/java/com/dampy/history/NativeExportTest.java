@@ -2,6 +2,7 @@ package com.dampy.history;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertNotNull;
 
 import android.os.SystemClock;
 import android.os.ParcelFileDescriptor;
@@ -36,10 +37,23 @@ public class NativeExportTest {
     public void generatedEpubAndPrintPdfReachAndroidDocumentPicker() throws Exception {
         UiDevice dev = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
         try (ActivityScenario<MainActivity> screen = ActivityScenario.launch(MainActivity.class)) {
+            assertTrue("Native reader unavailable",tapFresh(dev,30_000,By.text("Read book")));
+            assertTrue(dev.wait(Until.hasObject(By.text("The survey")),15_000));
+            assertTrue(tapFresh(dev,10_000,By.textStartsWith("Next")));
+            assertTrue(dev.wait(Until.hasObject(By.text("The beacon")),15_000));
+            assertTrue(tapFresh(dev,10_000,By.text("‹  Library")));
+            assertTrue(dev.wait(Until.hasObject(By.text("Continue")),10_000));
+            int saved=0;
+            for(String action:new String[]{"Book ZIP","Kindle EPUB","Print PDF"}){
+                assertTrue("Missing "+action,tapFresh(dev,10_000,By.text(action)));
+                saveInDownloads(dev,action);
+                waitForPersistedExports(++saved);
+            }
+            assertTrue(tapFresh(dev,10_000,By.text("Studio")));
             long deadline = SystemClock.elapsedRealtime() + 45_000;
             boolean ready = false;
             do {
-                String answer = eval(screen, "Boolean(document.getElementById('pubExportEpub') && window.DampyAndroid && window.DampyProductionPDF)");
+                String answer = eval(screen, "Boolean(document.getElementById('pubManuscript')?.getClientRects().length && document.getElementById('pubExportEpub') && window.DampyAndroid && window.DampyProductionPDF)");
                 ready = "true".equals(answer);
                 if (!ready) SystemClock.sleep(500);
             } while (!ready && SystemClock.elapsedRealtime() < deadline);
@@ -58,7 +72,7 @@ public class NativeExportTest {
             assertEquals("true",prepared);
             eval(screen,"document.getElementById('pubExportEpub').click(); true");
             saveInDownloads(dev, "Kindle EPUB");
-            waitForPersistedExports(1);
+            waitForPersistedExports(4);
 
             String plates = eval(screen, """
                 (() => {
@@ -79,7 +93,7 @@ public class NativeExportTest {
             assertEquals("12",plates);
             eval(screen,"document.getElementById('pubExportPrintInterior').click(); true");
             saveInDownloads(dev, "6 x 9 print interior");
-            waitForPersistedExports(2);
+            waitForPersistedExports(5);
 
             assertEquals("\"started\"",eval(screen, """
                 (() => {
@@ -100,7 +114,13 @@ public class NativeExportTest {
                       caption:'Test plate '+(i+1),origin:'original',credit:'Synthetic format test only'
                     })));
                     pubAplusAssets.splice(0,pubAplusAssets.length,{name:'test-aplus.jpg',data:source,layout:'overlay',module:'1',alt:'A synthetic illustration for Android bundle format testing'});
-                    pubCoverDataUrl=source;
+                    const coverCanvas=document.createElement('canvas');
+                    coverCanvas.width=1600;coverCanvas.height=2560;
+                    const coverContext=coverCanvas.getContext('2d');
+                    coverContext.fillStyle='#304458';
+                    coverContext.fillRect(0,0,coverCanvas.width,coverCanvas.height);
+                    pubRequireKindleCoverResolution(coverCanvas.width,coverCanvas.height);
+                    pubCoverDataUrl=coverCanvas.toDataURL('image/jpeg',0.93);
                     check('pubPrintRights');check('pubIllustratedEpub');check('pubAplusReviewed');
                     const p=pubReadInputs(),interior=await DampyProductionPDF.build(pubCheckedPrintConfig(p,true)),pages=Math.ceil(interior.pageCount/2)*2;
                     if(pages<75||pages>550)throw Error('Synthetic page count outside the hardcover fixture: '+pages);
@@ -129,7 +149,7 @@ public class NativeExportTest {
             assertEquals("Android full bundle fixture did not prepare","\"ready\"",state);
             eval(screen,"document.getElementById('pubExportReviewBundle').click(); true");
             saveInDownloads(dev, "full KDP review ZIP");
-            waitForPersistedExports(3);
+            waitForPersistedExports(6);
             eval(screen, """
                 (() => {
                   const data=new Uint8Array(16*1024*1024);
@@ -139,11 +159,21 @@ public class NativeExportTest {
                 })()
                 """);
             saveInDownloads(dev, "16 MB streamed export");
-            waitForPersistedExports(4);
+            waitForPersistedExports(7);
+            // Confirm that a second ZIP download is the same review package, not a reconstruction.
+            dev.pressBack();
+            assertTrue(dev.wait(Until.hasObject(By.text("Dampy Android Export QA")),20_000));
+            assertTrue(tapFresh(dev,10_000,By.text("Book ZIP")));
+            saveInDownloads(dev,"offline copy of the last complete ZIP", "dampy-android-offline-copy.zip");
+            waitForPersistedExports(8);
         }
     }
 
     private static void saveInDownloads(UiDevice dev,String label) {
+        saveInDownloads(dev,label,null);
+    }
+
+    private static void saveInDownloads(UiDevice dev,String label,String filename) {
         assertTrue(label+" did not open Android's document picker",
             dev.wait(Until.hasObject(By.pkg(DOCUMENTS)), SAVE_TIMEOUT));
         BySelector roots=By.desc(Pattern.compile("show roots|open navigation drawer",Pattern.CASE_INSENSITIVE));
@@ -151,6 +181,11 @@ public class NativeExportTest {
             // DocumentsUI redraws the drawer after opening it; recycle stale accessibility nodes.
             assertTrue("Could not open the Android storage locations",tapFresh(dev,5_000,roots));
             assertTrue("Could not select Downloads",tapFresh(dev,12_000,By.text("Downloads")));
+        }
+        if(filename!=null){
+            UiObject2 field=dev.wait(Until.findObject(By.clazz("android.widget.EditText")),10_000);
+            assertNotNull("The Android document picker filename field is unavailable",field);
+            field.setText(filename);
         }
         assertTrue("The native Save button is unavailable for "+label,
             tapFresh(dev,12_000,By.res(Pattern.compile(".*:id/(action_menu_save|action_save)")),By.text(SAVE),By.desc(SAVE)));

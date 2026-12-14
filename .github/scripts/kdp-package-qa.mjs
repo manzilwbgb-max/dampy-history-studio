@@ -13,6 +13,77 @@ page.on('console', m => { if (m.type() === 'error') externalWarnings.push(m.text
 
 try {
   await page.goto('http://127.0.0.1:8080/', { waitUntil: 'networkidle', timeout: 60000 });
+  await page.route('https://www.googleapis.com/books/v1/volumes?*', route=>route.fulfill({
+    status:200,headers:{'Access-Control-Allow-Origin':'*'},json:{items:[{id:'qa-catalogue',volumeInfo:{title:'QA History Catalogue Result'}}]}
+  }));
+  const weeks=await page.evaluate(()=>[
+    dampyWeekStamp(Date.parse('2026-12-20T18:29:59Z')).date,
+    dampyWeekStamp(Date.parse('2026-12-20T18:30:00Z')).date
+  ]);
+  if(weeks.join(',')!=='2026-12-14,2026-12-21')throw Error('Weekly research should roll over on Monday in IST');
+  await page.evaluate(()=>switchTab('trends'));
+  await page.locator('#dampyChatInput').fill('search Dholavira reservoirs');
+  await page.locator('#dampyChatForm button[type=submit]').click();
+  await page.waitForFunction(()=>document.getElementById('dampyChatReply').textContent.includes('Found 1 Google Books'));
+  if(!((await page.locator('#dampyChatLinks a').first().getAttribute('href'))||'').includes('Dholavira%20reservoirs'))throw Error('Chat research link lost its subject');
+  let outage=false;
+  await page.route('https://www.googleapis.com/books/v1/volumes?*', route=>route.fulfill({
+    status:429,headers:{'Access-Control-Allow-Origin':'*'},json:{error:'test limit'}
+  }));
+  await page.route('https://openlibrary.org/search.json?*', route=>route.fulfill({
+    status:outage?503:200,headers:{'Access-Control-Allow-Origin':'*'},
+    json:{docs:[{title:'QA Open Library Alternative',key:'/works/OL1W'}]}
+  }));
+  const askCatalogue=async()=>{
+    await page.locator('#dampyChatInput').fill('search ancient waterworks');
+    await page.locator('#dampyChatForm button[type=submit]').click();
+  };
+  await askCatalogue();
+  await page.waitForFunction(()=>document.getElementById('dampyChatReply').textContent.includes('Found 1 Open Library'));
+  await page.getByText('QA Open Library Alternative',{exact:true}).waitFor({state:'visible'});
+  outage=true;
+  await askCatalogue();
+  await page.waitForFunction(()=>document.getElementById('dampyChatReply').textContent.includes('Live search unavailable'));
+  outage=false;
+  await askCatalogue();
+  await page.waitForFunction(()=>document.getElementById('dampyChatReply').textContent.includes('Found 1 Open Library'));
+  await page.route('https://www.googleapis.com/books/v1/volumes?*', async route=>{
+    const term=new URL(route.request().url()).searchParams.get('q')||'';
+    const older=term.startsWith('slow weekly fixture');
+    if(older)await new Promise(resolve=>setTimeout(resolve,500));
+    await route.fulfill({status:200,headers:{'Access-Control-Allow-Origin':'*'},
+      json:{items:[{volumeInfo:{title:older?'Older weekly result':'Current chat result'}}]}});
+  });
+  const raced=await page.evaluate(async()=>{
+    const slow=searchLiveBooks('slow weekly fixture');
+    const fast=searchLiveBooks('current chat fixture');
+    const [stale,current]=await Promise.all([slow,fast]);
+    return {stale:stale?.superseded,current:current?.ok,shown:document.getElementById('liveBookResults').textContent};
+  });
+  if(!raced.stale||!raced.current||!raced.shown.includes('Current chat result')||raced.shown.includes('Older weekly result')){
+    throw Error('An older catalogue response replaced a newer request');
+  }
+  const warm=await page.evaluate(async()=>{
+    localStorage.removeItem('dampy_weekly_catalogue_v2');
+    await dampyStartWeeklyResearch();
+    return JSON.parse(localStorage.getItem('dampy_weekly_catalogue_v2')||'null');
+  });
+  if(!warm?.records?.length)throw Error('Weekly catalogue did not store actual records');
+  let unexpected=0;
+  await page.route('https://www.googleapis.com/books/v1/volumes?*', route=>{unexpected++;return route.abort();});
+  await page.route('https://openlibrary.org/search.json?*', route=>{unexpected++;return route.abort();});
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>document.getElementById('dampyAutoWeekStatus').textContent.includes('Week of'));
+  await page.evaluate(()=>switchTab('weekly'));
+  await page.locator('#dampyAutoWeekResults').click();
+  await page.waitForFunction(()=>document.getElementById('liveBookSearchStatus').textContent.startsWith('Saved weekly results'));
+  if(await page.locator('#liveBookResults article').count()!==warm.records.length||unexpected){
+    throw Error('Cached weekly results did not restore from storage without a network request');
+  }
+  await page.locator('[data-chat-task=package]').click();
+  await page.getByRole('button',{name:'Open package checks',exact:true}).click();
+  await page.locator('#publishing-production-studio').waitFor({state:'visible'});
+  await page.evaluate(()=>switchTab('home'));
   // Test browser-enforced CSP using a harmless blocked request and a blocked inline frame.
   const security=await page.evaluate(async()=>{
     const events=[];
@@ -166,6 +237,10 @@ try {
   await page.locator('#pubExportPrintInterior').click();
   await (await printDownload).saveAs(path.join(out,'embedded-font-print-interior.pdf'));
   if(!(await page.locator('#pubStatus').textContent()).includes('60 illustrations, 6 × 9 no bleed'))throw Error('Print export page/plate report missing');
+  await page.locator('#pubCheckInputs').click();
+  const checklist=await page.locator('#pubInputChecklist').textContent();
+  if(!checklist.includes('Added: Manuscript')||!checklist.includes('Missing: Paperback PDF wrap')||!checklist.includes('Missing: Hardcover PDF wrap'))
+    throw Error('The per-book checklist must separate added manuscript from missing covers');
   await page.locator('#pubExportReviewBundle').click();
   if(!(await page.locator('#pubStatus').textContent()).includes('Import both finished'))throw Error('Missing print covers must block review ZIP');
   const coverChecks=await page.evaluate(async()=>{
@@ -197,7 +272,22 @@ try {
     await page.locator('#'+id).setInputFiles({name:'QA_ONLY_'+key+'.pdf',mimeType:'application/pdf',buffer:Buffer.from(sizedCovers[key])});
   }
   const exampleImage={name:'QA_ONLY_art.jpg',mimeType:'image/jpeg',buffer:Buffer.from(testPlates[0].split(',')[1],'base64')};
-  await page.locator('#pubCoverUpload').setInputFiles(exampleImage);
+  const kindleValidation=await page.evaluate(()=>{
+    const c=document.createElement('canvas');
+    c.width=1600;c.height=2560;
+    const ctx=c.getContext('2d');
+    ctx.fillStyle='#304458';ctx.fillRect(0,0,c.width,c.height);
+    let rejected=0;
+    for(const [w,h] of [[480,720],[1599,2560],[1600,2559]]){
+      try{pubRequireKindleCoverResolution(w,h);}
+      catch(e){if(e.message.includes('1600 × 2560'))rejected++;}
+    }
+    pubRequireKindleCoverResolution(c.width,c.height);
+    return {rejected,data:c.toDataURL('image/jpeg').split(',')[1]};
+  });
+  if(kindleValidation.rejected!==3)throw Error('Low-resolution Kindle cover did not fail preflight');
+  await page.locator('#pubCoverUpload').setInputFiles({name:'QA_ONLY_kindle_cover.jpg',
+    mimeType:'image/jpeg',buffer:Buffer.from(kindleValidation.data,'base64')});
   await page.locator('#pubAplusUpload').setInputFiles(exampleImage);
   await page.waitForFunction(()=>Boolean(pubCoverDataUrl)&&pubAplusAssets.length>0);
   await page.locator('[data-aplus="layout"]').selectOption('overlay');
@@ -208,6 +298,13 @@ try {
   if(!policy)throw Error('A+ copy preflight accepted buying language');
   await page.locator('#pubWrapReviewed').check();
   await page.locator('#pubAplusReviewed').check();
+  const descriptionHtmlChecks=await page.evaluate(()=>{
+    const html=pubKdpDescriptionHtml('Stone & water\nEvidence\n\nWhat the records show');
+    let rejected=false;
+    try{pubKdpDescriptionHtml('x'.repeat(4000));}catch(e){rejected=e.message.includes('4,000');}
+    return rejected&&html==='<p>Stone &amp; water<br>Evidence</p><p>What the records show</p>';
+  });
+  if(!descriptionHtmlChecks)throw Error('KDP description HTML escaping, layout or length limit regressed');
   await page.locator('#pubStoryDescription').fill('A synthetic editorial story used to exercise one complete Android and KDP review package.');
   await page.locator('#pubStoryKeywords').fill('history writing\nresearch sources\nancient cities');
   await page.locator('#pubExportReviewBundle').click();
@@ -216,6 +313,9 @@ try {
   const review=page.waitForEvent('download',{timeout:150000});
   await page.locator('#pubExportReviewBundle').click();
   await (await review).saveAs(path.join(out,'assembled-review.zip'));
+  const zipDone=await page.locator('#pubStatus').textContent();
+  if(!zipDone.includes('Review ZIP assembled')||!zipDone.includes('has not uploaded or published'))
+    throw Error('Export status must confirm assembly without implying that it was published');
   if(!(await page.locator('#pubStatus').textContent()).includes('has not uploaded or published'))throw Error('Review package must not imply Amazon submission');
   await page.locator('#pubManuscript').fill(originalManuscript);
   await addReferenceFixture();
