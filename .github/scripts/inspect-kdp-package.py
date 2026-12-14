@@ -148,6 +148,16 @@ with zipfile.ZipFile(review_zip) as review:
     assert scenarios[0]["Estimated royalty"] == '=IF(COUNT(D2:E2)=2,D2*E2,"")'
     assert all(x["Break-even units"].startswith("=IF(") and not x["Units assumed"] for x in scenarios)
     wide = review.read("08_WIDE_EBOOK/Store_Release_Guide.txt").decode()
+    stores = {
+        "Google_Play_Books": ("GOOGLE PLAY BOOKS", "support.google.com/books/partner"),
+        "Apple_Books": ("APPLE BOOKS", "authors.apple.com"),
+        "Kobo": ("KOBO", "kobowritinglife.zendesk.com"),
+    }
+    for slug, (label, domain) in stores.items():
+        guide = review.read(f"08_WIDE_EBOOK/{slug}_Listing_and_Launch.txt").decode()
+        assert guide.startswith(label + " | " + manifest["title"])
+        for phrase in (domain, "active KDP Select", "Market demand: UNKNOWN", "Royalty_Scenarios.csv", "Promotion:"):
+            assert phrase in guide, f"{slug} lacks: {phrase}"
     assert wide.startswith("MULTI-STORE EBOOK GUIDE | " + manifest["title"])
     assert "SELECT NOT REQUESTED IN THIS PACKAGE" in wide and "90-day" in wide
     for item in ("01_KINDLE/Book.epub", "Google Play Books", "Apple Books", "Kobo Writing Life", "Do not submit the outer ZIP"):
