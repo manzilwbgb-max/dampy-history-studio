@@ -291,6 +291,9 @@ try {
   const review=page.waitForEvent('download',{timeout:150000});
   await page.locator('#pubExportReviewBundle').click();
   await (await review).saveAs(path.join(out,'assembled-review.zip'));
+  const zipDone=await page.locator('#pubStatus').textContent();
+  if(!zipDone.includes('Review ZIP assembled')||!zipDone.includes('has not uploaded or published'))
+    throw Error('Export status must confirm assembly without implying that it was published');
   if(!(await page.locator('#pubStatus').textContent()).includes('has not uploaded or published'))throw Error('Review package must not imply Amazon submission');
   await page.locator('#pubManuscript').fill(originalManuscript);
   await addReferenceFixture();
