@@ -12,6 +12,33 @@ page.on('pageerror', e => errors.push(e.message));
 page.on('console', m => { if (m.type() === 'error') externalWarnings.push(m.text()); });
 
 try {
+  const desktop = await browser.newContext({viewport:{width:1440,height:900}});
+  try {
+    const pwa = await desktop.newPage();
+    const origin = 'http://127.0.0.1:8080';
+    await pwa.goto(origin+'/manifest.webmanifest');
+    // Production registers automatically over HTTPS; register directly on trusted loopback in CI.
+    await pwa.evaluate(async () => {
+      await navigator.serviceWorker.register('/sw.js');
+      await navigator.serviceWorker.ready;
+    });
+    await pwa.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+    await desktop.setOffline(true);
+    await pwa.goto(origin+'/?source=pwa');
+    await pwa.waitForFunction(() => Boolean(window.PDFLib && window.DampyProductionPDF));
+    const manifest = await pwa.evaluate(() => fetch('/manifest.webmanifest').then(r => r.json()));
+    if (manifest.display !== 'standalone') throw Error('Desktop PWA must have a standalone manifest');
+    await pwa.evaluate(() => {
+      switchTab('production');
+      if (!document.getElementById('pubManuscript')?.getClientRects().length)
+        throw Error('Production editor must open on offline desktop');
+    });
+    const falseFallback = await pwa.evaluate(() => fetch('/vendor/missing-qa-module.js').then(() => true, () => false));
+    if (falseFallback) throw Error('Offline missing modules must not fall back to HTML');
+    console.log('PASS: desktop app opens offline with editor and print-export code from a cold app cache.');
+  } finally {
+    await desktop.close();
+  }
   await page.goto('http://127.0.0.1:8080/', { waitUntil: 'networkidle', timeout: 60000 });
   await page.route('https://www.googleapis.com/books/v1/volumes?*', route=>route.fulfill({
     status:200,headers:{'Access-Control-Allow-Origin':'*'},json:{items:[{id:'qa-catalogue',volumeInfo:{title:'QA History Catalogue Result'}}]}
