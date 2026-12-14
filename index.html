@@ -1064,6 +1064,14 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         <label class="block text-xs text-slate-300">This story’s book description<textarea id="pubStoryDescription" rows="4" maxlength="4000" class="block w-full mt-1 p-2 rounded-lg" placeholder="Describe this book for readers. No prices, promises, review quotes, or web links."></textarea></label>
         <label class="block text-xs text-slate-300">This story’s KDP keyword phrases (one per line, up to seven)<textarea id="pubStoryKeywords" rows="4" maxlength="500" class="block w-full mt-1 p-2 rounded-lg" placeholder="Use phrases you verified for this exact title, or apply reviewed phrases in the Keyword Research Lab."></textarea></label>
         <label class="flex items-start gap-2 text-xs text-slate-300"><input type="checkbox" id="pubStoryReady"> I checked that this manuscript, cover files, description, artwork and A+ content all belong to the current book.</label>
+        <div class="rounded-xl border border-slate-700 p-3 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h4 class="text-sm font-bold">Package input checklist</h4>
+            <button type="button" id="pubCheckInputs" class="dampy-outline rounded-lg px-3 py-2 text-xs">Check what’s missing</button>
+          </div>
+          <p class="text-xs text-slate-300">This checks inputs only. It does not validate the printed page count, rights, or Amazon approval.</p>
+          <ul id="pubInputChecklist" class="space-y-1 text-xs text-slate-200" aria-live="polite"></ul>
+        </div>
         <button type="button" id="pubExportReviewBundle" class="dampy-outline rounded-xl px-5 py-3 text-sm font-bold">Assemble complete story review ZIP</button>
       </div>
       <div class="surface-card rounded-xl p-4 space-y-2">
@@ -3338,6 +3346,8 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       document.getElementById('pubExportEpub').addEventListener('click',pubExportEpub);
       document.getElementById('pubExportPrintInterior').addEventListener('click',pubExportPrintInterior);
       document.getElementById('pubExportReviewBundle').addEventListener('click',pubExportReviewBundle);
+      document.getElementById('pubCheckInputs').addEventListener('click',pubShowInputChecklist);
+      pubShowInputChecklist();
       const storyAck=document.getElementById('pubStoryReady');
       storyAck.addEventListener('change',()=>{storyAck.dataset.title=storyAck.checked?String(state.pkg.title||'').trim():'';});
       for(const id of ['pubManuscript','pubReferences','pubPaperbackCoverPdf','pubHardcoverCoverPdf','pubCoverUpload','pubAplusUpload','pubPlateUpload','pubAplusCopy','pubStoryDescription','pubStoryKeywords']){
@@ -3770,6 +3780,28 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         entries.push({path:f.name,bytes:data.byteLength,sha256:digest});
       }
       return {schema:'DAMPY_STORY_REVIEW_V1',title:meta.title,author:meta.author,status:review.status,amazonSubmitted:false,sharedPlateCount:photoCount,chapterCount,entries};
+    }
+
+    function pubShowInputChecklist(){
+      const p=pubReadInputs(), el=id=>document.getElementById(id);
+      const words=p.manuscript ? p.manuscript.split(/\s+/u).length : 0;
+      const target=Math.max(12,Math.min(200,p.plateTarget||60));
+      const rows=[
+        ['Manuscript ('+words+' words entered)', words>0],
+        ['Chapter references', Boolean(p.references)],
+        ['Kindle artwork', Boolean(pubCoverDataUrl)],
+        ['Illustrations ('+pubPlateAssets.length+' loaded; target '+target+')', pubPlateAssets.length>=target],
+        ['Paperback PDF wrap', Boolean(el('pubPaperbackCoverPdf').files.length)],
+        ['Hardcover PDF wrap', Boolean(el('pubHardcoverCoverPdf').files.length)],
+        ['A+ copy and artwork', Boolean(p.aplus&&pubAplusAssets.length)],
+        ['Story description', Boolean(el('pubStoryDescription').value.trim())]
+      ];
+      el('pubInputChecklist').replaceChildren(...rows.map(([label,present])=>{
+        const li=document.createElement('li');
+        li.textContent=(present?'Added: ':'Missing: ')+label;
+        li.dataset.present=String(present);
+        return li;
+      }));
     }
 
     async function pubExportReviewBundle(){
