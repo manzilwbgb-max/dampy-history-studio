@@ -3575,6 +3575,12 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         throw Error(label+' is '+(width/72).toFixed(3)+' × '+(height/72).toFixed(3)+' in; expected '+widthIn.toFixed(3)+' × '+heightIn.toFixed(3)+' in from the selected print settings.');
       return bytes;
     }
+    function pubKdpDescriptionHtml(description){
+      const html=description.trim().split(/(?:\r?\n)[ \t]*(?:\r?\n)+/)
+        .map(paragraph=>'<p>'+escapeHtml(paragraph).replace(/\r?\n/g,'<br>')+'</p>').join('');
+      if(html.length>4000)throw Error('Shorten the book description: KDP counts the HTML tags and limits the total to 4,000 characters.');
+      return html;
+    }
     function pubStoryMeta(){
       const title=String(state.pkg.title||'').trim(),author=String(state.pkg.author||'').trim(),subtitle=String(state.pkg.subtitle||'').trim();
       const description=document.getElementById('pubStoryDescription').value.trim();
@@ -3589,12 +3595,12 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         throw Error('Add up to seven distinct, relevant keyword phrases for this specific story.');
       const checked=document.getElementById('pubStoryReady');
       if(!checked.checked||checked.dataset.title!==title)throw Error('Confirm explicitly that every file and the metadata belong to '+title+'.');
-      return {title,author,subtitle,description,keywords,metadataReview:'OWNER_REVIEWED_CURRENT_TITLE',language:'en'};
+      return {title,author,subtitle,description,descriptionHtml:pubKdpDescriptionHtml(description),keywords,metadataReview:'OWNER_REVIEWED_CURRENT_TITLE',language:'en'};
     }
     async function pubStoryIndex(p,meta,ready,review,aplusFiles,files){
       const required=['01_KINDLE/Book.epub','01_KINDLE/Front_Cover.jpg','02_PAPERBACK/Interior_6x9_No_Bleed.pdf','02_PAPERBACK/Cover_Full_Wrap.pdf',
         '03_HARDCOVER/Interior_6x9_No_Bleed.pdf','03_HARDCOVER/Cover_Full_Wrap.pdf','04_A_PLUS/Copy.txt','04_A_PLUS/Image_Specs_and_Alt_Text.json',
-        '05_METADATA/Book_Metadata.json','05_METADATA/Bibliography.json','05_METADATA/Illustration_Credits.json','PACKAGE_REVIEW.json'];
+        '05_METADATA/Book_Metadata.json','05_METADATA/KDP_Description.html','05_METADATA/Bibliography.json','05_METADATA/Illustration_Credits.json','PACKAGE_REVIEW.json'];
       const paths=new Set();
       for(const item of files){
         if(paths.has(item.name)||item.name.split('/').some(s=>!s||s==='.'||s==='..'))throw Error('Unsafe duplicate path in the story ZIP.');
@@ -3842,6 +3848,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         const review={status:'FILES_ASSEMBLED_MANUAL_KDP_REVIEW_REQUIRED',print:{trim:'6x9',bleed:false,pdfPages:out.pageCount,coverPlanningPages:pages,fontsEmbedded:true,plates:out.platesUsed},kindle:{reflowable:true,plates:kindlePlates.length,kdpSelect:selectIntent?'OWNER_TERMS_REVIEWED_ENROLLMENT_PENDING':'NOT_REQUESTED'},coverChecks:{singlePageAndDimensions:true,hingesArtworkBarcodeNotVerified:true},manualChecks:['Validate THIS title’s EPUB in W3C EPUBCheck and Kindle Previewer.','Validate BOTH print editions in Amazon Print Previewer.','Verify illustration rights, AI disclosures and A+ module image fit.'],amazonSubmitted:false};
         meta.plateProvenance=document.getElementById('pubPlateProvenance').value;
         const files=[{name:'01_KINDLE/Book.epub',data:new Uint8Array(await epub.arrayBuffer())},{name:'01_KINDLE/Front_Cover.jpg',data:cover},{name:'02_PAPERBACK/Interior_6x9_No_Bleed.pdf',data:out.bytes},{name:'02_PAPERBACK/Cover_Full_Wrap.pdf',data:paperback},{name:'03_HARDCOVER/Interior_6x9_No_Bleed.pdf',data:out.bytes},{name:'03_HARDCOVER/Cover_Full_Wrap.pdf',data:hardcover},{name:'04_A_PLUS/Copy.txt',data:p.aplus},{name:'05_METADATA/Book_Metadata.json',data:JSON.stringify(meta,null,2)},{name:'PACKAGE_REVIEW.json',data:JSON.stringify(review,null,2)}];
+        files.push({name:'05_METADATA/KDP_Description.html',data:meta.descriptionHtml});
         files.push({name:'05_METADATA/Bibliography.json',data:JSON.stringify(pubParseSources(p.references,pubSplitChapters(p.manuscript),true).all,null,2)});
         files.push({name:'05_METADATA/Illustration_Credits.json',data:JSON.stringify(ready.plates.map(({caption,origin,credit,name})=>({caption,origin,credit,name})),null,2)});
         aplusFiles.forEach(({file,data})=>files.push({name:'04_A_PLUS/'+file,data}));

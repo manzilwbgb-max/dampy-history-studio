@@ -298,6 +298,13 @@ try {
   if(!policy)throw Error('A+ copy preflight accepted buying language');
   await page.locator('#pubWrapReviewed').check();
   await page.locator('#pubAplusReviewed').check();
+  const descriptionHtmlChecks=await page.evaluate(()=>{
+    const html=pubKdpDescriptionHtml('Stone & water\nEvidence\n\nWhat the records show');
+    let rejected=false;
+    try{pubKdpDescriptionHtml('x'.repeat(4000));}catch(e){rejected=e.message.includes('4,000');}
+    return rejected&&html==='<p>Stone &amp; water<br>Evidence</p><p>What the records show</p>';
+  });
+  if(!descriptionHtmlChecks)throw Error('KDP description HTML escaping, layout or length limit regressed');
   await page.locator('#pubStoryDescription').fill('A synthetic editorial story used to exercise one complete Android and KDP review package.');
   await page.locator('#pubStoryKeywords').fill('history writing\nresearch sources\nancient cities');
   await page.locator('#pubExportReviewBundle').click();
