@@ -3153,6 +3153,11 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       const factors = { premium:0.002347, standard:0.002252, white:0.002252, cream:0.0025 };
       return p.pages * factors[p.interior];
     }
+    // Production-quality target, stricter than KDP's minimum upload threshold.
+    function pubRequireKindleCoverResolution(width,height) {
+      if(!(width>=1600&&height>=2560))
+        throw Error('Kindle cover artwork is '+width+' × '+height+' pixels. For the complete book package, use an original at least 1600 × 2560 pixels (width × height). Do not enlarge a small preview.');
+    }
     function pubDrawCover(widthPx,heightPx,background,frontOnly=false) {
       const c=document.createElement('canvas'); c.width=widthPx; c.height=heightPx;
       const x=c.getContext('2d');
@@ -3830,6 +3835,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         const hardcover=await pubReadCoverWrap(hc,p.hcW,p.hcH,'Hardcover');
         const art=new Image();
         await new Promise((yes,no)=>{art.onload=yes;art.onerror=()=>no(Error('Could not decode Kindle cover artwork.'));art.src=pubCoverDataUrl;});
+        pubRequireKindleCoverResolution(art.naturalWidth,art.naturalHeight);
         const cover=pubCanvasJpeg(pubDrawCover(1600,2560,art,true));
         report('Step 4 of 5: Building the Kindle EPUB and assembling the review files…');
         const epub=await pubBuildEpub(p.manuscript,cover,kindlePlates,p.references,true);

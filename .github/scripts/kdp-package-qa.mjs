@@ -272,7 +272,22 @@ try {
     await page.locator('#'+id).setInputFiles({name:'QA_ONLY_'+key+'.pdf',mimeType:'application/pdf',buffer:Buffer.from(sizedCovers[key])});
   }
   const exampleImage={name:'QA_ONLY_art.jpg',mimeType:'image/jpeg',buffer:Buffer.from(testPlates[0].split(',')[1],'base64')};
-  await page.locator('#pubCoverUpload').setInputFiles(exampleImage);
+  const kindleValidation=await page.evaluate(()=>{
+    const c=document.createElement('canvas');
+    c.width=1600;c.height=2560;
+    const ctx=c.getContext('2d');
+    ctx.fillStyle='#304458';ctx.fillRect(0,0,c.width,c.height);
+    let rejected=0;
+    for(const [w,h] of [[480,720],[1599,2560],[1600,2559]]){
+      try{pubRequireKindleCoverResolution(w,h);}
+      catch(e){if(e.message.includes('1600 × 2560'))rejected++;}
+    }
+    pubRequireKindleCoverResolution(c.width,c.height);
+    return {rejected,data:c.toDataURL('image/jpeg').split(',')[1]};
+  });
+  if(kindleValidation.rejected!==3)throw Error('Low-resolution Kindle cover did not fail preflight');
+  await page.locator('#pubCoverUpload').setInputFiles({name:'QA_ONLY_kindle_cover.jpg',
+    mimeType:'image/jpeg',buffer:Buffer.from(kindleValidation.data,'base64')});
   await page.locator('#pubAplusUpload').setInputFiles(exampleImage);
   await page.waitForFunction(()=>Boolean(pubCoverDataUrl)&&pubAplusAssets.length>0);
   await page.locator('[data-aplus="layout"]').selectOption('overlay');
