@@ -237,6 +237,10 @@ try {
   await page.locator('#pubExportPrintInterior').click();
   await (await printDownload).saveAs(path.join(out,'embedded-font-print-interior.pdf'));
   if(!(await page.locator('#pubStatus').textContent()).includes('60 illustrations, 6 × 9 no bleed'))throw Error('Print export page/plate report missing');
+  await page.locator('#pubCheckInputs').click();
+  const checklist=await page.locator('#pubInputChecklist').textContent();
+  if(!checklist.includes('Added: Manuscript')||!checklist.includes('Missing: Paperback PDF wrap')||!checklist.includes('Missing: Hardcover PDF wrap'))
+    throw Error('The per-book checklist must separate added manuscript from missing covers');
   await page.locator('#pubExportReviewBundle').click();
   if(!(await page.locator('#pubStatus').textContent()).includes('Import both finished'))throw Error('Missing print covers must block review ZIP');
   const coverChecks=await page.evaluate(async()=>{
