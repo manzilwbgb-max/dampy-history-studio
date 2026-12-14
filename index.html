@@ -2590,9 +2590,9 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       }catch(e){}
       note.textContent='Looking up this week’s research lead: '+topic+'…';
       input.value=topic;
-      await searchLiveBooks(topic);
-      const result=document.getElementById('liveBookSearchStatus').textContent;
-      const completed=/^Found \d+ |^No catalogue matches/.test(result);
+      const outcome=await searchLiveBooks(topic);
+      const completed=outcome?.ok===true;
+      const result=outcome?.message||'';
       note.textContent=completed?'Week of '+week.date+' · '+topic+' · '+result:'Could not complete the weekly catalogue check. It will retry on the next app launch.';
       if(completed)try{localStorage.setItem(key,JSON.stringify({week:week.date,topic,summary:note.textContent}));}catch(e){}
     }
@@ -2709,7 +2709,10 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         }
       }));
     }
+    let dampyCatalogueRequest=0;
     async function searchLiveBooks(query) {
+      const request=++dampyCatalogueRequest;
+      const superseded=()=>request!==dampyCatalogueRequest;
       const status = document.getElementById('liveBookSearchStatus');
       const results = document.getElementById('liveBookResults');
       const cleanQuery = String(query || '').trim();
@@ -2730,13 +2733,15 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
           if(!items.length)throw new Error('No usable Google Books results.');
         } catch (googleError) {
           // Google Books limits requests made without an API key, so fall back to the free Open Library catalogue.
+          if(superseded())return {ok:false,superseded:true};
           status.textContent = 'Trying the Open Library catalogue…';
           items = await searchOpenLibrary(cleanQuery);
           catalogueName = 'Open Library';
         }
+        if(superseded())return {ok:false,superseded:true};
         if (!items.length) {
           status.textContent = 'No catalogue matches found. Try a broader topic.';
-          return;
+          return {ok:true,message:status.textContent};
         }
         status.textContent = `Found ${items.length} ${catalogueName} catalogue records. Publication dates and descriptions are publisher/catalogue metadata—not sales or demand metrics.`;
         results.innerHTML = items.map(item => {
@@ -2755,8 +2760,11 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
             <a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" class="text-xs text-sky-300 underline">Open catalogue record ↗</a>
           </article>`;
         }).join('');
+        return {ok:true,message:status.textContent};
       } catch (error) {
+        if(superseded())return {ok:false,superseded:true};
         status.textContent = 'Live search unavailable: ' + error.message + ' You can still use the saved trend list and open Amazon Best Sellers manually.';
+        return {ok:false,message:status.textContent};
       }
     }
 
@@ -3047,9 +3055,10 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
           link('Search Amazon listings', 'https://'+launchStoreHost(market)+'/s?i=digital-text&k='+query);
           link('Check Google Trends', launchTrendsUrl(market,query));
           byId('liveBookSearchInput').value=subject;
-          await searchLiveBooks(subject);
+          const outcome=await searchLiveBooks(subject);
           if(request!==requestId)return;
-          reply.textContent=byId('liveBookSearchStatus').textContent+' This does not verify Amazon sales or search volume.';
+          if(outcome?.superseded){reply.textContent='Another catalogue search started. Run this request again if you still need it.';return;}
+          reply.textContent=(outcome?.message||'No catalogue result available.')+' This does not verify Amazon sales or search volume.';
           action('See catalogue results',()=>byId('liveBookResults').scrollIntoView({block:'start'}));
         }
       }
