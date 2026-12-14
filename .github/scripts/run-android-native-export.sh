@@ -26,9 +26,9 @@ adb install "$tests"
 adb logcat -c
 adb shell am instrument -w -r com.dampy.history.test/androidx.test.runner.AndroidJUnitRunner | tr -d '\r' | tee "$out/native-export-instrumentation.txt"
 grep -Eq 'OK \(1 test\)' "$out/native-export-instrumentation.txt"
-for name in dampy-offline-qa.zip dampy-offline-qa.epub dampy-offline-qa.pdf "Dampy Android Export QA.zip" dampy-android-export-qa.epub dampy-android-export-qa-6x9-no-bleed-interior.pdf dampy-android-export-qa-kdp-review.zip dampy-native-stream-fixture.zip; do
+for name in dampy-offline-qa.zip dampy-offline-qa.epub dampy-offline-qa.pdf "dampy-android-offline-copy.zip" dampy-android-export-qa.epub dampy-android-export-qa-6x9-no-bleed-interior.pdf dampy-android-export-qa-kdp-review.zip dampy-native-stream-fixture.zip; do
   remote="$(adb shell find /sdcard/Download /sdcard/Documents -type f -name "$name" 2>/dev/null | tr -d '\r' | head -n 1 || true)"
-  test -n "$remote" || { echo "DocumentsUI did not persist $name in shared storage"; exit 1; }
+  test -n "$remote" || { echo "DocumentsUI did not persist $name in shared storage"; adb shell ls -la /sdcard/Download /sdcard/Documents || true; capture_failure; exit 1; }
   adb pull "$remote" "$out/$name"
 done
 python3 - <<'PY'
@@ -57,7 +57,7 @@ assert re.search(rb"/MediaBox\s*\[\s*0\s+0\s+432\s+648\s*\]",pdf)
 assert b"/FontFile2" in pdf
 print("PASS: Both Android document-picker saves persisted complete EPUB and 6 x 9 embedded-font PDF files.")
 bundle=base/"dampy-android-export-qa-kdp-review.zip"
-assert bundle.read_bytes() == (base/"Dampy Android Export QA.zip").read_bytes(), "Saved review ZIP changed"
+assert bundle.read_bytes() == (base/"dampy-android-offline-copy.zip").read_bytes(), "Saved review ZIP changed"
 assert bundle.stat().st_size>384*1024,"Native bundle must exercise multiple bridge chunks"
 with ZipFile(bundle) as review:
     assert review.testzip() is None
