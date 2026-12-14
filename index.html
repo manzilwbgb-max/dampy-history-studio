@@ -3807,6 +3807,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
     async function pubExportReviewBundle(){
       const p=pubReadInputs(),status=document.getElementById('pubStatus'),btn=document.getElementById('pubExportReviewBundle');
       btn.disabled=true;
+      const report=message=>{status.textContent=message;};
       try{
         if(p.interior!=='premium')throw Error('Use the 6 × 9 Premium Color profile for the combined paperback and hardcover package.');
         const pb=document.getElementById('pubPaperbackCoverPdf').files[0],hc=document.getElementById('pubHardcoverCoverPdf').files[0];
@@ -3815,19 +3816,22 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         if(!p.aplus.trim()||!pubAplusAssets.length||!document.getElementById('pubAplusReviewed').checked)throw Error('Add A+ copy and images, then confirm module dimensions and alt text.');
         const selectIntent=document.getElementById('pubSelectIntent').checked;
         if(selectIntent&&!document.getElementById('pubSelectReviewed').checked)throw Error('Review current KDP Select eligibility and exclusivity before marking intent.');
+        report('Step 1 of 5: Checking manuscript inputs and A+ artwork…');
         const aplusFiles=await pubPrepareAplus(p.aplus);
         if(!document.getElementById('pubIllustratedEpub').checked)throw Error('Enable illustrated Kindle export before assembling the premium combination package.');
         const meta=pubStoryMeta();
         if(!pubCoverDataUrl)throw Error('Upload the front artwork for the Kindle cover.');
-        status.textContent='Rebuilding the interior and checking both cover PDFs against the resulting page count…';
+        report('Step 2 of 5: Laying out the 6 × 9 print PDFs and checking the page count…');
         const ready=pubCheckedPrintConfig(p,true),kindlePlates=ready.plates,out=await DampyProductionPDF.build(ready),pages=Math.ceil(out.pageCount/2)*2;
         if(pages<75||pages>550)throw Error('Formatted page count '+pages+' is outside the 75–550 hardcover range.');
         const paperbackWidth=12.25+pubSpineWidth({...p,pages}),paperbackHeight=9.25;
+        report('Step 3 of 5: Checking both print covers and preparing Kindle artwork…');
         const paperback=await pubReadCoverWrap(pb,paperbackWidth,paperbackHeight,'Paperback');
         const hardcover=await pubReadCoverWrap(hc,p.hcW,p.hcH,'Hardcover');
         const art=new Image();
         await new Promise((yes,no)=>{art.onload=yes;art.onerror=()=>no(Error('Could not decode Kindle cover artwork.'));art.src=pubCoverDataUrl;});
         const cover=pubCanvasJpeg(pubDrawCover(1600,2560,art,true));
+        report('Step 4 of 5: Building the Kindle EPUB and assembling the review files…');
         const epub=await pubBuildEpub(p.manuscript,cover,kindlePlates,p.references,true);
         const review={status:'FILES_ASSEMBLED_MANUAL_KDP_REVIEW_REQUIRED',print:{trim:'6x9',bleed:false,pdfPages:out.pageCount,coverPlanningPages:pages,fontsEmbedded:true,plates:out.platesUsed},kindle:{reflowable:true,plates:kindlePlates.length,kdpSelect:selectIntent?'OWNER_TERMS_REVIEWED_ENROLLMENT_PENDING':'NOT_REQUESTED'},coverChecks:{singlePageAndDimensions:true,hingesArtworkBarcodeNotVerified:true},manualChecks:['Validate THIS title’s EPUB in W3C EPUBCheck and Kindle Previewer.','Validate BOTH print editions in Amazon Print Previewer.','Verify illustration rights, AI disclosures and A+ module image fit.'],amazonSubmitted:false};
         meta.plateProvenance=document.getElementById('pubPlateProvenance').value;
@@ -3836,13 +3840,14 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         files.push({name:'05_METADATA/Illustration_Credits.json',data:JSON.stringify(ready.plates.map(({caption,origin,credit,name})=>({caption,origin,credit,name})),null,2)});
         aplusFiles.forEach(({file,data})=>files.push({name:'04_A_PLUS/'+file,data}));
         files.push({name:'04_A_PLUS/Image_Specs_and_Alt_Text.json',data:JSON.stringify(aplusFiles.map(({data,...rest})=>rest),null,2)});
+        report('Step 5 of 5: Checking file hashes and packaging the ZIP…');
         const bundleIndex=await pubStoryIndex(p,meta,ready,review,aplusFiles,files);
         files.push({name:'00_START_HERE/FILE_MANIFEST.json',data:JSON.stringify(bundleIndex,null,2)});
         const zip=createZipBlob(files);
         if(zip.size>125*1024*1024)throw Error('This review ZIP exceeds the mobile export limit. Export editions separately or optimize the assets.');
         const slug=ready.title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||'dampy-book';
+        report('Review ZIP assembled. Choose where to save it. Complete Kindle Previewer and both KDP Print Previewer checks manually. This app has not uploaded or published anything.');
         saveBlob(zip,slug+'-kdp-review.zip',()=>showToast('KDP review package assembled.'));
-        status.textContent='Review ZIP assembled. Complete Kindle Previewer and both KDP Print Previewer checks manually. This app has not uploaded or published anything.';
       }catch(err){status.textContent='Could not assemble review ZIP: '+err.message;}
       finally{btn.disabled=false;}
     }
