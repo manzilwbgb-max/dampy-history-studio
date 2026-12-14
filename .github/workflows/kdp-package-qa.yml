@@ -87,6 +87,7 @@ jobs:
           def run(*args):
               return subprocess.check_output(args, text=True)
 
+          counts = {}
           for edition in ("02_PAPERBACK", "03_HARDCOVER"):
               pdf = pathlib.Path("qa-output/review-pdf") / f"{edition}-Interior_6x9_No_Bleed.pdf"
               info = run("pdfinfo", pdf)
@@ -106,7 +107,15 @@ jobs:
               body = run("pdftotext", pdf, "-")
               for marker in ("The Hidden City", "The Evidence", "Illustration Credits"):
                   assert marker in body, f"{edition}: absent selectable text: {marker}"
-              print(f"{edition}: {count} 6×9 unrotated pages; unencrypted; embedded fonts; story and credits are selectable.")
+              images = [row.split() for row in run("pdfimages", "-list", pdf).splitlines()[2:] if row.strip()]
+              plates = [row for row in images if len(row) >= 14 and row[2] == "image"]
+              assert len(plates) == 60, f"{edition}: expected 60 placed plates, got {len(plates)}"
+              minimum_ppi = min(min(int(row[12]), int(row[13])) for row in plates)
+              assert minimum_ppi >= 300, f"{edition}: artwork falls below 300 effective PPI ({minimum_ppi})"
+              counts[edition] = count
+              print(f"{edition}: {count} 6×9 unrotated pages, embedded fonts, selectable text and credits, "
+                    f"60 placed plates at ≥{minimum_ppi} effective PPI, unencrypted.")
+          assert len(set(counts.values())) == 1, f"Paperback and hardcover page counts disagree: {counts}"
           PY
           for pdf in qa-output/embedded-font-print-interior.pdf qa-output/review-pdf/*.pdf; do
             "$qpdf" --check "$pdf"
