@@ -114,7 +114,13 @@ public class NativeExportTest {
                       caption:'Test plate '+(i+1),origin:'original',credit:'Synthetic format test only'
                     })));
                     pubAplusAssets.splice(0,pubAplusAssets.length,{name:'test-aplus.jpg',data:source,layout:'overlay',module:'1',alt:'A synthetic illustration for Android bundle format testing'});
-                    pubCoverDataUrl=source;
+                    const coverCanvas=document.createElement('canvas');
+                    coverCanvas.width=1600;coverCanvas.height=2560;
+                    const coverContext=coverCanvas.getContext('2d');
+                    coverContext.fillStyle='#304458';
+                    coverContext.fillRect(0,0,coverCanvas.width,coverCanvas.height);
+                    pubRequireKindleCoverResolution(coverCanvas.width,coverCanvas.height);
+                    pubCoverDataUrl=coverCanvas.toDataURL('image/jpeg',0.93);
                     check('pubPrintRights');check('pubIllustratedEpub');check('pubAplusReviewed');
                     const p=pubReadInputs(),interior=await DampyProductionPDF.build(pubCheckedPrintConfig(p,true)),pages=Math.ceil(interior.pageCount/2)*2;
                     if(pages<75||pages>550)throw Error('Synthetic page count outside the hardcover fixture: '+pages);
