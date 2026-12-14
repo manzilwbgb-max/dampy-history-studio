@@ -2576,25 +2576,35 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
     }
 
     async function dampyStartWeeklyResearch(){
-      const week=dampyWeekStamp(),key='dampy_weekly_catalogue_v1';
+      const week=dampyWeekStamp(),key='dampy_weekly_catalogue_v2';
       const note=document.getElementById('dampyAutoWeekStatus'),input=document.getElementById('liveBookSearchInput');
       const leads=['Dholavira water engineering','Derinkuyu underground cities','ancient Mediterranean shipwrecks','Nabta Playa archaeology','Roman water engineering','ancient Red Sea trade'];
       const topic=leads[((week.index%leads.length)+leads.length)%leads.length];
-      document.getElementById('dampyAutoWeekResults').addEventListener('click',()=>{
-        switchTab('trends');input.value=topic;searchLiveBooks(topic);
-        input.scrollIntoView({block:'center'});
-      });
+      let cached=null;
       try{
         const old=JSON.parse(localStorage.getItem(key)||'null');
-        if(old?.week===week.date&&old.topic===topic){note.textContent=old.summary;return;}
+        if(old?.week===week.date&&old.topic===topic&&Array.isArray(old.records)&&typeof old.message==='string')cached=old;
       }catch(e){}
+      document.getElementById('dampyAutoWeekResults').onclick=()=>{
+        switchTab('trends');input.value=topic;
+        if(cached){
+          dampyCatalogueRequest++;
+          document.getElementById('liveBookSearchStatus').textContent='Saved weekly results ('+cached.week+'). '+cached.message;
+          dampyRenderCatalogueResults(document.getElementById('liveBookResults'),cached.records);
+        }else searchLiveBooks(topic);
+        input.scrollIntoView({block:'center'});
+      };
+      if(cached){note.textContent='Week of '+week.date+' · '+topic+' · '+cached.message;return;}
       note.textContent='Looking up this week’s research lead: '+topic+'…';
       input.value=topic;
       const outcome=await searchLiveBooks(topic);
       const completed=outcome?.ok===true;
       const result=outcome?.message||'';
       note.textContent=completed?'Week of '+week.date+' · '+topic+' · '+result:'Could not complete the weekly catalogue check. It will retry on the next app launch.';
-      if(completed)try{localStorage.setItem(key,JSON.stringify({week:week.date,topic,summary:note.textContent}));}catch(e){}
+      if(completed){
+        cached={week:week.date,topic,message:result,records:outcome.records||[]};
+        try{localStorage.setItem(key,JSON.stringify(cached));}catch(e){}
+      }
     }
 
     function renderWeeklyPipeline() {
@@ -2709,6 +2719,25 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         }
       }));
     }
+    function dampyRenderCatalogueResults(results,items){
+      results.innerHTML = items.slice(0,10).map(item => {
+          const v = item?.volumeInfo || {};
+          const title = v.title || 'Untitled';
+          const authors = Array.isArray(v.authors) ? v.authors.join(', ') : 'Author not listed';
+          const published = v.publishedDate || 'Date not listed';
+          const publisher = v.publisher || 'Publisher not listed';
+          const description = String(v.description || 'No catalogue description available.').replace(/<[^>]*>/g, ' ').slice(0, 260);
+          const link = isSafeHttpUrl(v.infoLink) ? v.infoLink : (isSafeHttpUrl(item?.selfLink) ? item?.selfLink : 'https://books.google.com/');
+          return `<article class="rounded-xl bg-slate-900/80 border border-slate-700 p-3 space-y-1.5">
+            <div class="text-sm font-bold text-white">${escapeHtml(title)}</div>
+            <div class="text-[11px] text-amber-200">${escapeHtml(authors)}</div>
+            <div class="text-[10px] text-slate-400">${escapeHtml(publisher)} • ${escapeHtml(published)}</div>
+            <p class="text-xs text-slate-300 leading-relaxed">${escapeHtml(description)}${description.length >= 260 ? '…' : ''}</p>
+            <a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" class="text-xs text-sky-300 underline">Open catalogue record ↗</a>
+          </article>`;
+        }).join('');
+    }
+
     let dampyCatalogueRequest=0;
     async function searchLiveBooks(query) {
       const request=++dampyCatalogueRequest;
@@ -2744,23 +2773,14 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
           return {ok:true,message:status.textContent};
         }
         status.textContent = `Found ${items.length} ${catalogueName} catalogue records. Publication dates and descriptions are publisher/catalogue metadata—not sales or demand metrics.`;
-        results.innerHTML = items.map(item => {
-          const v = item.volumeInfo || {};
-          const title = v.title || 'Untitled';
-          const authors = Array.isArray(v.authors) ? v.authors.join(', ') : 'Author not listed';
-          const published = v.publishedDate || 'Date not listed';
-          const publisher = v.publisher || 'Publisher not listed';
-          const description = String(v.description || 'No catalogue description available.').replace(/<[^>]*>/g, ' ').slice(0, 260);
-          const link = isSafeHttpUrl(v.infoLink) ? v.infoLink : (isSafeHttpUrl(item.selfLink) ? item.selfLink : 'https://books.google.com/');
-          return `<article class="rounded-xl bg-slate-900/80 border border-slate-700 p-3 space-y-1.5">
-            <div class="text-sm font-bold text-white">${escapeHtml(title)}</div>
-            <div class="text-[11px] text-amber-200">${escapeHtml(authors)}</div>
-            <div class="text-[10px] text-slate-400">${escapeHtml(publisher)} • ${escapeHtml(published)}</div>
-            <p class="text-xs text-slate-300 leading-relaxed">${escapeHtml(description)}${description.length >= 260 ? '…' : ''}</p>
-            <a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" class="text-xs text-sky-300 underline">Open catalogue record ↗</a>
-          </article>`;
-        }).join('');
-        return {ok:true,message:status.textContent};
+        const records=items.slice(0,10).map(item=>{
+          const v=item?.volumeInfo||{}, clip=(value,length)=>String(value||'').slice(0,length);
+          return {volumeInfo:{title:clip(v.title,200),authors:Array.isArray(v.authors)?v.authors.slice(0,8).map(a=>clip(a,100)):[],
+            publishedDate:clip(v.publishedDate,32),publisher:clip(v.publisher,160),description:clip(String(v.description||'').replace(/<[^>]*>/g,' '),260),
+            infoLink:isSafeHttpUrl(v.infoLink)?v.infoLink:isSafeHttpUrl(item?.selfLink)?item.selfLink:''}};
+        });
+        dampyRenderCatalogueResults(results,records);
+        return {ok:true,message:status.textContent,records};
       } catch (error) {
         if(superseded())return {ok:false,superseded:true};
         status.textContent = 'Live search unavailable: ' + error.message + ' You can still use the saved trend list and open Amazon Best Sellers manually.';
