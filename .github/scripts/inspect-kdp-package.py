@@ -136,6 +136,10 @@ with zipfile.ZipFile(review_zip) as review:
         payload = review.read(entry["path"])
         assert len(payload) == entry["bytes"] and hashlib.sha256(payload).hexdigest() == entry["sha256"]
     assert "06_EDITORIAL_SOURCE/Master_Manuscript.txt" in review.namelist()
+    launch_guide = review.read("07_LAUNCH/Book_Publish_Assistant.txt").decode()
+    assert launch_guide.startswith("BOOK PUBLISH ASSISTANT | " + manifest["title"])
+    for phrase in ("US, UK, India", "history writing", "break-even", "No bestseller", "Amazon Previewers"):
+        assert phrase in launch_guide, f"Launch guide lacks: {phrase}"
     assert "04_A_PLUS/Module_Upload_Guide.txt" in review.namelist()
     assert "Do not upload the ZIP itself" in review.read("00_START_HERE/Read_Me_First.txt").decode()
     for member in ("02_PAPERBACK/Interior_6x9_No_Bleed.pdf", "02_PAPERBACK/Cover_Full_Wrap.pdf", "03_HARDCOVER/Interior_6x9_No_Bleed.pdf", "03_HARDCOVER/Cover_Full_Wrap.pdf"):
