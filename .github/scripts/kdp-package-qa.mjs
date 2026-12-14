@@ -26,6 +26,27 @@ try {
   await page.locator('#dampyChatForm button[type=submit]').click();
   await page.waitForFunction(()=>document.getElementById('dampyChatReply').textContent.includes('Found 1 Google Books'));
   if(!((await page.locator('#dampyChatLinks a').first().getAttribute('href'))||'').includes('Dholavira%20reservoirs'))throw Error('Chat research link lost its subject');
+  let outage=false;
+  await page.route('https://www.googleapis.com/books/v1/volumes?*', route=>route.fulfill({
+    status:429,headers:{'Access-Control-Allow-Origin':'*'},json:{error:'test limit'}
+  }));
+  await page.route('https://openlibrary.org/search.json?*', route=>route.fulfill({
+    status:outage?503:200,headers:{'Access-Control-Allow-Origin':'*'},
+    json:{docs:[{title:'QA Open Library Alternative',key:'/works/OL1W'}]}
+  }));
+  const askCatalogue=async()=>{
+    await page.locator('#dampyChatInput').fill('search ancient waterworks');
+    await page.locator('#dampyChatForm button[type=submit]').click();
+  };
+  await askCatalogue();
+  await page.waitForFunction(()=>document.getElementById('dampyChatReply').textContent.includes('Found 1 Open Library'));
+  await page.getByText('QA Open Library Alternative',{exact:true}).waitFor({state:'visible'});
+  outage=true;
+  await askCatalogue();
+  await page.waitForFunction(()=>document.getElementById('dampyChatReply').textContent.includes('Live search unavailable'));
+  outage=false;
+  await askCatalogue();
+  await page.waitForFunction(()=>document.getElementById('dampyChatReply').textContent.includes('Found 1 Open Library'));
   await page.locator('[data-chat-task=package]').click();
   await page.getByRole('button',{name:'Open package checks',exact:true}).click();
   await page.locator('#publishing-production-studio').waitFor({state:'visible'});
