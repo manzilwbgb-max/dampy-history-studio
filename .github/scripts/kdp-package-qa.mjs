@@ -47,6 +47,22 @@ try {
   outage=false;
   await askCatalogue();
   await page.waitForFunction(()=>document.getElementById('dampyChatReply').textContent.includes('Found 1 Open Library'));
+  await page.route('https://www.googleapis.com/books/v1/volumes?*', async route=>{
+    const term=new URL(route.request().url()).searchParams.get('q')||'';
+    const older=term.startsWith('slow weekly fixture');
+    if(older)await new Promise(resolve=>setTimeout(resolve,500));
+    await route.fulfill({status:200,headers:{'Access-Control-Allow-Origin':'*'},
+      json:{items:[{volumeInfo:{title:older?'Older weekly result':'Current chat result'}}]}});
+  });
+  const raced=await page.evaluate(async()=>{
+    const slow=searchLiveBooks('slow weekly fixture');
+    const fast=searchLiveBooks('current chat fixture');
+    const [stale,current]=await Promise.all([slow,fast]);
+    return {stale:stale?.superseded,current:current?.ok,shown:document.getElementById('liveBookResults').textContent};
+  });
+  if(!raced.stale||!raced.current||!raced.shown.includes('Current chat result')||raced.shown.includes('Older weekly result')){
+    throw Error('An older catalogue response replaced a newer request');
+  }
   await page.locator('[data-chat-task=package]').click();
   await page.getByRole('button',{name:'Open package checks',exact:true}).click();
   await page.locator('#publishing-production-studio').waitFor({state:'visible'});
