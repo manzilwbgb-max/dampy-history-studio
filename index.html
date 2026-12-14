@@ -343,7 +343,8 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
   <p id="launchMarketNote" class="text-xs text-slate-300"></p>
   <p id="launchCoverage" class="text-xs text-slate-300 break-words"></p>
   <div class="dampy-research-links"><button type="button" class="dampy-outline" data-dampy-go="revenue">Check pricing and costs</button><a class="dampy-outline" href="https://kdp.amazon.com/en_US/help/topic/GK7ZLSRK7P8B9TV7" target="_blank" rel="noopener noreferrer">India Kindle rules ↗</a><a class="dampy-outline" href="https://kdp.amazon.com/en_US/help/topic/G200652410" target="_blank" rel="noopener noreferrer">Worldwide Kindle rights ↗</a><a class="dampy-outline" href="https://kdp.amazon.com/en_US/help/topic/GK2MKZUL6U3SFBPZ" target="_blank" rel="noopener noreferrer">Royalty payment timing ↗</a></div>
-  <p class="text-xs text-slate-400">A shortlist is not a viral or revenue forecast. Validate print costs and audience willingness to pay before spending. KDP sales and royalty deposits happen on different timelines.</p>
+  <p class="text-xs text-slate-300">Each complete story ZIP includes a title-specific Book Publish Assistant guide. Use it to check audience fit, plan a launch, then improve the cover, sample, description or price based on results. Use the Royalties screen for what-if estimates.</p>
+          <p class="text-xs text-slate-400">A shortlist is not a viral or revenue forecast. Validate print costs and audience willingness to pay before spending. KDP sales and royalty deposits happen on different timelines.</p>
 </div>
 <div class="surface-card rounded-2xl p-4 sm:p-6 space-y-4" id="keywordLab">
   <div class="dampy-eyebrow">Reader acquisition · evidence first</div>
@@ -3468,6 +3469,35 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
           '', 'Book description:',meta.description,'','Keyword drafts (review relevance and regional demand):',
           ...meta.keywords.map((kw,i)=>(i+1)+'. '+kw),
           '', 'Confirm rights, territories, categories, Select eligibility and AI disclosures in KDP for this actual title.'
+        ].join('\n')},
+        {name:'07_LAUNCH/Book_Publish_Assistant.txt',data:[
+          'BOOK PUBLISH ASSISTANT | '+meta.title,
+          'Editorial checklist and scenarios only. No bestseller, sales, Amazon approval or search-volume promises.',
+          '',
+          '1. RESEARCH BEFORE CHOOSING A TOPIC',
+          'For US, UK, India and each other available Kindle marketplace, record the date, storefront, local comparison titles and independent public interest signals. Compare books aimed at the same reader, not merely the same period.',
+          'Separate a marketplace catalog snapshot, a search-interest signal and a real sales result. If evidence is missing or stale, mark it unknown; do not label the topic trending.',
+          'For India, check the current Kindle marketplace notice and which store Indian readers can use: https://kdp.amazon.com/en_US/help/topic/GK7ZLSRK7P8B9TV7',
+          'Pitch one specific historical question the manuscript actually answers. Test whether a reader unfamiliar with the region can understand the title and subtitle.',
+          '',
+          '2. REVIEW THIS TITLE’S KEYWORDS AND BOOK PAGE',
+          ...meta.keywords.map((kw,i)=>(i+1)+'. '+kw),
+          'Check local wording and relevant reader intent across stores. Do not use competitor names or unsupported claims such as “bestselling.”',
+          'Check the cover at thumbnail size and the opening Kindle sample on a phone. Make the hook clear in the first pages; provide readable illustration captions, chapter references and useful A+ alt text.',
+          'Official keyword guidance: https://kdp.amazon.com/en_US/help/topic/G201298500',
+          '',
+          '3. ESTIMATE ROYALTIES WITHOUT GUESSING DEMAND',
+          'Use the app’s Royalties tab for illustrative US scenarios. For local decisions, copy the current per-unit Kindle and print royalties for the actual title, format and currency from KDP.',
+          'Set low, base and high sales scenarios per format. Scenario royalty = units × royalty per unit. Contribution = royalty minus applicable promotion and production spend; use one currency at a time.',
+          'For paid promotion, break-even paid copies = promotion cost ÷ positive contribution per copy before ad spend, rounded up. A negative or zero contribution has no finite break-even.',
+          'Keep Kindle Unlimited separate. Include it only where the title and marketplace are eligible and label any modeled page-read payout as an assumption, not a fixed rate.',
+          'Official calculators: https://kdp.amazon.com/en_US/royalty-calculator and https://kdp.amazon.com/en_US/help/topic/G200644210',
+          '',
+          '4. REVIEW AFTER LAUNCH',
+          'At 7, 14 and 30 days, compare results by store and format. Use impressions or clicks only where you actually have those reports.',
+          'Low visibility: revisit topic fit, categories and keyword relevance. Clicks but few orders: compare cover, description, sample and price against relevant books. Orders but weak contribution: check format pricing and print or ad costs.',
+          'Change one variable at a time and log the date. Do not ask for incentivized or manipulated reviews.',
+          'Before publication, verify the actual EPUB and both print editions in the respective Amazon Previewers. This ZIP does not submit or publish anything.'
         ].join('\n')},
         {name:'06_EDITORIAL_SOURCE/Master_Manuscript.txt',data:p.manuscript},
         {name:'06_EDITORIAL_SOURCE/Chapter_Sources.txt',data:p.references}
