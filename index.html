@@ -3676,6 +3676,34 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
           'Change one variable at a time and log the date. Do not ask for incentivized or manipulated reviews.',
           'Before publication, verify the actual EPUB and both print editions in the respective Amazon Previewers. This ZIP does not submit or publish anything.'
         ].join('\n')},
+        ...[
+          {id:'Google_Play_Books',name:'Google Play Books',source:'https://support.google.com/books/partner/answer/9261664',
+            discover:'Compare the book’s subject, price and excerpt with relevant history books on Google Play and Google Books in the intended country.',
+            preview:'In Partner Center, check the complete EPUB, front cover, local availability and sample. Do not upload an excerpt as the book.',
+            promo:'After approval, use a direct store link and one chart or illustration from the sample. Check availability country by country before sharing.'},
+          {id:'Apple_Books',name:'Apple Books',source:'https://authors.apple.com/support/4574-publish-book-from-web',
+            discover:'Compare relevant history and archaeology listings in the intended Apple Books storefront. Note the cover and opening pages that make the comparison useful.',
+            preview:'Check the EPUB with the latest EPUBCheck, prepare cover art and a sample, and verify categories and description in the publishing portal.',
+            promo:'After approval, test the detail page and sample on a small screen, then use an Apple Books link for readers who use that store.'},
+          {id:'Kobo',name:'Kobo',source:'https://kobowritinglife.zendesk.com/hc/en-us/articles/360059386271-File-Types-Sizes',
+            discover:'Check relevant Kobo listings in Canada and other target storefronts separately. If comparing series or shorter books, note the difference rather than treating them as like-for-like.',
+            preview:'Upload the EPUB in Kobo Writing Life only when authorized; check current file-size rules, errors and the rendered opening pages.',
+            promo:'After approval, use the local store link and check optional retailer promotions for real eligibility, fees and expected margin before opting in.'}
+        ].map(store=>({name:'08_WIDE_EBOOK/'+store.id+'_Listing_and_Launch.txt',data:[
+          store.name.toUpperCase()+' | '+meta.title,
+          'Secondary storefront. Amazon KDP is the first release path. No release here while the ebook is bound by an active KDP Select term.',
+          'Title: '+meta.title,'Subtitle: '+meta.subtitle,'Author: '+meta.author,'Language: English',
+          '', 'Retailer-neutral description draft:',meta.description,
+          '', 'Search phrases to research, not guaranteed ranking or store keyword fields:',...meta.keywords.map((x,i)=>(i+1)+'. '+x),
+          'Pick the closest legitimate history/archaeology categories available in this store. Record the categories and territories you actually select.',
+          '', 'Reader attraction: show what question this book answers in its first screen and prove the value with a source-checked visual in the sample.',
+          'Market demand: UNKNOWN until dated evidence is recorded for this specific title and store. '+store.discover,
+          'Preview: '+store.preview,'Promotion: '+store.promo,
+          'Revenue: make a separate copy of 07_LAUNCH/Royalty_Scenarios.csv for this store. Replace the KDP royalty inputs with this retailer’s actual estimated net proceeds per unit in a single currency. Use this store’s data for the comparison; do not mix it with Amazon sales or Kindle Unlimited.',
+          'At 7, 14 and 30 days compare visibility, orders and net proceeds where reporting is available. Change one variable at a time.',
+          'Use files from 01_KINDLE; this guide is not an upload file and does not establish retailer acceptance.',
+          'Official reference: '+store.source
+        ].join('\n')})),
         {name:'06_EDITORIAL_SOURCE/Master_Manuscript.txt',data:p.manuscript},
         {name:'06_EDITORIAL_SOURCE/Chapter_Sources.txt',data:p.references}
       ];
