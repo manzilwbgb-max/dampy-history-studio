@@ -143,7 +143,9 @@ final class StudioLibrary {
         if(reading) {
             TextView back=button("‹  Library",0,false,this::home);
             bar.addView(back);
-            weight(bar,new View(app));
+            // Only consume remaining width; a bare View with wrap_content height
+            // otherwise measures to the available screen height.
+            bar.addView(new View(app),new LinearLayout.LayoutParams(0,0,1));
             bar.addView(button("Contents",R.drawable.dampy_list,false,this::contents));
         } else {
             TextView brand=label("Dampy Studio",18,PAPER);
