@@ -2,23 +2,38 @@ name: Android APK
 
 on:
   push:
-    branches: [main, android-apk]
+    branches: [main, android-apk, revamp/dampy-studio-v2]
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish_internal_apk:
+        description: Publish the fully tested APK from main
+        required: false
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: android-apk-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  package-qa:
+    if: (github.event_name == 'push' && github.ref_name == 'revamp/dampy-studio-v2') || (github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.publish_internal_apk)
+    uses: ./.github/workflows/kdp-package-qa.yml
+    permissions:
+      contents: read
+
   build:
     name: Build APK
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Baseline security audit
+        run: python3 .github/scripts/security-qa.py
 
       - name: Check the web app's scripts
         run: node .github/scripts/check-web-scripts.mjs
@@ -30,9 +45,31 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Prepare stable signing for explicit production publication
+        if: github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.publish_internal_apk
+        env:
+          KEYSTORE_B64: ${{ secrets.DAMPY_RELEASE_KEYSTORE_B64 }}
+          DAMPY_RELEASE_STORE_PASSWORD: ${{ secrets.DAMPY_RELEASE_STORE_PASSWORD }}
+          DAMPY_RELEASE_KEY_ALIAS: ${{ secrets.DAMPY_RELEASE_KEY_ALIAS }}
+          DAMPY_RELEASE_KEY_PASSWORD: ${{ secrets.DAMPY_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_B64" && test -n "$DAMPY_RELEASE_STORE_PASSWORD" && test -n "$DAMPY_RELEASE_KEY_ALIAS" && test -n "$DAMPY_RELEASE_KEY_PASSWORD" || { echo 'Production release signing is not configured.'; exit 1; }
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/dampy-release.jks"
+          test -s "$RUNNER_TEMP/dampy-release.jks"
       - name: Build release APK
         working-directory: android
-        run: ./gradlew --no-daemon assembleRelease
+        env:
+          DAMPY_RELEASE_STORE_PASSWORD: ${{ github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.publish_internal_apk && secrets.DAMPY_RELEASE_STORE_PASSWORD || '' }}
+          DAMPY_RELEASE_KEY_ALIAS: ${{ github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.publish_internal_apk && secrets.DAMPY_RELEASE_KEY_ALIAS || '' }}
+          DAMPY_RELEASE_KEY_PASSWORD: ${{ github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.publish_internal_apk && secrets.DAMPY_RELEASE_KEY_PASSWORD || '' }}
+        run: |
+          if test -s "$RUNNER_TEMP/dampy-release.jks"; then export DAMPY_RELEASE_KEYSTORE="$RUNNER_TEMP/dampy-release.jks"; fi
+          ./gradlew --no-daemon assembleRelease
+      - name: Remove temporary release keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/dampy-release.jks"
 
       - name: Check the APK
         run: |
@@ -44,14 +81,60 @@ jobs:
           cp "$APK" dampy-history.apk
           ls -l dampy-history.apk
 
+      - name: Verify the configured production signing certificate
+        if: github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.publish_internal_apk
+        env:
+          EXPECTED_RELEASE_CERT: ${{ vars.DAMPY_RELEASE_CERT_SHA256 }}
+        run: bash .github/scripts/verify-android-signer.sh dampy-history.apk "$EXPECTED_RELEASE_CERT"
+
+      - name: Test the stable-signing code path with a disposable CI key
+        if: github.event_name == 'pull_request'
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          test_dir="$(mktemp -d)"
+          trap 'rm -rf "$test_dir"' EXIT
+          export DAMPY_RELEASE_KEYSTORE="$test_dir/ci-only.p12"
+          export DAMPY_RELEASE_KEY_ALIAS=dampy-ci-fixture
+          export DAMPY_RELEASE_STORE_PASSWORD="$(python3 -c 'import secrets;print(secrets.token_hex(24))')"
+          export DAMPY_RELEASE_KEY_PASSWORD="$DAMPY_RELEASE_STORE_PASSWORD"
+          keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$DAMPY_RELEASE_KEYSTORE" \
+            -storepass:env DAMPY_RELEASE_STORE_PASSWORD -keypass:env DAMPY_RELEASE_KEY_PASSWORD \
+            -alias "$DAMPY_RELEASE_KEY_ALIAS" -dname 'CN=DAMPY CI Signing Fixture' \
+            -keyalg RSA -keysize 2048 -validity 2
+          expected="$(keytool -exportcert -keystore "$DAMPY_RELEASE_KEYSTORE" \
+            -storepass:env DAMPY_RELEASE_STORE_PASSWORD -alias "$DAMPY_RELEASE_KEY_ALIAS" | sha256sum | cut -d' ' -f1)"
+          (cd android && ./gradlew --no-daemon assembleRelease)
+          signed=android/app/build/outputs/apk/release/app-release.apk
+          bash .github/scripts/verify-android-signer.sh "$signed" "$expected"
+          if bash .github/scripts/verify-android-signer.sh "$signed" "$(printf '%064d' 0)"; then
+            echo 'A deliberately wrong signer fingerprint was accepted.' >&2
+            exit 1
+          fi
+          echo 'PASS: Wrong signer fingerprint was rejected. No production key or publication used.'
+          # The CI-signed artifact is not retained; the earlier smoke-test copy stays separate.
+          rm -f "$signed"
+
       - uses: actions/upload-artifact@v4
         with:
           name: dampy-history-apk
           path: dampy-history.apk
           if-no-files-found: error
 
+      - name: Build Android-native export tests
+        working-directory: android
+        run: ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-native-export-test-apks
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          if-no-files-found: error
+
   smoke-test:
-    name: Launch on an Android emulator
+    name: Launch and save files on an Android emulator
     needs: build
     runs-on: ubuntu-latest
     steps:
@@ -60,6 +143,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: dampy-history-apk
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-native-export-test-apks
+          path: native-test-apks
 
       - name: Enable KVM
         run: |
@@ -72,10 +160,13 @@ jobs:
         with:
           api-level: 34
           arch: x86_64
-          target: google_apis
+          # These checks need Android WebView and DocumentsUI, not Play services.
+          target: default
+          cores: 4
+          ram-size: 4096M
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: bash .github/scripts/smoke-test.sh dampy-history.apk
+          emulator-options: -no-window -gpu swiftshader -noaudio -no-boot-anim -no-snapshot
+          script: bash .github/scripts/run-android-native-export.sh dampy-history.apk native-test-apks/debug/app-debug.apk native-test-apks/androidTest/debug/app-debug-androidTest.apk
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -86,8 +177,10 @@ jobs:
 
   publish:
     name: Publish APK download
-    needs: [build, smoke-test]
-    if: github.event_name != 'pull_request'
+    permissions:
+      contents: write
+    needs: [build, smoke-test, package-qa]
+    if: ${{ always() && github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.publish_internal_apk && needs.build.result == 'success' && needs.smoke-test.result == 'success' && needs.package-qa.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -99,10 +192,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          TAG="android-${GITHUB_REF_NAME//\//-}-latest"
-          gh release delete "$TAG" --cleanup-tag --yes || true
+          TAG="dampy-android-${GITHUB_SHA:0:12}"
           gh release create "$TAG" dampy-history.apk \
             --target "$GITHUB_SHA" \
-            --prerelease \
-            --title "DAMPY Android app (latest build from $GITHUB_REF_NAME)" \
-            --notes "Built from commit $GITHUB_SHA. Download dampy-history.apk on your Android phone and open it to install. Your phone may ask you to allow installs from this source the first time. This build is signed with a temporary key, so if an older DAMPY build is installed, uninstall it first."
+            --title "DAMPY Studio Android (verified release)" \
+            --notes "Stable-signed APK built from $GITHUB_SHA after Android and KDP package QA. Amazon title preview and publication are separate."
