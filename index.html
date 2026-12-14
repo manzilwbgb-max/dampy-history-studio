@@ -333,6 +333,23 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
 <div class="dampy-readiness"><strong>Production readiness</strong><br>Planning exports and proof PDFs are available; final print files, rights verification, official cover templates and previewer approval are still required. No Amazon upload or submission is performed by this app. Use the official KDP Bookshelf on a desktop or laptop.</div></section>
     <!-- ==================== TAB 1: TREND RADAR ==================== -->
     <section id="view-trends" class="space-y-6">
+<div class="surface-card rounded-2xl p-4 sm:p-6 space-y-4" id="dampyBookChat">
+  <h2 class="text-xl font-extrabold text-white">Book Publish Chat</h2>
+  <p class="text-sm text-slate-300">Search history book catalogues, see ranked ideas with recorded evidence, or prepare the current story ZIP. This guided chat does not write a full manuscript or publish on Amazon.</p>
+  <div id="dampyChatReply" class="dampy-readiness break-words" role="status" aria-live="polite">Try “search Dholavira reservoirs” or choose a task.</div>
+  <form id="dampyChatForm" class="space-y-2">
+    <label class="text-sm" for="dampyChatInput">Ask the assistant</label>
+    <input id="dampyChatInput" class="block w-full p-3" maxlength="150" autocomplete="off" placeholder="Search ancient history, keywords, royalties or ZIP">
+    <button class="dampy-outline" type="submit">Send</button>
+  </form>
+  <div class="dampy-research-links">
+    <button type="button" class="dampy-outline" data-chat-task="topics">Compare topics</button>
+    <button type="button" class="dampy-outline" data-chat-task="keywords">Research keywords</button>
+    <button type="button" class="dampy-outline" data-chat-task="royalties">Estimate royalties</button>
+    <button type="button" class="dampy-outline" data-chat-task="package">Prepare story ZIP</button>
+  </div>
+  <div id="dampyChatLinks" class="dampy-research-links"></div>
+</div>
 <div class="surface-card rounded-2xl p-4 sm:p-6 space-y-4" id="launchAdvisor">
   <div class="dampy-eyebrow">Research only · no publishing access</div>
   <h2 class="text-xl font-extrabold text-white">Book Opportunity Assistant</h2>
@@ -343,7 +360,8 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
   <p id="launchMarketNote" class="text-xs text-slate-300"></p>
   <p id="launchCoverage" class="text-xs text-slate-300 break-words"></p>
   <div class="dampy-research-links"><button type="button" class="dampy-outline" data-dampy-go="revenue">Check pricing and costs</button><a class="dampy-outline" href="https://kdp.amazon.com/en_US/help/topic/GK7ZLSRK7P8B9TV7" target="_blank" rel="noopener noreferrer">India Kindle rules ↗</a><a class="dampy-outline" href="https://kdp.amazon.com/en_US/help/topic/G200652410" target="_blank" rel="noopener noreferrer">Worldwide Kindle rights ↗</a><a class="dampy-outline" href="https://kdp.amazon.com/en_US/help/topic/GK2MKZUL6U3SFBPZ" target="_blank" rel="noopener noreferrer">Royalty payment timing ↗</a></div>
-  <p class="text-xs text-slate-400">A shortlist is not a viral or revenue forecast. Validate print costs and audience willingness to pay before spending. KDP sales and royalty deposits happen on different timelines.</p>
+  <p class="text-xs text-slate-300">Each complete story ZIP includes a title-specific Book Publish Assistant guide. Use it to check audience fit, plan a launch, then improve the cover, sample, description or price based on results. Use the Royalties screen for what-if estimates.</p>
+          <p class="text-xs text-slate-400">A shortlist is not a viral or revenue forecast. Validate print costs and audience willingness to pay before spending. KDP sales and royalty deposits happen on different timelines.</p>
 </div>
 <div class="surface-card rounded-2xl p-4 sm:p-6 space-y-4" id="keywordLab">
   <div class="dampy-eyebrow">Reader acquisition · evidence first</div>
@@ -943,7 +961,13 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         </div>
       </div>
 
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="weeklyScheduleGrid"></div>
+      <div class="surface-card p-4 rounded-2xl space-y-2">
+  <strong>Automatic weekly research</strong>
+  <p class="text-xs text-slate-300">On the first connected launch each week the app searches public book catalogues. Leads are not bestseller claims. Match the results against current storefront signals before choosing what to produce.</p>
+  <p id="dampyAutoWeekStatus" role="status" class="text-xs text-slate-300"></p>
+  <button type="button" id="dampyAutoWeekResults" class="dampy-outline">Open research results</button>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-4" id="weeklyScheduleGrid"></div>
 
       <div class="surface-card rounded-2xl p-5 space-y-2 text-xs text-slate-300">
         <div class="font-bold text-amber-300">What's Inside Every Downloaded Planning .ZIP Package (8 Draft/Planning Files):</div>
@@ -2544,6 +2568,45 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       saveBlob(zipBlob, zipName, () => showToast(`Downloaded ${zipName} (${files.length} files)!`));
     }
 
+    function dampyWeekStamp(now=Date.now()){
+      // Calendar weeks are anchored to Monday in the user's publishing time zone (India).
+      const local=new Date(now+19800000);
+      const days=Math.floor(local.getTime()/86400000)-(local.getUTCDay()+6)%7;
+      return {date:new Date(days*86400000).toISOString().slice(0,10),index:Math.floor(days/7)};
+    }
+
+    async function dampyStartWeeklyResearch(){
+      const week=dampyWeekStamp(),key='dampy_weekly_catalogue_v2';
+      const note=document.getElementById('dampyAutoWeekStatus'),input=document.getElementById('liveBookSearchInput');
+      const leads=['Dholavira water engineering','Derinkuyu underground cities','ancient Mediterranean shipwrecks','Nabta Playa archaeology','Roman water engineering','ancient Red Sea trade'];
+      const topic=leads[((week.index%leads.length)+leads.length)%leads.length];
+      let cached=null;
+      try{
+        const old=JSON.parse(localStorage.getItem(key)||'null');
+        if(old?.week===week.date&&old.topic===topic&&Array.isArray(old.records)&&typeof old.message==='string')cached=old;
+      }catch(e){}
+      document.getElementById('dampyAutoWeekResults').onclick=()=>{
+        switchTab('trends');input.value=topic;
+        if(cached){
+          dampyCatalogueRequest++;
+          document.getElementById('liveBookSearchStatus').textContent='Saved weekly results ('+cached.week+'). '+cached.message;
+          dampyRenderCatalogueResults(document.getElementById('liveBookResults'),cached.records);
+        }else searchLiveBooks(topic);
+        input.scrollIntoView({block:'center'});
+      };
+      if(cached){note.textContent='Week of '+week.date+' · '+topic+' · '+cached.message;return;}
+      note.textContent='Looking up this week’s research lead: '+topic+'…';
+      input.value=topic;
+      const outcome=await searchLiveBooks(topic);
+      const completed=outcome?.ok===true;
+      const result=outcome?.message||'';
+      note.textContent=completed?'Week of '+week.date+' · '+topic+' · '+result:'Could not complete the weekly catalogue check. It will retry on the next app launch.';
+      if(completed){
+        cached={week:week.date,topic,message:result,records:outcome.records||[]};
+        try{localStorage.setItem(key,JSON.stringify(cached));}catch(e){}
+      }
+    }
+
     function renderWeeklyPipeline() {
       const grid = document.getElementById('weeklyScheduleGrid');
       const startDate = new Date();
@@ -2626,16 +2689,25 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
     }
 
     // ==================== FREE LIVE BOOK DISCOVERY ====================
+    async function dampyFetchCatalogueJson(url) {
+      const controller=new AbortController();
+      const timer=setTimeout(()=>controller.abort(),4500);
+      try{
+        const response=await fetch(url,{headers:{Accept:'application/json'},signal:controller.signal});
+        if(!response.ok)throw new Error('Catalogue unavailable ('+response.status+').');
+        return await response.json();
+      }finally{clearTimeout(timer);}
+    }
+
     async function searchOpenLibrary(cleanQuery) {
       const params = new URLSearchParams({
         q: cleanQuery + ' subject:history',
         limit: '10',
         fields: 'title,author_name,first_publish_year,publisher,edition_count,key'
       });
-      const response = await fetch('https://openlibrary.org/search.json?' + params.toString(), { headers: { 'Accept': 'application/json' } });
-      if (!response.ok) throw new Error('Catalogue request failed (' + response.status + ').');
-      const data = await response.json();
-      const docs = Array.isArray(data.docs) ? data.docs : [];
+      const data=await dampyFetchCatalogueJson('https://openlibrary.org/search.json?'+params.toString());
+      if(!Array.isArray(data?.docs))throw new Error('Invalid Open Library response.');
+      const docs=data.docs.slice(0,10);
       return docs.map(d => ({
         volumeInfo: {
           title: d.title,
@@ -2647,7 +2719,29 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         }
       }));
     }
+    function dampyRenderCatalogueResults(results,items){
+      results.innerHTML = items.slice(0,10).map(item => {
+          const v = item?.volumeInfo || {};
+          const title = v.title || 'Untitled';
+          const authors = Array.isArray(v.authors) ? v.authors.join(', ') : 'Author not listed';
+          const published = v.publishedDate || 'Date not listed';
+          const publisher = v.publisher || 'Publisher not listed';
+          const description = String(v.description || 'No catalogue description available.').replace(/<[^>]*>/g, ' ').slice(0, 260);
+          const link = isSafeHttpUrl(v.infoLink) ? v.infoLink : (isSafeHttpUrl(item?.selfLink) ? item?.selfLink : 'https://books.google.com/');
+          return `<article class="rounded-xl bg-slate-900/80 border border-slate-700 p-3 space-y-1.5">
+            <div class="text-sm font-bold text-white">${escapeHtml(title)}</div>
+            <div class="text-[11px] text-amber-200">${escapeHtml(authors)}</div>
+            <div class="text-[10px] text-slate-400">${escapeHtml(publisher)} • ${escapeHtml(published)}</div>
+            <p class="text-xs text-slate-300 leading-relaxed">${escapeHtml(description)}${description.length >= 260 ? '…' : ''}</p>
+            <a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" class="text-xs text-sky-300 underline">Open catalogue record ↗</a>
+          </article>`;
+        }).join('');
+    }
+
+    let dampyCatalogueRequest=0;
     async function searchLiveBooks(query) {
+      const request=++dampyCatalogueRequest;
+      const superseded=()=>request!==dampyCatalogueRequest;
       const status = document.getElementById('liveBookSearchStatus');
       const results = document.getElementById('liveBookResults');
       const cleanQuery = String(query || '').trim();
@@ -2663,39 +2757,34 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         let catalogueName = 'Google Books';
         try {
           const endpoint = 'https://www.googleapis.com/books/v1/volumes?q=' + encodeURIComponent(cleanQuery + ' subject:history') + '&maxResults=10&orderBy=relevance&printType=books';
-          const response = await fetch(endpoint, { headers: { 'Accept': 'application/json' } });
-          if (!response.ok) throw new Error('Catalogue request failed (' + response.status + ').');
-          const data = await response.json();
-          items = Array.isArray(data.items) ? data.items : [];
+          const data=await dampyFetchCatalogueJson(endpoint);
+          items=Array.isArray(data?.items)?data.items.slice(0,10):[];
+          if(!items.length)throw new Error('No usable Google Books results.');
         } catch (googleError) {
           // Google Books limits requests made without an API key, so fall back to the free Open Library catalogue.
-          status.textContent = 'Google Books is busy, trying the Open Library catalogue…';
+          if(superseded())return {ok:false,superseded:true};
+          status.textContent = 'Trying the Open Library catalogue…';
           items = await searchOpenLibrary(cleanQuery);
           catalogueName = 'Open Library';
         }
+        if(superseded())return {ok:false,superseded:true};
         if (!items.length) {
           status.textContent = 'No catalogue matches found. Try a broader topic.';
-          return;
+          return {ok:true,message:status.textContent};
         }
         status.textContent = `Found ${items.length} ${catalogueName} catalogue records. Publication dates and descriptions are publisher/catalogue metadata—not sales or demand metrics.`;
-        results.innerHTML = items.map(item => {
-          const v = item.volumeInfo || {};
-          const title = v.title || 'Untitled';
-          const authors = Array.isArray(v.authors) ? v.authors.join(', ') : 'Author not listed';
-          const published = v.publishedDate || 'Date not listed';
-          const publisher = v.publisher || 'Publisher not listed';
-          const description = String(v.description || 'No catalogue description available.').replace(/<[^>]*>/g, ' ').slice(0, 260);
-          const link = isSafeHttpUrl(v.infoLink) ? v.infoLink : (isSafeHttpUrl(item.selfLink) ? item.selfLink : 'https://books.google.com/');
-          return `<article class="rounded-xl bg-slate-900/80 border border-slate-700 p-3 space-y-1.5">
-            <div class="text-sm font-bold text-white">${escapeHtml(title)}</div>
-            <div class="text-[11px] text-amber-200">${escapeHtml(authors)}</div>
-            <div class="text-[10px] text-slate-400">${escapeHtml(publisher)} • ${escapeHtml(published)}</div>
-            <p class="text-xs text-slate-300 leading-relaxed">${escapeHtml(description)}${description.length >= 260 ? '…' : ''}</p>
-            <a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" class="text-xs text-sky-300 underline">Open catalogue record ↗</a>
-          </article>`;
-        }).join('');
+        const records=items.slice(0,10).map(item=>{
+          const v=item?.volumeInfo||{}, clip=(value,length)=>String(value||'').slice(0,length);
+          return {volumeInfo:{title:clip(v.title,200),authors:Array.isArray(v.authors)?v.authors.slice(0,8).map(a=>clip(a,100)):[],
+            publishedDate:clip(v.publishedDate,32),publisher:clip(v.publisher,160),description:clip(String(v.description||'').replace(/<[^>]*>/g,' '),260),
+            infoLink:isSafeHttpUrl(v.infoLink)?v.infoLink:isSafeHttpUrl(item?.selfLink)?item.selfLink:''}};
+        });
+        dampyRenderCatalogueResults(results,records);
+        return {ok:true,message:status.textContent,records};
       } catch (error) {
+        if(superseded())return {ok:false,superseded:true};
         status.textContent = 'Live search unavailable: ' + error.message + ' You can still use the saved trend list and open Amazon Best Sellers manually.';
+        return {ok:false,message:status.textContent};
       }
     }
 
@@ -2951,6 +3040,63 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       bindSim('simHcUnits', 'hcUnits');
     }
 
+    function dampyBookChatInit(){
+      const byId=id=>document.getElementById(id), input=byId('dampyChatInput'), reply=byId('dampyChatReply'), links=byId('dampyChatLinks');
+      let requestId=0;
+      function action(label, run){
+        const button=document.createElement('button');button.type='button';button.className='dampy-outline';
+        button.textContent=label;button.addEventListener('click',run);links.append(button);
+      }
+      function link(label,href){
+        const a=document.createElement('a');a.className='dampy-outline';a.textContent=label;
+        a.href=href;a.target='_blank';a.rel='noopener noreferrer';links.append(a);
+      }
+      async function respond(task, subject=''){
+        const request=++requestId;links.replaceChildren();
+        const market=byId('launchMarket').value;
+        if(task==='topics'){
+          reply.textContent=byId('launchRecommendation').textContent+' Rankings use recorded research, not Amazon sales.';
+          action('Open market comparison',()=>byId('launchAdvisor').scrollIntoView({block:'start'}));
+        }else if(task==='keywords'){
+          reply.textContent='Check relevant phrases against the active story and keep market evidence separate. Save reviewed keywords before exporting.';
+          action('Open Keyword Research Lab',()=>byId('keywordLab').scrollIntoView({block:'start'}));
+        }else if(task==='royalties'){
+          reply.textContent='Run low, base and high sales assumptions. Estimates are scenarios, not predicted income.';
+          action('Open Royalties',()=>switchTab('revenue'));
+        }else if(task==='package'){
+          reply.textContent='Prepare the active story: '+state.pkg.title+'. Add the finished manuscript and sources, licensed art and two print covers, then confirm the metadata. The exporter runs its normal checks; it does not publish.';
+          action('Open package checks',()=>switchTab('production'));
+          action('Run checks and assemble ZIP',()=>{switchTab('production');byId('pubExportReviewBundle').click();});
+        }else if(task==='search'){
+          subject=subject.trim().slice(0,120);
+          if(!subject){reply.textContent='Enter a subject to search, for example “search Dholavira reservoirs”.';return;}
+          reply.textContent='Searching public book catalogues for '+subject+'…';
+          const query=encodeURIComponent(subject);
+          link('Search Amazon listings', 'https://'+launchStoreHost(market)+'/s?i=digital-text&k='+query);
+          link('Check Google Trends', launchTrendsUrl(market,query));
+          byId('liveBookSearchInput').value=subject;
+          const outcome=await searchLiveBooks(subject);
+          if(request!==requestId)return;
+          if(outcome?.superseded){reply.textContent='Another catalogue search started. Run this request again if you still need it.';return;}
+          reply.textContent=(outcome?.message||'No catalogue result available.')+' This does not verify Amazon sales or search volume.';
+          action('See catalogue results',()=>byId('liveBookResults').scrollIntoView({block:'start'}));
+        }
+      }
+      byId('dampyChatForm').addEventListener('submit',event=>{
+        event.preventDefault();
+        const text=input.value.trim();
+        if(!text)return;
+        const search=text.match(/^(?:search|find|খুঁজুন|সার্চ)\s+(.+)/i);
+        if(search)respond('search',search[1]);
+        else if(/\b(royalty|royalties|revenue|income|profit)\b|আয়|রয়্যালটি/i.test(text))respond('royalties');
+        else if(/\b(keyword|keywords|seo)\b|কিওয়ার্ড/i.test(text))respond('keywords');
+        else if(/\b(zip|package|export|assemble)\b|প্যাকেজ/i.test(text))respond('package');
+        else if(/\b(trending|best|compare|topic|topics|viral)\b|বিষয়/i.test(text))respond('topics');
+        else{requestId++;links.replaceChildren();reply.textContent='Choose a task or type “search” followed by a history subject.';}
+      });
+      document.querySelectorAll('[data-chat-task]').forEach(button=>button.addEventListener('click',()=>respond(button.dataset.chatTask)));
+    }
+
     window.addEventListener('DOMContentLoaded', () => {
       loadState();
       wireEvents();
@@ -2958,13 +3104,14 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       dampyKeywordInit();
       dampyProfitInit();
       dampyLaunchAdvisorInit();
+      dampyBookChatInit();
       document.querySelectorAll('[data-dampy-go]').forEach(btn=>btn.addEventListener('click',()=>switchTab(btn.dataset.dampyGo)));
       const more=document.getElementById('dampyMore'),nav=document.getElementById('dampyNav');
       more.addEventListener('click',()=>{const open=nav.classList.toggle('expanded');more.setAttribute('aria-expanded',String(open));});
       ['pubManuscript','pubPlateTarget'].forEach(id=>document.getElementById(id).addEventListener('input',dampyRefreshReadiness));
       new MutationObserver(dampyRefreshReadiness).observe(document.getElementById('pubPlateStatus'),{childList:true,characterData:true,subtree:true});
       switchTab('home');
-      searchLiveBooks(document.getElementById('liveBookSearchInput').value);
+      dampyStartWeeklyResearch();
       if (window.lucide) lucide.createIcons();
     });
 
@@ -3452,6 +3599,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
           'Validate BOTH editions in Amazon Print Previewer with the approved template and this exact page count.',
           '04_A_PLUS: use the module images, copy and alt-text upload guide for the correct ASIN.',
           '05_METADATA: title-specific fields, bibliography and image credits.',
+          '08_WIDE_EBOOK: EPUB reuse and store-specific release checklist; honor any active KDP Select term.',
           '06_EDITORIAL_SOURCE: keep the editable manuscript and chapter sources; do not upload them as finished print files.',
           '',
           'Illustrations shared across editions: '+photoCount+'; manuscript sections: '+chapterCount+'; actual print PDF pages: '+review.print.pdfPages,
@@ -3469,6 +3617,122 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
           ...meta.keywords.map((kw,i)=>(i+1)+'. '+kw),
           '', 'Confirm rights, territories, categories, Select eligibility and AI disclosures in KDP for this actual title.'
         ].join('\n')},
+        {name:'07_LAUNCH/Amazon_First_Strategy.txt',data:[
+          'AMAZON KDP FIRST | '+meta.title,
+          'Title: '+meta.title,'Subtitle: '+meta.subtitle,'Description: '+meta.description,
+          '', 'KDP keyword phrases (drafts for this title):',...meta.keywords.map((x,i)=>(i+1)+'. '+x),
+          '', 'READER ATTRACTION',
+          'Open the sample with one question answered by this manuscript. Follow it with one sourced visual or a clear scene and a brief explanation of why the answer matters.',
+          'Check cover legibility at thumbnail size. Keep the title/subtitle matched to the cover and metadata; use no irrelevant keyword stuffing, bestseller or guaranteed-income claims.',
+          '',
+          'CATEGORIES AND MARKET DEMAND',
+          'Choose up to three accurate categories from the live primary marketplace picker for each edition; do not assume labels match across stores or formats.',
+          'Compare relevant History, Archaeology or regional-history categories only where explicitly supported by the manuscript. Such labels are directions to research, not approved category paths.',
+          'Official category guidance: https://kdp.amazon.com/en_US/help/topic/G200652170',
+          'Current keyword evidence: '+(state.pkg.keywordResearch?.title===meta.title&&state.pkg.keywordResearch?.notes
+            ? 'Owner-recorded on '+state.pkg.keywordResearch.reviewedAt+' for '+state.pkg.keywordResearch.market+'; review market log. Not independently verified sales.'
+            : 'No title-matched evidence stored. Mark demand unknown until checked.'),
+          'Fill Market_Evidence_Log.csv for Amazon US, UK, India and other relevant markets. Record dated sources, competing titles, signals and confidence; do not equate attention with a sale.',
+          '',
+          'PROMOTE WITH APPROVAL, NOT AUTOMATIC SPEND',
+          'Before launch: validate Kindle/print previews and A+ presentation; prepare a factual hook and an original visual. At launch: share the approved detail page with suitable readers. Track results by market, channel and format.',
+          'After 7/14/30 days: low discoverability → improve category and phrase relevance; clicks but few orders → compare cover, opening pages and price; orders with poor margins → revisit costs and format mix.',
+          'Try a no-cost change before paid promotion. Use Royalty_Scenarios.csv with actual KDP per-copy royalty estimates, buyer-currency assumptions and costs. Do not total mixed currencies or count KU automatically.',
+          'Nothing in this package promotes, spends, submits or publishes on your behalf.'
+        ].join('\n')},
+        {name:'07_LAUNCH/Market_Evidence_Log.csv',data:[
+          'Market,Observed date,Public source URL,Comparable title,Observed signal,Demand status,Reader appeal angle,Category candidates',
+          ...['US','UK','India','Canada','Australia','Other relevant Kindle market'].map(x=>x+',,,,,UNVERIFIED,,')
+        ].join('\n')},
+        {name:'07_LAUNCH/Royalty_Scenarios.csv',data:[
+          'Format,Scenario,Currency,Units assumed,KDP royalty per copy,Promotion cost,Other cost,Estimated royalty,After costs,Break-even units',
+          ...['Kindle','Paperback','Hardcover'].flatMap(format=>['Low','Base','High'].map(scenario=>[format,scenario])).map(([format,scenario],i)=>{
+            const n=i+2;
+            return [format,scenario,'','','','','',
+              '"=IF(COUNT(D'+n+':E'+n+')=2,D'+n+'*E'+n+',"""")"',
+              '"=IF(COUNT(H'+n+',F'+n+',G'+n+')=3,H'+n+'-F'+n+'-G'+n+',"""")"',
+              '"=IF(AND(COUNT(E'+n+':G'+n+')=3,E'+n+'>0),ROUNDUP((F'+n+'+G'+n+')/E'+n+',0),"""")"'
+            ].join(',');
+          })
+        ].join('\n')},
+        {name:'08_WIDE_EBOOK/Store_Release_Guide.txt',data:[
+          'MULTI-STORE EBOOK GUIDE | '+meta.title,
+          'Status: '+(review.kindle.kdpSelect==='NOT_REQUESTED'?'SELECT NOT REQUESTED IN THIS PACKAGE; verify the actual account before releasing elsewhere.':'HOLD OTHER-STORE DISTRIBUTION if KDP Select is active; confirm the current term end before going wide.'),
+          'Select is separate from ordinary Amazon KDP and applies to the digital edition. If going wide immediately, use standard KDP without Select. If using Select first, turn renewal off and verify that the current 90-day term has ended before releasing the ebook elsewhere.',
+          'KDP enrollment rules: https://kdp.amazon.com/en_US/help/topic/GD9PMU58BV24QFZ7',
+          '',
+          'MASTER FILES: use the complete reflowable 01_KINDLE/Book.epub and 01_KINDLE/Front_Cover.jpg. The folder name describes the Amazon workflow, not a proprietary Kindle file format. Do not submit the outer ZIP, A+ package, sample chapters, or print-wrap PDFs as the ebook.',
+          'Use EPUBCheck on the final file; check navigation, embedded cover, alt text and reader layout independently on each store. Store acceptance is not implied by a local pass.',
+          'Amazon KDP: use Kindle Previewer; keep Amazon-specific listing text and A+ assets separate.',
+          'Google Play Books: Partner Center accepts complete EPUB with embedded front cover and optional separate cover. Review book visibility, local prices, sales territories and the preview in Partner Center.',
+          'https://support.google.com/books/partner/answer/3424254',
+          'Apple Books: check latest EPUBCheck and supply cover art, sample and listing details through its publishing portal.',
+          'https://authors.apple.com/support/4574-publish-book-from-web',
+          'Kobo Writing Life: upload the EPUB, check current file-size rules and review the conversion/preview.',
+          'https://kobowritinglife.zendesk.com/hc/en-us/articles/360059386271-File-Types-Sizes',
+          '',
+          'Title: '+meta.title,'Subtitle: '+meta.subtitle,'Author: '+meta.author,'Language: English',
+          '', 'Retailer-neutral description draft:',meta.description,'',
+          'Keep a separate release record for each store: exact ebook identifier if assigned, file hash, cover hash, rights/territories, local price and currency, release date, preview result, and actual sales. Never reuse print ISBNs for the ebook.',
+          'Keep retailer-only marketing out of the manuscript. If revising files or rights, repeat the affected retailer checks before release. No accounts or stores have been changed.'
+        ].join('\n')},
+        {name:'07_LAUNCH/Book_Publish_Assistant.txt',data:[
+          'BOOK PUBLISH ASSISTANT | '+meta.title,
+          'Editorial checklist and scenarios only. No bestseller, sales, Amazon approval or search-volume promises.',
+          '',
+          '1. RESEARCH BEFORE CHOOSING A TOPIC',
+          'For US, UK, India and each other available Kindle marketplace, record the date, storefront, local comparison titles and independent public interest signals. Compare books aimed at the same reader, not merely the same period.',
+          'Separate a marketplace catalog snapshot, a search-interest signal and a real sales result. If evidence is missing or stale, mark it unknown; do not label the topic trending.',
+          'For India, check the current Kindle marketplace notice and which store Indian readers can use: https://kdp.amazon.com/en_US/help/topic/GK7ZLSRK7P8B9TV7',
+          'Pitch one specific historical question the manuscript actually answers. Test whether a reader unfamiliar with the region can understand the title and subtitle.',
+          '',
+          '2. REVIEW THIS TITLE’S KEYWORDS AND BOOK PAGE',
+          ...meta.keywords.map((kw,i)=>(i+1)+'. '+kw),
+          'Check local wording and relevant reader intent across stores. Do not use competitor names or unsupported claims such as “bestselling.”',
+          'Check the cover at thumbnail size and the opening Kindle sample on a phone. Make the hook clear in the first pages; provide readable illustration captions, chapter references and useful A+ alt text.',
+          'Official keyword guidance: https://kdp.amazon.com/en_US/help/topic/G201298500',
+          '',
+          '3. ESTIMATE ROYALTIES WITHOUT GUESSING DEMAND',
+          'Use the app’s Royalties tab for illustrative US scenarios. For local decisions, copy the current per-unit Kindle and print royalties for the actual title, format and currency from KDP.',
+          'Set low, base and high sales scenarios per format. Scenario royalty = units × royalty per unit. Contribution = royalty minus applicable promotion and production spend; use one currency at a time.',
+          'For paid promotion, break-even paid copies = promotion cost ÷ positive contribution per copy before ad spend, rounded up. A negative or zero contribution has no finite break-even.',
+          'Keep Kindle Unlimited separate. Include it only where the title and marketplace are eligible and label any modeled page-read payout as an assumption, not a fixed rate.',
+          'Official calculators: https://kdp.amazon.com/en_US/royalty-calculator and https://kdp.amazon.com/en_US/help/topic/G200644210',
+          '',
+          '4. REVIEW AFTER LAUNCH',
+          'At 7, 14 and 30 days, compare results by store and format. Use impressions or clicks only where you actually have those reports.',
+          'Low visibility: revisit topic fit, categories and keyword relevance. Clicks but few orders: compare cover, description, sample and price against relevant books. Orders but weak contribution: check format pricing and print or ad costs.',
+          'Change one variable at a time and log the date. Do not ask for incentivized or manipulated reviews.',
+          'Before publication, verify the actual EPUB and both print editions in the respective Amazon Previewers. This ZIP does not submit or publish anything.'
+        ].join('\n')},
+        ...[
+          {id:'Google_Play_Books',name:'Google Play Books',source:'https://support.google.com/books/partner/answer/9261664',
+            discover:'Compare the book’s subject, price and excerpt with relevant history books on Google Play and Google Books in the intended country.',
+            preview:'In Partner Center, check the complete EPUB, front cover, local availability and sample. Do not upload an excerpt as the book.',
+            promo:'After approval, use a direct store link and one chart or illustration from the sample. Check availability country by country before sharing.'},
+          {id:'Apple_Books',name:'Apple Books',source:'https://authors.apple.com/support/4574-publish-book-from-web',
+            discover:'Compare relevant history and archaeology listings in the intended Apple Books storefront. Note the cover and opening pages that make the comparison useful.',
+            preview:'Check the EPUB with the latest EPUBCheck, prepare cover art and a sample, and verify categories and description in the publishing portal.',
+            promo:'After approval, test the detail page and sample on a small screen, then use an Apple Books link for readers who use that store.'},
+          {id:'Kobo',name:'Kobo',source:'https://kobowritinglife.zendesk.com/hc/en-us/articles/360059386271-File-Types-Sizes',
+            discover:'Check relevant Kobo listings in Canada and other target storefronts separately. If comparing series or shorter books, note the difference rather than treating them as like-for-like.',
+            preview:'Upload the EPUB in Kobo Writing Life only when authorized; check current file-size rules, errors and the rendered opening pages.',
+            promo:'After approval, use the local store link and check optional retailer promotions for real eligibility, fees and expected margin before opting in.'}
+        ].map(store=>({name:'08_WIDE_EBOOK/'+store.id+'_Listing_and_Launch.txt',data:[
+          store.name.toUpperCase()+' | '+meta.title,
+          'Secondary storefront. Amazon KDP is the first release path. No release here while the ebook is bound by an active KDP Select term.',
+          'Title: '+meta.title,'Subtitle: '+meta.subtitle,'Author: '+meta.author,'Language: English',
+          '', 'Retailer-neutral description draft:',meta.description,
+          '', 'Search phrases to research, not guaranteed ranking or store keyword fields:',...meta.keywords.map((x,i)=>(i+1)+'. '+x),
+          'Pick the closest legitimate history/archaeology categories available in this store. Record the categories and territories you actually select.',
+          '', 'Reader attraction: show what question this book answers in its first screen and prove the value with a source-checked visual in the sample.',
+          'Market demand: UNKNOWN until dated evidence is recorded for this specific title and store. '+store.discover,
+          'Preview: '+store.preview,'Promotion: '+store.promo,
+          'Revenue: make a separate copy of 07_LAUNCH/Royalty_Scenarios.csv for this store. Replace the KDP royalty inputs with this retailer’s actual estimated net proceeds per unit in a single currency. Use this store’s data for the comparison; do not mix it with Amazon sales or Kindle Unlimited.',
+          'At 7, 14 and 30 days compare visibility, orders and net proceeds where reporting is available. Change one variable at a time.',
+          'Use files from 01_KINDLE; this guide is not an upload file and does not establish retailer acceptance.',
+          'Official reference: '+store.source
+        ].join('\n')})),
         {name:'06_EDITORIAL_SOURCE/Master_Manuscript.txt',data:p.manuscript},
         {name:'06_EDITORIAL_SOURCE/Chapter_Sources.txt',data:p.references}
       ];
