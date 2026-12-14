@@ -13,6 +13,77 @@ page.on('console', m => { if (m.type() === 'error') externalWarnings.push(m.text
 
 try {
   await page.goto('http://127.0.0.1:8080/', { waitUntil: 'networkidle', timeout: 60000 });
+  await page.route('https://www.googleapis.com/books/v1/volumes?*', route=>route.fulfill({
+    status:200,headers:{'Access-Control-Allow-Origin':'*'},json:{items:[{id:'qa-catalogue',volumeInfo:{title:'QA History Catalogue Result'}}]}
+  }));
+  const weeks=await page.evaluate(()=>[
+    dampyWeekStamp(Date.parse('2026-12-20T18:29:59Z')).date,
+    dampyWeekStamp(Date.parse('2026-12-20T18:30:00Z')).date
+  ]);
+  if(weeks.join(',')!=='2026-12-14,2026-12-21')throw Error('Weekly research should roll over on Monday in IST');
+  await page.evaluate(()=>switchTab('trends'));
+  await page.locator('#dampyChatInput').fill('search Dholavira reservoirs');
+  await page.locator('#dampyChatForm button[type=submit]').click();
+  await page.waitForFunction(()=>document.getElementById('dampyChatReply').textContent.includes('Found 1 Google Books'));
+  if(!((await page.locator('#dampyChatLinks a').first().getAttribute('href'))||'').includes('Dholavira%20reservoirs'))throw Error('Chat research link lost its subject');
+  let outage=false;
+  await page.route('https://www.googleapis.com/books/v1/volumes?*', route=>route.fulfill({
+    status:429,headers:{'Access-Control-Allow-Origin':'*'},json:{error:'test limit'}
+  }));
+  await page.route('https://openlibrary.org/search.json?*', route=>route.fulfill({
+    status:outage?503:200,headers:{'Access-Control-Allow-Origin':'*'},
+    json:{docs:[{title:'QA Open Library Alternative',key:'/works/OL1W'}]}
+  }));
+  const askCatalogue=async()=>{
+    await page.locator('#dampyChatInput').fill('search ancient waterworks');
+    await page.locator('#dampyChatForm button[type=submit]').click();
+  };
+  await askCatalogue();
+  await page.waitForFunction(()=>document.getElementById('dampyChatReply').textContent.includes('Found 1 Open Library'));
+  await page.getByText('QA Open Library Alternative',{exact:true}).waitFor({state:'visible'});
+  outage=true;
+  await askCatalogue();
+  await page.waitForFunction(()=>document.getElementById('dampyChatReply').textContent.includes('Live search unavailable'));
+  outage=false;
+  await askCatalogue();
+  await page.waitForFunction(()=>document.getElementById('dampyChatReply').textContent.includes('Found 1 Open Library'));
+  await page.route('https://www.googleapis.com/books/v1/volumes?*', async route=>{
+    const term=new URL(route.request().url()).searchParams.get('q')||'';
+    const older=term.startsWith('slow weekly fixture');
+    if(older)await new Promise(resolve=>setTimeout(resolve,500));
+    await route.fulfill({status:200,headers:{'Access-Control-Allow-Origin':'*'},
+      json:{items:[{volumeInfo:{title:older?'Older weekly result':'Current chat result'}}]}});
+  });
+  const raced=await page.evaluate(async()=>{
+    const slow=searchLiveBooks('slow weekly fixture');
+    const fast=searchLiveBooks('current chat fixture');
+    const [stale,current]=await Promise.all([slow,fast]);
+    return {stale:stale?.superseded,current:current?.ok,shown:document.getElementById('liveBookResults').textContent};
+  });
+  if(!raced.stale||!raced.current||!raced.shown.includes('Current chat result')||raced.shown.includes('Older weekly result')){
+    throw Error('An older catalogue response replaced a newer request');
+  }
+  const warm=await page.evaluate(async()=>{
+    localStorage.removeItem('dampy_weekly_catalogue_v2');
+    await dampyStartWeeklyResearch();
+    return JSON.parse(localStorage.getItem('dampy_weekly_catalogue_v2')||'null');
+  });
+  if(!warm?.records?.length)throw Error('Weekly catalogue did not store actual records');
+  let unexpected=0;
+  await page.route('https://www.googleapis.com/books/v1/volumes?*', route=>{unexpected++;return route.abort();});
+  await page.route('https://openlibrary.org/search.json?*', route=>{unexpected++;return route.abort();});
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>document.getElementById('dampyAutoWeekStatus').textContent.includes('Week of'));
+  await page.evaluate(()=>switchTab('weekly'));
+  await page.locator('#dampyAutoWeekResults').click();
+  await page.waitForFunction(()=>document.getElementById('liveBookSearchStatus').textContent.startsWith('Saved weekly results'));
+  if(await page.locator('#liveBookResults article').count()!==warm.records.length||unexpected){
+    throw Error('Cached weekly results did not restore from storage without a network request');
+  }
+  await page.locator('[data-chat-task=package]').click();
+  await page.getByRole('button',{name:'Open package checks',exact:true}).click();
+  await page.locator('#publishing-production-studio').waitFor({state:'visible'});
+  await page.evaluate(()=>switchTab('home'));
   // Test browser-enforced CSP using a harmless blocked request and a blocked inline frame.
   const security=await page.evaluate(async()=>{
     const events=[];
