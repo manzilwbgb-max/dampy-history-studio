@@ -116,6 +116,36 @@ jobs:
               print(f"{edition}: {count} 6×9 unrotated pages, embedded fonts, selectable text and credits, "
                     f"60 placed plates at ≥{minimum_ppi} effective PPI, unencrypted.")
           assert len(set(counts.values())) == 1, f"Paperback and hardcover page counts disagree: {counts}"
+
+          # KDP premium-color paperback formula, independent of the app:
+          # https://kdp.amazon.com/en_US/help/topic/G201953020
+          # Hardcover dimensions here are synthetic template inputs, not KDP-approved geometry.
+          from json import loads
+          from zipfile import ZipFile
+
+          actual_pages = counts["02_PAPERBACK"]
+          planning_pages = actual_pages + actual_pages % 2
+          with ZipFile("qa-output/assembled-review.zip") as bundle:
+              print_report = loads(bundle.read("PACKAGE_REVIEW.json"))["print"]
+          assert print_report["pdfPages"] == actual_pages
+          assert print_report["coverPlanningPages"] == planning_pages
+          expected_wraps = {
+              "02_PAPERBACK": ((12.25 + planning_pages * 0.002347) * 72, 9.25 * 72),
+              "03_HARDCOVER": (13.25 * 72, 10.5 * 72),
+          }
+          for edition, (want_w, want_h) in expected_wraps.items():
+              cover = pathlib.Path("qa-output/review-pdf") / f"{edition}-Cover_Full_Wrap.pdf"
+              info = run("pdfinfo", "-box", cover)
+              assert re.search(r"^Pages:\s+1\s*$", info, re.M), f"{edition}: wrap must be one page"
+              assert re.search(r"^Encrypted:\s+no\s*$", info, re.M), f"{edition}: encrypted wrap"
+              assert re.search(r"^Page\s+rot:\s+0\s*$", info, re.M), f"{edition}: rotated wrap"
+              size = re.search(r"^Page\s+size:\s+([\d.]+)\s+x\s+([\d.]+)\s+pts", info, re.M)
+              assert size is not None, f"{edition}: missing wrap dimensions"
+              width, height = map(float, size.groups())
+              assert abs(width - want_w) <= 0.05 and abs(height - want_h) <= 0.05, (
+                  f"{edition}: wrap {width}×{height} pt != expected {want_w:.3f}×{want_h:.3f} pt"
+              )
+              print(f"{edition}: one unlocked wrap, {width}×{height} pt, matches fixture specification.")
           PY
           for pdf in qa-output/embedded-font-print-interior.pdf qa-output/review-pdf/*.pdf; do
             "$qpdf" --check "$pdf"
