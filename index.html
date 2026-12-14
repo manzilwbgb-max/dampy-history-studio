@@ -630,7 +630,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
               <input id="pkgAiDisclosure" type="checkbox" checked class="mt-0.5 rounded border-slate-600 text-amber-500" />
               <div>
                 <div class="text-xs font-semibold text-white">KDP AI-Generated Content Disclosure</div>
-                <div class="text-[11px] text-slate-400">Record whether AI-generated text or images are included; follow current KDP disclosure rules.</div>
+                <div class="text-[11px] text-slate-400">Include a reminder to review AI-generated text, images, and translations separately. This does not record a declaration to Amazon.</div>
               </div>
             </label>
           </div>
@@ -1829,7 +1829,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         { label: 'Pen Name & Author Page Configured', pass: p.author.trim().length > 0 && p.authorUrl.startsWith('http'), pts: 16 },
         { label: 'KDP Select preference recorded', pass: p.kdpSelect, pts: 16 },
         { label: 'Hardcover Page Count Check (verify current rules)', pass: p.pages >= 75, pts: 16 },
-        { label: 'AI disclosure preference recorded', pass: p.aiDisclosure, pts: 14 },
+        { label: 'AI disclosure reminder included (not a declaration)', pass: p.aiDisclosure, pts: 14 },
         { label: '3+ Saved Research Sources (verify manually)', pass: state.sources.filter(s => s.included).length >= 3, pts: 10 },
         { label: '7 Backend KDP Keywords Drafted', pass: p.keywords.length >= 7, pts: 10 }
       ];
@@ -2506,7 +2506,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         `Cover Finish: ${p.finish}`,
         `Page Count: ${p.pages} pages (${plates} illustration placeholders (not generated image files))`,
         `KDP Select 90-Day Exclusivity: ${p.kdpSelect ? 'YES - Enroll in Kindle Unlimited' : 'NO'}`,
-        `KDP AI-Generated Content Disclosure: ${p.aiDisclosure ? 'YES - Disclose AI-assisted text & images in KDP Title Setup' : 'Pending'}`,
+        `KDP AI-Generated Content Disclosure: ${p.aiDisclosure ? 'Reminder enabled. Declare only the AI-generated text, images, or translations actually used. KDP does not require disclosure of AI-assisted content.' : 'Pending'}`,
         '',
         '--- 7 AMAZON KDP BACKEND KEYWORDS ---',
         ...p.keywords.map((k, i) => `${i + 1}. ${k}`),
@@ -2549,7 +2549,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         'Step 1: Open https://kdp.amazon.com and click "+ Create" -> Kindle eBook.',
         'Step 2: Paste Title, Subtitle, Author ("Dampy"), 7 Keywords, and 3 Categories from 01_KDP_Metadata_Keywords_Categories.txt.',
         'Step 3: Paste the HTML description from 02_Amazon_Book_Description_HTML.html into the Book Description box.',
-        'Step 4: Under AI-Generated Content, select YES and declare AI-assisted text/illustrations.',
+        'Step 4: In KDP, answer separately for AI-generated text, images, and translations as applicable. AI-assisted content does not require disclosure.',
         'Step 5: The included Markdown file is a planning outline, not a finished manuscript or EPUB. Write, fact-check, cite and format the complete book; create a compliant full-wrap print cover and ebook cover separately before uploading.',
         'Step 6: Review current KDP Select terms and marketplace-specific royalty eligibility before enrolling or setting a price.',
         'Step 7: Use the pricing CSV as a scenario estimate only. Confirm current trim, page-count, ink, paper, printing cost and minimum list price in the KDP Print Cost Calculator.',
@@ -2671,7 +2671,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         .join('\n');
       const outline = p.chapters.map((c, i) => `- **${c[0]}** *(Illustration Plan ${i * 3 + 1}–${i * 3 + 3})*: ${c[1]}`).join('\n');
 
-      return `# ${p.title}\n## ${p.subtitle}\n\n- **Author Pen Name:** ${p.author}\n- **Amazon Author Page:** ${p.authorUrl}\n- **Edition Badge:** ${p.badge}\n- **Print Specs:** ${p.pages} Pages • ${p.trim === 'large' ? '8.5" x 11" Large Trim' : '6" x 9" Regular Trim'} • Premium Color • ${p.finish} Cover\n- **KDP Select 90-Day Exclusivity:** ${p.kdpSelect ? 'Yes' : 'No'}\n- **KDP AI-Generated Content Disclosure:** ${p.aiDisclosure ? 'Compliant (Declared)' : 'Pending'}\n\n---\n\n## Amazon KDP 7 Backend Keywords\n${p.keywords.map((k, i) => `${i + 1}. ${k}`).join('\n')}\n\n## BISAC Categories\n${p.categories.map((c, i) => `${i + 1}. ${c}`).join('\n')}\n\n## Amazon KDP HTML Description\n\`\`\`html\n${generateKdpBlurbHtml().htmlCode}\n\`\`\`\n\n## 12-Chapter Illustrated Documentary Outline\n${outline}\n\n## Research Source List — verify before publication\nThese are saved source leads. Independently verify each URL, factual claim, author, publication date and page reference before using it in a manuscript.\n\n${bib}\n\n## Planning Estimate — Not a Royalty Quote\nConfirm all rates and print costs in the current KDP calculator for the selected marketplace.\n\n## Projected Monthly Revenue\n- **Total Monthly Net:** $${rev.totalMonthlyUsd.toFixed(2)} (₹${Math.round(rev.totalMonthlyInr).toLocaleString('en-IN')})\n- **Total Annual Net:** $${rev.totalAnnualUsd.toFixed(2)} (₹${Math.round(rev.totalAnnualInr).toLocaleString('en-IN')})\n`;
+      return `# ${p.title}\n## ${p.subtitle}\n\n- **Author Pen Name:** ${p.author}\n- **Amazon Author Page:** ${p.authorUrl}\n- **Edition Badge:** ${p.badge}\n- **Print Specs:** ${p.pages} Pages • ${p.trim === 'large' ? '8.5" x 11" Large Trim' : '6" x 9" Regular Trim'} • Premium Color • ${p.finish} Cover\n- **KDP Select 90-Day Exclusivity:** ${p.kdpSelect ? 'Yes' : 'No'}\n- **KDP AI-Generated Content Disclosure:** ${p.aiDisclosure ? 'Reminder included; declaration not submitted' : 'Pending'}\n\n---\n\n## Amazon KDP 7 Backend Keywords\n${p.keywords.map((k, i) => `${i + 1}. ${k}`).join('\n')}\n\n## BISAC Categories\n${p.categories.map((c, i) => `${i + 1}. ${c}`).join('\n')}\n\n## Amazon KDP HTML Description\n\`\`\`html\n${generateKdpBlurbHtml().htmlCode}\n\`\`\`\n\n## 12-Chapter Illustrated Documentary Outline\n${outline}\n\n## Research Source List — verify before publication\nThese are saved source leads. Independently verify each URL, factual claim, author, publication date and page reference before using it in a manuscript.\n\n${bib}\n\n## Planning Estimate — Not a Royalty Quote\nConfirm all rates and print costs in the current KDP calculator for the selected marketplace.\n\n## Projected Monthly Revenue\n- **Total Monthly Net:** $${rev.totalMonthlyUsd.toFixed(2)} (₹${Math.round(rev.totalMonthlyInr).toLocaleString('en-IN')})\n- **Total Annual Net:** $${rev.totalAnnualUsd.toFixed(2)} (₹${Math.round(rev.totalAnnualInr).toLocaleString('en-IN')})\n`;
     }
 
     function downloadFile(filename, content, mime) {
