@@ -63,6 +63,23 @@ try {
   if(!raced.stale||!raced.current||!raced.shown.includes('Current chat result')||raced.shown.includes('Older weekly result')){
     throw Error('An older catalogue response replaced a newer request');
   }
+  const warm=await page.evaluate(async()=>{
+    localStorage.removeItem('dampy_weekly_catalogue_v2');
+    await dampyStartWeeklyResearch();
+    return JSON.parse(localStorage.getItem('dampy_weekly_catalogue_v2')||'null');
+  });
+  if(!warm?.records?.length)throw Error('Weekly catalogue did not store actual records');
+  let unexpected=0;
+  await page.route('https://www.googleapis.com/books/v1/volumes?*', route=>{unexpected++;return route.abort();});
+  await page.route('https://openlibrary.org/search.json?*', route=>{unexpected++;return route.abort();});
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.waitForFunction(()=>document.getElementById('dampyAutoWeekStatus').textContent.includes('Week of'));
+  await page.evaluate(()=>switchTab('weekly'));
+  await page.locator('#dampyAutoWeekResults').click();
+  await page.waitForFunction(()=>document.getElementById('liveBookSearchStatus').textContent.startsWith('Saved weekly results'));
+  if(await page.locator('#liveBookResults article').count()!==warm.records.length||unexpected){
+    throw Error('Cached weekly results did not restore from storage without a network request');
+  }
   await page.locator('[data-chat-task=package]').click();
   await page.getByRole('button',{name:'Open package checks',exact:true}).click();
   await page.locator('#publishing-production-studio').waitFor({state:'visible'});
