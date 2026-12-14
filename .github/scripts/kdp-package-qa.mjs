@@ -16,6 +16,11 @@ try {
   await page.route('https://www.googleapis.com/books/v1/volumes?*', route=>route.fulfill({
     status:200,headers:{'Access-Control-Allow-Origin':'*'},json:{items:[{id:'qa-catalogue',volumeInfo:{title:'QA History Catalogue Result'}}]}
   }));
+  const weeks=await page.evaluate(()=>[
+    dampyWeekStamp(Date.parse('2026-12-20T18:29:59Z')).date,
+    dampyWeekStamp(Date.parse('2026-12-20T18:30:00Z')).date
+  ]);
+  if(weeks.join(',')!=='2026-12-14,2026-12-21')throw Error('Weekly research should roll over on Monday in IST');
   await page.evaluate(()=>switchTab('trends'));
   await page.locator('#dampyChatInput').fill('search Dholavira reservoirs');
   await page.locator('#dampyChatForm button[type=submit]').click();
