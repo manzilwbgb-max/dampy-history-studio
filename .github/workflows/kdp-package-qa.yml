@@ -78,6 +78,36 @@ jobs:
                   for filename in ("Interior_6x9_No_Bleed.pdf", "Cover_Full_Wrap.pdf"):
                       (outputs / f"{edition}-{filename}").write_bytes(review.read(f"{edition}/{filename}"))
           PY
+          # Validate the PDFs actually shipped inside the review ZIP, not just the standalone export.
+          python3 - <<'PY' | tee qa-output/review-interior-report.txt
+          import pathlib
+          import re
+          import subprocess
+
+          def run(*args):
+              return subprocess.check_output(args, text=True)
+
+          for edition in ("02_PAPERBACK", "03_HARDCOVER"):
+              pdf = pathlib.Path("qa-output/review-pdf") / f"{edition}-Interior_6x9_No_Bleed.pdf"
+              info = run("pdfinfo", pdf)
+              count = int(re.search(r"^Pages:\s+(\d+)", info, re.M)[1])
+              assert count > 0
+              assert re.search(r"^Encrypted:\s+no\s*$", info, re.M), f"{edition}: encrypted interior"
+
+              pages = run("pdfinfo", "-f", "1", "-l", str(count), "-box", pdf)
+              sizes = re.findall(r"^Page\s+(\d+)\s+size:\s+([\d.]+)\s+x\s+([\d.]+)\s+pts", pages, re.M)
+              assert [int(n) for n, _, _ in sizes] == list(range(1, count + 1)), f"{edition}: missing page sizes"
+              assert all((float(w), float(h)) == (432, 648) for _, w, h in sizes), f"{edition}: non-6×9 page"
+              rotations = re.findall(r"^Page\s+\d+\s+rot:\s+(-?\d+)", pages, re.M)
+              assert rotations == ["0"] * count, f"{edition}: unexpected page rotation"
+
+              fonts = [row.split() for row in run("pdffonts", pdf).splitlines()[2:] if row.strip()]
+              assert fonts and all(row[-5] == "yes" for row in fonts), f"{edition}: missing embedded fonts"
+              body = run("pdftotext", pdf, "-")
+              for marker in ("The Hidden City", "The Evidence", "Illustration Credits"):
+                  assert marker in body, f"{edition}: absent selectable text: {marker}"
+              print(f"{edition}: {count} 6×9 unrotated pages; unencrypted; embedded fonts; story and credits are selectable.")
+          PY
           for pdf in qa-output/embedded-font-print-interior.pdf qa-output/review-pdf/*.pdf; do
             "$qpdf" --check "$pdf"
           done | tee qa-output/qpdf-report.txt
