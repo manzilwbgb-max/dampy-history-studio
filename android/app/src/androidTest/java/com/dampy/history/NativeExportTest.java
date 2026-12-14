@@ -2,6 +2,7 @@ package com.dampy.history;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertNotNull;
 
 import android.os.SystemClock;
 import android.os.ParcelFileDescriptor;
@@ -157,12 +158,16 @@ public class NativeExportTest {
             dev.pressBack();
             assertTrue(dev.wait(Until.hasObject(By.text("Dampy Android Export QA")),20_000));
             assertTrue(tapFresh(dev,10_000,By.text("Book ZIP")));
-            saveInDownloads(dev,"offline copy of the last complete ZIP");
+            saveInDownloads(dev,"offline copy of the last complete ZIP", "dampy-android-offline-copy.zip");
             waitForPersistedExports(8);
         }
     }
 
     private static void saveInDownloads(UiDevice dev,String label) {
+        saveInDownloads(dev,label,null);
+    }
+
+    private static void saveInDownloads(UiDevice dev,String label,String filename) {
         assertTrue(label+" did not open Android's document picker",
             dev.wait(Until.hasObject(By.pkg(DOCUMENTS)), SAVE_TIMEOUT));
         BySelector roots=By.desc(Pattern.compile("show roots|open navigation drawer",Pattern.CASE_INSENSITIVE));
@@ -170,6 +175,11 @@ public class NativeExportTest {
             // DocumentsUI redraws the drawer after opening it; recycle stale accessibility nodes.
             assertTrue("Could not open the Android storage locations",tapFresh(dev,5_000,roots));
             assertTrue("Could not select Downloads",tapFresh(dev,12_000,By.text("Downloads")));
+        }
+        if(filename!=null){
+            UiObject2 field=dev.wait(Until.findObject(By.clazz("android.widget.EditText")),10_000);
+            assertNotNull("The Android document picker filename field is unavailable",field);
+            field.setText(filename);
         }
         assertTrue("The native Save button is unavailable for "+label,
             tapFresh(dev,12_000,By.res(Pattern.compile(".*:id/(action_menu_save|action_save)")),By.text(SAVE),By.desc(SAVE)));
