@@ -3588,6 +3588,44 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
           ...meta.keywords.map((kw,i)=>(i+1)+'. '+kw),
           '', 'Confirm rights, territories, categories, Select eligibility and AI disclosures in KDP for this actual title.'
         ].join('\n')},
+        {name:'07_LAUNCH/Amazon_First_Strategy.txt',data:[
+          'AMAZON KDP FIRST | '+meta.title,
+          'Title: '+meta.title,'Subtitle: '+meta.subtitle,'Description: '+meta.description,
+          '', 'KDP keyword phrases (drafts for this title):',...meta.keywords.map((x,i)=>(i+1)+'. '+x),
+          '', 'READER ATTRACTION',
+          'Open the sample with one question answered by this manuscript. Follow it with one sourced visual or a clear scene and a brief explanation of why the answer matters.',
+          'Check cover legibility at thumbnail size. Keep the title/subtitle matched to the cover and metadata; use no irrelevant keyword stuffing, bestseller or guaranteed-income claims.',
+          '',
+          'CATEGORIES AND MARKET DEMAND',
+          'Choose up to three accurate categories from the live primary marketplace picker for each edition; do not assume labels match across stores or formats.',
+          'Compare relevant History, Archaeology or regional-history categories only where explicitly supported by the manuscript. Such labels are directions to research, not approved category paths.',
+          'Official category guidance: https://kdp.amazon.com/en_US/help/topic/G200652170',
+          'Current keyword evidence: '+(state.pkg.keywordResearch?.title===meta.title&&state.pkg.keywordResearch?.notes
+            ? 'Owner-recorded on '+state.pkg.keywordResearch.reviewedAt+' for '+state.pkg.keywordResearch.market+'; review market log. Not independently verified sales.'
+            : 'No title-matched evidence stored. Mark demand unknown until checked.'),
+          'Fill Market_Evidence_Log.csv for Amazon US, UK, India and other relevant markets. Record dated sources, competing titles, signals and confidence; do not equate attention with a sale.',
+          '',
+          'PROMOTE WITH APPROVAL, NOT AUTOMATIC SPEND',
+          'Before launch: validate Kindle/print previews and A+ presentation; prepare a factual hook and an original visual. At launch: share the approved detail page with suitable readers. Track results by market, channel and format.',
+          'After 7/14/30 days: low discoverability → improve category and phrase relevance; clicks but few orders → compare cover, opening pages and price; orders with poor margins → revisit costs and format mix.',
+          'Try a no-cost change before paid promotion. Use Royalty_Scenarios.csv with actual KDP per-copy royalty estimates, buyer-currency assumptions and costs. Do not total mixed currencies or count KU automatically.',
+          'Nothing in this package promotes, spends, submits or publishes on your behalf.'
+        ].join('\n')},
+        {name:'07_LAUNCH/Market_Evidence_Log.csv',data:[
+          'Market,Observed date,Public source URL,Comparable title,Observed signal,Demand status,Reader appeal angle,Category candidates',
+          ...['US','UK','India','Canada','Australia','Other relevant Kindle market'].map(x=>x+',,,,,UNVERIFIED,,')
+        ].join('\n')},
+        {name:'07_LAUNCH/Royalty_Scenarios.csv',data:[
+          'Format,Scenario,Currency,Units assumed,KDP royalty per copy,Promotion cost,Other cost,Estimated royalty,After costs,Break-even units',
+          ...['Kindle','Paperback','Hardcover'].flatMap(format=>['Low','Base','High'].map(scenario=>[format,scenario])).map(([format,scenario],i)=>{
+            const n=i+2;
+            return [format,scenario,'','','','','',
+              '"=IF(COUNT(D'+n+':E'+n+')=2,D'+n+'*E'+n+',"""")"',
+              '"=IF(COUNT(H'+n+',F'+n+',G'+n+')=3,H'+n+'-F'+n+'-G'+n+',"""")"',
+              '"=IF(AND(COUNT(E'+n+':G'+n+')=3,E'+n+'>0),ROUNDUP((F'+n+'+G'+n+')/E'+n+',0),"""")"'
+            ].join(',');
+          })
+        ].join('\n')},
         {name:'08_WIDE_EBOOK/Store_Release_Guide.txt',data:[
           'MULTI-STORE EBOOK GUIDE | '+meta.title,
           'Status: '+(review.kindle.kdpSelect==='NOT_REQUESTED'?'SELECT NOT REQUESTED IN THIS PACKAGE; verify the actual account before releasing elsewhere.':'HOLD OTHER-STORE DISTRIBUTION if KDP Select is active; confirm the current term end before going wide.'),
