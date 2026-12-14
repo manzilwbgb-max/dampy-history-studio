@@ -136,6 +136,10 @@ with zipfile.ZipFile(review_zip) as review:
         payload = review.read(entry["path"])
         assert len(payload) == entry["bytes"] and hashlib.sha256(payload).hexdigest() == entry["sha256"]
     assert "06_EDITORIAL_SOURCE/Master_Manuscript.txt" in review.namelist()
+    promo = review.read("07_LAUNCH/Promo_Copy_Drafts.txt").decode()
+    assert sum(line[:2] in ("1.", "2.", "3.", "4.", "5.", "6.") for line in promo.split("FIVE-STEP LAUNCH")[0].splitlines()) == 6
+    assert sum(line[:2] in ("1.", "2.", "3.", "4.", "5.") for line in promo.split("FIVE-STEP LAUNCH")[1].splitlines()) == 5
+    assert "only approved live formats" in promo and "Author bio draft:" in promo
     strategy = review.read("07_LAUNCH/Amazon_First_Strategy.txt").decode()
     assert strategy.startswith("AMAZON KDP FIRST | " + manifest["title"])
     assert "history writing" in strategy and "MARKET DEMAND" in strategy
