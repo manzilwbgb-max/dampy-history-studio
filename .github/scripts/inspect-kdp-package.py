@@ -151,6 +151,20 @@ with zipfile.ZipFile(review_zip) as review:
     assert len(scenarios) == 9 and {x["Scenario"] for x in scenarios} == {"Low", "Base", "High"}
     assert scenarios[0]["Estimated royalty"] == '=IF(COUNT(D2:E2)=2,D2*E2,"")'
     assert all(x["Break-even units"].startswith("=IF(") and not x["Units assumed"] for x in scenarios)
+    estimates = list(csv.DictReader(io.StringIO(review.read("07_LAUNCH/Market_and_KU_Scenarios.csv").decode())))
+    assert len(evidence) == len({r["Market"] for r in evidence}) == 14
+    assert len(estimates) == len(evidence) * 3
+    for market in evidence:
+        rows = [r for r in estimates if r["Market"] == market["Market"]]
+        assert [r["Scenario"] for r in rows] == ["Low", "Base", "High"]
+    for n, r in enumerate(estimates, 2):
+        assert r["KU eligible"] == "No" and not r["Monthly KU reads"]
+        for field in ("Sales royalties", "KU royalties", "After costs"):
+            assert r[field].startswith("=IF(") and r[field].rstrip(")").endswith(',""'), (field, r[field])
+        assert f'K{n}*L{n}*M{n}' in r["KU royalties"] and f'J{n}="Yes"' in r["KU royalties"]
+        assert f'O{n}+P{n}-N{n}' in r["After costs"] and f'D{n}*E{n}' in r["Sales royalties"]
+        if r["Market"] in ("US", "UK", "India"):
+            assert r["Currency"] == {"US":"USD", "UK":"GBP", "India":"INR"}[r["Market"]]
     wide = review.read("08_WIDE_EBOOK/Store_Release_Guide.txt").decode()
     stores = {
         "Google_Play_Books": ("GOOGLE PLAY BOOKS", "support.google.com/books/partner"),

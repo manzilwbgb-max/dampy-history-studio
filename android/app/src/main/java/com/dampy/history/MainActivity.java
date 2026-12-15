@@ -579,7 +579,11 @@ public class MainActivity extends Activity {
         @Override
         public boolean onRenderProcessGone(WebView view,RenderProcessGoneDetail detail) {
             if(view==webView){
-                Log.e(TAG,"DAMPY_RENDERER_GONE");
+                // Record provider details only. Never log manuscript text or URLs.
+                android.content.pm.PackageInfo provider=WebView.getCurrentWebViewPackage();
+                Log.e(TAG,"DAMPY_RENDERER_GONE crashed="+detail.didCrash()
+                        +" sdk="+Build.VERSION.SDK_INT+" provider="
+                        +(provider==null ? "unknown" : provider.packageName+" "+provider.versionName));
                 closeEditor(view,true);
                 if(!isFinishing() && !isDestroyed()){
                     showLibrary();

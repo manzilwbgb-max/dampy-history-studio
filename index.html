@@ -3597,6 +3597,28 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       if(!checked.checked||checked.dataset.title!==title)throw Error('Confirm explicitly that every file and the metadata belong to '+title+'.');
       return {title,author,subtitle,description,descriptionHtml:pubKdpDescriptionHtml(description),keywords,metadataReview:'OWNER_REVIEWED_CURRENT_TITLE',language:'en'};
     }
+    function reviewMarkets(){
+      const currencies={US:'USD',GB:'GBP',IN:'INR',CA:'CAD',AU:'AUD',DE:'EUR',FR:'EUR',ES:'EUR',IT:'EUR',NL:'EUR',JP:'JPY',MX:'MXN',BR:'BRL'};
+      return Object.entries(launchMarkets).map(([code,store])=>({
+        name:({US:'US',GB:'UK',WW:'Other relevant Kindle market'})[code] || store.name,
+        currency:currencies[code] || ''
+      }));
+    }
+    function marketScenariosCsv(){
+      const rows=['Market,Currency,Scenario,Kindle sales,Kindle royalty per sale,Paperback sales,Paperback royalty per sale,Hardcover sales,Hardcover royalty per sale,KU eligible,Monthly KU reads,Average KENP per read,Rate per KENP,Costs,Sales royalties,KU royalties,After costs'];
+      const quote=s=>'"'+s.replaceAll('"','""')+'"';
+      for(const {name,currency} of reviewMarkets()){
+        for(const scenario of ['Low','Base','High']){
+          const n=rows.length+1;
+          rows.push([quote(name),currency,scenario,'','','','','','','No','','','','',
+            quote(`=IF(AND(B${n}<>"",COUNT(D${n}:I${n})=6,MIN(D${n}:I${n})>=0),D${n}*E${n}+F${n}*G${n}+H${n}*I${n},"")`),
+            quote(`=IF(J${n}="No",0,IF(AND(B${n}<>"",J${n}="Yes",COUNT(K${n}:M${n})=3,MIN(K${n}:M${n})>=0),K${n}*L${n}*M${n},""))`),
+            quote(`=IF(AND(COUNT(N${n}:P${n})=3,N${n}>=0),O${n}+P${n}-N${n},"")`)
+          ].join(','));
+        }
+      }
+      return rows.join('\n');
+    }
     async function pubStoryIndex(p,meta,ready,review,aplusFiles,files){
       const required=['01_KINDLE/Book.epub','01_KINDLE/Front_Cover.jpg','02_PAPERBACK/Interior_6x9_No_Bleed.pdf','02_PAPERBACK/Cover_Full_Wrap.pdf',
         '03_HARDCOVER/Interior_6x9_No_Bleed.pdf','03_HARDCOVER/Cover_Full_Wrap.pdf','04_A_PLUS/Copy.txt','04_A_PLUS/Image_Specs_and_Alt_Text.json',
@@ -3659,6 +3681,8 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
           'Before launch: validate Kindle/print previews and A+ presentation; prepare a factual hook and an original visual. At launch: share the approved detail page with suitable readers. Track results by market, channel and format.',
           'After 7/14/30 days: low discoverability → improve category and phrase relevance; clicks but few orders → compare cover, opening pages and price; orders with poor margins → revisit costs and format mix.',
           'Try a no-cost change before paid promotion. Use Royalty_Scenarios.csv with actual KDP per-copy royalty estimates, buyer-currency assumptions and costs. Do not total mixed currencies or count KU automatically.',
+          'Use Market_and_KU_Scenarios.csv for separate monthly estimates in each local currency. Verify format availability. Enter sales, net royalties per sale and costs. Use zeroes for unused formats and leave unknown amounts blank.',
+          'KU defaults to No. Only set it to Yes after confirming enrollment and eligibility. Estimate monthly reads × average eligible KENP per read × the relevant monthly rate. Print pages do not determine KENP.',
           'Nothing in this package promotes, spends, submits or publishes on your behalf.'
         ].join('\n')},
         {name:'07_LAUNCH/Promo_Copy_Drafts.txt',data:[
@@ -3683,8 +3707,9 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         ].join('\n')},
         {name:'07_LAUNCH/Market_Evidence_Log.csv',data:[
           'Market,Observed date,Public source URL,Comparable title,Observed signal,Demand status,Reader appeal angle,Category candidates',
-          ...['US','UK','India','Canada','Australia','Other relevant Kindle market'].map(x=>x+',,,,,UNVERIFIED,,')
+          ...reviewMarkets().map(x=>x.name+',,,,,UNVERIFIED,,')
         ].join('\n')},
+        {name:'07_LAUNCH/Market_and_KU_Scenarios.csv',data:marketScenariosCsv()},
         {name:'07_LAUNCH/Royalty_Scenarios.csv',data:[
           'Format,Scenario,Currency,Units assumed,KDP royalty per copy,Promotion cost,Other cost,Estimated royalty,After costs,Break-even units',
           ...['Kindle','Paperback','Hardcover'].flatMap(format=>['Low','Base','High'].map(scenario=>[format,scenario])).map(([format,scenario],i)=>{

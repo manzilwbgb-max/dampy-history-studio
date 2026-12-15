@@ -190,15 +190,23 @@ final class StudioLibrary {
         navItem(bar,"Studio",R.drawable.dampy_studio,false,app::openEditor);
         root.addView(bar);
     }
-    private void picture(ImageView view,String path,boolean hero) {
+    private void picture(ImageView view,String path,String plateCaption) {
+        boolean hero=plateCaption==null;
         if(hero && art!=null){view.setImageBitmap(art); return;}
+        view.setTag(path);
+        if(!hero){
+            view.setContentDescription(null);
+            view.setImageDrawable(null);
+        }
         loader.execute(()->{
             try {
                 Bitmap bitmap=book.image(path);
                 app.runOnUiThread(()->{
-                    if(app.isDestroyed() || bitmap==null)return;
+                    // A slower decode must not replace a newer illustration.
+                    if(app.isDestroyed() || bitmap==null || !path.equals(view.getTag()))return;
                     if(hero)art=bitmap;
                     view.setImageBitmap(bitmap);
+                    if(!hero)view.setContentDescription(plateCaption);
                 });
             } catch(IOException ex){ Log.w("DampyWeb","Could not load illustration"); }
         });
@@ -214,7 +222,7 @@ final class StudioLibrary {
         image.setContentDescription(edition.optString("title"));
         hero.addView(image,MATCH_PARENT,MATCH_PARENT);
         image.setImageResource(R.drawable.qa_harbour);
-        if(!book.sample)picture(image,ReviewBook.COVER,true);
+        if(!book.sample)picture(image,ReviewBook.COVER,null);
         View shade=new View(app);
         shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{0x080a171b,0x040a171b,0x290a171b,0xd90a171b,INK}));
@@ -322,16 +330,25 @@ final class StudioLibrary {
         space(content,20);
         JSONArray pictures=section.optJSONArray("pictures");
         if(pictures!=null && pictures.length()>0){
-            JSONObject pic=pictures.optJSONObject(0);
             ImageView illustration=new ImageView(app);
-            illustration.setAdjustViewBounds(true);
-            illustration.setMaxHeight(dp(355));
-            illustration.setContentDescription(pic.optString("caption"));
             illustration.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            content.addView(illustration,MATCH_PARENT,WRAP_CONTENT);
-            picture(illustration,pic.optString("src"),false);
+            TextView caption=label("",13,SOFT);
+            if(pictures.length()>1){
+                LinearLayout controls=stack(true);
+                padRow(controls,
+                        button("Previous illustration",0,false,()->showPlate(illustration,caption,pictures,-1)),
+                        button("Next illustration",0,false,()->showPlate(illustration,caption,pictures,1)));
+                content.addView(controls);
+                space(content,9);
+            }
+            if(pictures.length()==1){
+                illustration.setAdjustViewBounds(true);
+                illustration.setMaxHeight(dp(355));
+            }
+            content.addView(illustration,MATCH_PARENT,pictures.length()==1 ? WRAP_CONTENT : dp(215));
             space(content,9);
-            content.addView(label(pic.optString("caption"),13,SOFT));
+            content.addView(caption);
+            showPlate(illustration,caption,pictures,0);
             space(content,18);
         }
         body=heading(section.optString("text"),prefs.getInt("font",19));
@@ -345,6 +362,15 @@ final class StudioLibrary {
         padRow(foot,button(index==0?"Library":"‹  Previous",0,false,()->{if(index==0)home();else read(index-1);}),
                 button(end?"Finish":"Next  ›",0,true,()->{if(end)home();else read(index+1);}));
         root.addView(foot);
+    }
+    private void showPlate(ImageView view,TextView caption,JSONArray pictures,int delta) {
+        int current=caption.getTag()==null ? 0 : (int)caption.getTag();
+        int index=(current+delta+pictures.length())%pictures.length();
+        JSONObject plate=pictures.optJSONObject(index);
+        String text=plate.optString("caption");
+        caption.setTag(index);
+        caption.setText(pictures.length()==1 ? text : (index+1)+" / "+pictures.length()+"   "+text);
+        picture(view,plate.optString("src"),text);
     }
     private void resize(int delta) {
         int size=Math.min(31,Math.max(15,prefs.getInt("font",19)+delta));

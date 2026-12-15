@@ -174,6 +174,11 @@ public class NativeExportTest {
             screen.recreate();
             assertTrue("Saved package did not reopen offline",tapFresh(dev,20_000,By.text("Read book")));
             assertTrue("Wrong chapter after reopen",dev.wait(Until.hasObject(By.textContains("Android bundle 1")),15_000));
+            assertTrue(dev.wait(Until.hasObject(By.desc("Test plate 1")),15_000));
+            assertTrue(tapFresh(dev,10_000,By.text("Next illustration")));
+            assertTrue(dev.wait(Until.hasObject(By.desc("Test plate 2")),15_000));
+            assertTrue(tapFresh(dev,10_000,By.text("Previous illustration")));
+            assertTrue(dev.wait(Until.hasObject(By.desc("Test plate 1")),15_000));
             assertTrue(tapFresh(dev,10_000,By.text("‹  Library")));
             assertTrue(tapFresh(dev,10_000,By.text("Book ZIP")));
             saveInDownloads(dev,"offline copy of the last complete ZIP", "dampy-android-offline-copy.zip");

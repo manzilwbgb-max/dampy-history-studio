@@ -82,6 +82,7 @@ with ZipFile(bundle) as review:
         assert len(raw)==entry["bytes"] and hashlib.sha256(raw).hexdigest()==entry["sha256"]
     metadata=json.loads(review.read("05_METADATA/Book_Metadata.json"))
     assert review.read("05_METADATA/KDP_Description.html").decode()==metadata["descriptionHtml"]
+    assert b"KU eligible" in review.read("07_LAUNCH/Market_and_KU_Scenarios.csv")
     assert len(json.loads(review.read("05_METADATA/Bibliography.json")))>=6
     assert len(json.loads(review.read("05_METADATA/Illustration_Credits.json")))==60
     assert len(json.loads(review.read("04_A_PLUS/Image_Specs_and_Alt_Text.json")))==1
