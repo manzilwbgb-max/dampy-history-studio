@@ -9,7 +9,8 @@ capture_failure() {
   adb exec-out screencap -p > "$out/native-export-failure.png" || true
   adb shell uiautomator dump /sdcard/dampy-native-failure.xml >/dev/null 2>&1 || true
   adb pull /sdcard/dampy-native-failure.xml "$out/native-export-ui.xml" >/dev/null 2>&1 || true
-  adb logcat -d -s DampyWeb:V AndroidRuntime:E > "$out/native-export-logcat.txt" || true
+  adb logcat -b crash -d > "$out/native-crash.txt" || true
+  adb logcat -d -s DampyWeb:V AndroidRuntime:E chromium:V libc:F > "$out/native-export-logcat.txt" || true
 }
 trap capture_failure ERR
 # This script runs only on the disposable CI emulator.
@@ -17,6 +18,7 @@ adb shell svc wifi disable
 adb shell svc data disable
 adb shell cmd connectivity airplane-mode enable
 test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
+adb shell dumpsys webviewupdate > "$out/webview-provider.txt"
 bash .github/scripts/smoke-test.sh "$release"
 
 # The instrumentation APK targets the debug-signed build, not the production APK.
@@ -26,6 +28,12 @@ adb install "$tests"
 adb logcat -c
 adb shell am instrument -w -r com.dampy.history.test/androidx.test.runner.AndroidJUnitRunner | tr -d '\r' | tee "$out/native-export-instrumentation.txt"
 grep -Eq 'OK \(1 test\)' "$out/native-export-instrumentation.txt"
+adb logcat -d -s DampyWeb:V chromium:E libc:F > "$out/native-export-logcat.txt"
+if grep -Eq 'DAMPY_RENDERER_GONE|DAMPY_UNCAUGHT_SCRIPT_ERROR|SIGTRAP' "$out/native-export-logcat.txt"; then
+  capture_failure
+  exit 1
+fi
+echo "PASS: Offline editor save, reopen and reading the saved review ZIP."
 for name in dampy-offline-qa.zip dampy-offline-qa.epub dampy-offline-qa.pdf "dampy-android-offline-copy.zip" dampy-android-export-qa.epub dampy-android-export-qa-6x9-no-bleed-interior.pdf dampy-android-export-qa-kdp-review.zip dampy-native-stream-fixture.zip; do
   remote="$(adb shell find /sdcard/Download /sdcard/Documents -type f -name "$name" 2>/dev/null | tr -d '\r' | head -n 1 || true)"
   test -n "$remote" || { echo "DocumentsUI did not persist $name in shared storage"; adb shell ls -la /sdcard/Download /sdcard/Documents || true; capture_failure; exit 1; }
@@ -72,6 +80,8 @@ with ZipFile(bundle) as review:
     for entry in manifest["entries"]:
         raw=review.read(entry["path"])
         assert len(raw)==entry["bytes"] and hashlib.sha256(raw).hexdigest()==entry["sha256"]
+    metadata=json.loads(review.read("05_METADATA/Book_Metadata.json"))
+    assert review.read("05_METADATA/KDP_Description.html").decode()==metadata["descriptionHtml"]
     assert len(json.loads(review.read("05_METADATA/Bibliography.json")))>=6
     assert len(json.loads(review.read("05_METADATA/Illustration_Credits.json")))==60
     assert len(json.loads(review.read("04_A_PLUS/Image_Specs_and_Alt_Text.json")))==1

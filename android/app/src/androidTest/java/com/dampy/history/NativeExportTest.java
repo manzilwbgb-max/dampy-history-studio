@@ -50,14 +50,22 @@ public class NativeExportTest {
                 waitForPersistedExports(++saved);
             }
             assertTrue(tapFresh(dev,10_000,By.text("Studio")));
-            long deadline = SystemClock.elapsedRealtime() + 45_000;
-            boolean ready = false;
-            do {
-                String answer = eval(screen, "Boolean(document.getElementById('pubManuscript')?.getClientRects().length && document.getElementById('pubExportEpub') && window.DampyAndroid && window.DampyProductionPDF)");
-                ready = "true".equals(answer);
-                if (!ready) SystemClock.sleep(500);
-            } while (!ready && SystemClock.elapsedRealtime() < deadline);
-            assertTrue("Bundled production WebView did not become ready", ready);
+            awaitEditor(screen);
+            assertEquals("true",eval(screen, """
+                (() => {
+                  const input=document.getElementById('pubManuscript');
+                  input.value='Chapter 1: The survey\\n\\nA surveyor drew a quiet harbour on a test chart.';
+                  input.setRangeText(' An offline edit.',input.value.length,input.value.length);
+                  input.dispatchEvent(new Event('input',{bubbles:true}));
+                  document.getElementById('pubSaveInputs').click();
+                  return true;
+                })()
+                """));
+            dev.pressBack();
+            assertTrue("Could not reopen Studio",tapFresh(dev,20_000,By.text("Studio")));
+            awaitEditor(screen);
+            assertEquals("Offline edit was lost","true",eval(screen,
+                    "document.getElementById('pubManuscript').value.endsWith(' An offline edit.')"));
             String prepared = eval(screen, """
                 (() => {
                   state.pkg.title='Dampy Android Export QA'; state.pkg.author='Test fixture';
@@ -163,6 +171,10 @@ public class NativeExportTest {
             // Confirm that a second ZIP download is the same review package, not a reconstruction.
             dev.pressBack();
             assertTrue(dev.wait(Until.hasObject(By.text("Dampy Android Export QA")),20_000));
+            screen.recreate();
+            assertTrue("Saved package did not reopen offline",tapFresh(dev,20_000,By.text("Read book")));
+            assertTrue("Wrong chapter after reopen",dev.wait(Until.hasObject(By.textContains("Android bundle 1")),15_000));
+            assertTrue(tapFresh(dev,10_000,By.text("‹  Library")));
             assertTrue(tapFresh(dev,10_000,By.text("Book ZIP")));
             saveInDownloads(dev,"offline copy of the last complete ZIP", "dampy-android-offline-copy.zip");
             waitForPersistedExports(8);
@@ -226,6 +238,17 @@ public class NativeExportTest {
             SystemClock.sleep(400);
         }while(SystemClock.elapsedRealtime()<until);
         throw new AssertionError("Android destination did not confirm completed export "+expected);
+    }
+
+    private static void awaitEditor(ActivityScenario<MainActivity> screen) throws Exception {
+        long deadline = SystemClock.elapsedRealtime() + 45_000;
+        boolean ready = false;
+        do {
+            String answer = eval(screen, "Boolean(document.getElementById('pubManuscript')?.getClientRects().length && document.getElementById('pubExportEpub') && window.DampyAndroid && window.DampyProductionPDF)");
+            ready = "true".equals(answer);
+            if (!ready) SystemClock.sleep(500);
+        } while (!ready && SystemClock.elapsedRealtime() < deadline);
+        assertTrue("Bundled production WebView did not become ready", ready);
     }
 
     private static String eval(ActivityScenario<MainActivity> screen,String js) throws Exception {
