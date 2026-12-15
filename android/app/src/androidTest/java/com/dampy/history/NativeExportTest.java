@@ -34,9 +34,16 @@ public class NativeExportTest {
     private static final Pattern SAVE = Pattern.compile("^save$", Pattern.CASE_INSENSITIVE);
 
     @Test
-    public void generatedEpubAndPrintPdfReachAndroidDocumentPicker() throws Exception {
+    public void offlineStoryRoundTrip() throws Exception {
         UiDevice dev = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
         try (ActivityScenario<MainActivity> screen = ActivityScenario.launch(MainActivity.class)) {
+            // CI runs the second phase in a new process, with the same app data.
+            if ("reopen".equals(InstrumentationRegistry.getArguments().getString("dampyPhase"))) {
+                checkColdReopen(screen, dev);
+                return;
+            }
+            assertTrue("Expected the built-in sample on a fresh install",
+                    dev.wait(Until.hasObject(By.text("The Test Harbour")),30_000));
             assertTrue("Native reader unavailable",tapFresh(dev,30_000,By.text("Read book")));
             assertTrue(dev.wait(Until.hasObject(By.text("The survey")),15_000));
             assertTrue(tapFresh(dev,10_000,By.textStartsWith("Next")));
@@ -184,6 +191,25 @@ public class NativeExportTest {
             saveInDownloads(dev,"offline copy of the last complete ZIP", "dampy-android-offline-copy.zip");
             waitForPersistedExports(8);
         }
+    }
+
+    private static void checkColdReopen(ActivityScenario<MainActivity> screen, UiDevice dev) throws Exception {
+        assertTrue("Relaunch fell back to the sample",
+                dev.wait(Until.hasObject(By.text("Dampy Android Export QA")),30_000));
+        assertTrue(tapFresh(dev,10_000,By.text("Read book")));
+        assertTrue("Saved chapter missing after process restart",
+                dev.wait(Until.hasObject(By.textContains("Android bundle 1")),15_000));
+        assertTrue("Saved illustration did not decode",
+                dev.wait(Until.hasObject(By.desc("Test plate 1")),15_000));
+        assertTrue(tapFresh(dev,10_000,By.text("‹  Library")));
+        assertTrue(tapFresh(dev,10_000,By.text("Book ZIP")));
+        saveInDownloads(dev,"cold-start copy of the saved book","dampy-cold-copy.zip");
+        waitForPersistedExports(1);
+        assertTrue(tapFresh(dev,10_000,By.text("Studio")));
+        awaitEditor(screen);
+        // The explicit local save precedes the separate, larger export fixture.
+        assertEquals("Saved editor text lost after process restart","true",eval(screen,
+                "document.getElementById('pubManuscript').value.endsWith(' An offline edit.')"));
     }
 
     private static void saveInDownloads(UiDevice dev,String label) {

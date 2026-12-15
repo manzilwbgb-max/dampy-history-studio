@@ -25,16 +25,24 @@ bash .github/scripts/smoke-test.sh "$release"
 adb uninstall com.dampy.history >/dev/null
 adb install "$debug"
 adb install "$tests"
-adb logcat -c
-adb shell am instrument -w -r com.dampy.history.test/androidx.test.runner.AndroidJUnitRunner | tr -d '\r' | tee "$out/native-export-instrumentation.txt"
-grep -Eq 'OK \(1 test\)' "$out/native-export-instrumentation.txt"
-adb logcat -d -s DampyWeb:V chromium:E libc:F > "$out/native-export-logcat.txt"
-if grep -Eq 'DAMPY_RENDERER_GONE|DAMPY_UNCAUGHT_SCRIPT_ERROR|SIGTRAP' "$out/native-export-logcat.txt"; then
-  capture_failure
-  exit 1
-fi
-echo "PASS: Offline editor save, reopen and reading the saved review ZIP."
-for name in dampy-offline-qa.zip dampy-offline-qa.epub dampy-offline-qa.pdf "dampy-android-offline-copy.zip" dampy-android-export-qa.epub dampy-android-export-qa-6x9-no-bleed-interior.pdf dampy-android-export-qa-kdp-review.zip dampy-native-stream-fixture.zip; do
+run_offline_phase() {
+  local phase="$1" report="$out/$1-instrumentation.txt" log="$out/$1-logcat.txt"
+  test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
+  adb logcat -c
+  adb shell am instrument -w -r -e dampyPhase "$phase" com.dampy.history.test/androidx.test.runner.AndroidJUnitRunner \
+    | tr -d '\r' | tee "$report"
+  grep -Eq 'OK \(1 test\)' "$report"
+  adb logcat -d -s DampyWeb:V chromium:E libc:F > "$log"
+  if grep -Eq 'DAMPY_RENDERER_GONE|DAMPY_UNCAUGHT_SCRIPT_ERROR|SIGTRAP' "$log"; then
+    echo "WebView failed during $phase"
+    return 1
+  fi
+}
+run_offline_phase native-export
+adb shell am force-stop com.dampy.history
+run_offline_phase reopen
+echo "PASS: Offline editor, reader and story ZIP survived a process restart."
+for name in dampy-cold-copy.zip dampy-offline-qa.zip dampy-offline-qa.epub dampy-offline-qa.pdf "dampy-android-offline-copy.zip" dampy-android-export-qa.epub dampy-android-export-qa-6x9-no-bleed-interior.pdf dampy-android-export-qa-kdp-review.zip dampy-native-stream-fixture.zip; do
   remote="$(adb shell find /sdcard/Download /sdcard/Documents -type f -name "$name" 2>/dev/null | tr -d '\r' | head -n 1 || true)"
   test -n "$remote" || { echo "DocumentsUI did not persist $name in shared storage"; adb shell ls -la /sdcard/Download /sdcard/Documents || true; capture_failure; exit 1; }
   adb pull "$remote" "$out/$name"
@@ -65,7 +73,8 @@ assert re.search(rb"/MediaBox\s*\[\s*0\s+0\s+432\s+648\s*\]",pdf)
 assert b"/FontFile2" in pdf
 print("PASS: Both Android document-picker saves persisted complete EPUB and 6 x 9 embedded-font PDF files.")
 bundle=base/"dampy-android-export-qa-kdp-review.zip"
-assert bundle.read_bytes() == (base/"dampy-android-offline-copy.zip").read_bytes(), "Saved review ZIP changed"
+for copy in ("dampy-android-offline-copy.zip", "dampy-cold-copy.zip"):
+    assert bundle.read_bytes() == (base/copy).read_bytes(), f"Saved review ZIP changed in {copy}"
 assert bundle.stat().st_size>384*1024,"Native bundle must exercise multiple bridge chunks"
 with ZipFile(bundle) as review:
     assert review.testzip() is None
