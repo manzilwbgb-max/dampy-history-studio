@@ -136,6 +136,54 @@ with zipfile.ZipFile(review_zip) as review:
         payload = review.read(entry["path"])
         assert len(payload) == entry["bytes"] and hashlib.sha256(payload).hexdigest() == entry["sha256"]
     assert "06_EDITORIAL_SOURCE/Master_Manuscript.txt" in review.namelist()
+    promo = review.read("07_LAUNCH/Promo_Copy_Drafts.txt").decode()
+    assert sum(line[:2] in ("1.", "2.", "3.", "4.", "5.", "6.") for line in promo.split("FIVE-STEP LAUNCH")[0].splitlines()) == 6
+    assert sum(line[:2] in ("1.", "2.", "3.", "4.", "5.") for line in promo.split("FIVE-STEP LAUNCH")[1].splitlines()) == 5
+    assert "only approved live formats" in promo and "Author bio draft:" in promo
+    strategy = review.read("07_LAUNCH/Amazon_First_Strategy.txt").decode()
+    assert strategy.startswith("AMAZON KDP FIRST | " + manifest["title"])
+    assert "history writing" in strategy and "MARKET DEMAND" in strategy
+    import csv, io
+    evidence = list(csv.DictReader(io.StringIO(review.read("07_LAUNCH/Market_Evidence_Log.csv").decode())))
+    assert {"US", "UK", "India"}.issubset({x["Market"] for x in evidence})
+    assert all(x["Demand status"] == "UNVERIFIED" and not x["Observed signal"] for x in evidence)
+    scenarios = list(csv.DictReader(io.StringIO(review.read("07_LAUNCH/Royalty_Scenarios.csv").decode())))
+    assert len(scenarios) == 9 and {x["Scenario"] for x in scenarios} == {"Low", "Base", "High"}
+    assert scenarios[0]["Estimated royalty"] == '=IF(COUNT(D2:E2)=2,D2*E2,"")'
+    assert all(x["Break-even units"].startswith("=IF(") and not x["Units assumed"] for x in scenarios)
+    estimates = list(csv.DictReader(io.StringIO(review.read("07_LAUNCH/Market_and_KU_Scenarios.csv").decode())))
+    assert len(evidence) == len({r["Market"] for r in evidence}) == 14
+    assert len(estimates) == len(evidence) * 3
+    for market in evidence:
+        rows = [r for r in estimates if r["Market"] == market["Market"]]
+        assert [r["Scenario"] for r in rows] == ["Low", "Base", "High"]
+    for n, r in enumerate(estimates, 2):
+        assert r["KU eligible"] == "No" and not r["Monthly KU reads"]
+        for field in ("Sales royalties", "KU royalties", "After costs"):
+            assert r[field].startswith("=IF(") and r[field].rstrip(")").endswith(',""'), (field, r[field])
+        assert f'K{n}*L{n}*M{n}' in r["KU royalties"] and f'J{n}="Yes"' in r["KU royalties"]
+        assert f'O{n}+P{n}-N{n}' in r["After costs"] and f'D{n}*E{n}' in r["Sales royalties"]
+        if r["Market"] in ("US", "UK", "India"):
+            assert r["Currency"] == {"US":"USD", "UK":"GBP", "India":"INR"}[r["Market"]]
+    wide = review.read("08_WIDE_EBOOK/Store_Release_Guide.txt").decode()
+    stores = {
+        "Google_Play_Books": ("GOOGLE PLAY BOOKS", "support.google.com/books/partner"),
+        "Apple_Books": ("APPLE BOOKS", "authors.apple.com"),
+        "Kobo": ("KOBO", "kobowritinglife.zendesk.com"),
+    }
+    for slug, (label, domain) in stores.items():
+        guide = review.read(f"08_WIDE_EBOOK/{slug}_Listing_and_Launch.txt").decode()
+        assert guide.startswith(label + " | " + manifest["title"])
+        for phrase in (domain, "active KDP Select", "Market demand: UNKNOWN", "Royalty_Scenarios.csv", "Promotion:"):
+            assert phrase in guide, f"{slug} lacks: {phrase}"
+    assert wide.startswith("MULTI-STORE EBOOK GUIDE | " + manifest["title"])
+    assert "SELECT NOT REQUESTED IN THIS PACKAGE" in wide and "90-day" in wide
+    for item in ("01_KINDLE/Book.epub", "Google Play Books", "Apple Books", "Kobo Writing Life", "Do not submit the outer ZIP"):
+        assert item in wide, f"Missing wide release guidance: {item}"
+    launch_guide = review.read("07_LAUNCH/Book_Publish_Assistant.txt").decode()
+    assert launch_guide.startswith("BOOK PUBLISH ASSISTANT | " + manifest["title"])
+    for phrase in ("US, UK, India", "history writing", "break-even", "No bestseller", "Amazon Previewers"):
+        assert phrase in launch_guide, f"Launch guide lacks: {phrase}"
     assert "04_A_PLUS/Module_Upload_Guide.txt" in review.namelist()
     assert "Do not upload the ZIP itself" in review.read("00_START_HERE/Read_Me_First.txt").decode()
     for member in ("02_PAPERBACK/Interior_6x9_No_Bleed.pdf", "02_PAPERBACK/Cover_Full_Wrap.pdf", "03_HARDCOVER/Interior_6x9_No_Bleed.pdf", "03_HARDCOVER/Cover_Full_Wrap.pdf"):

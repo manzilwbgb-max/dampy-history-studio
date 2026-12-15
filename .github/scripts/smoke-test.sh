@@ -20,9 +20,29 @@ check_launch() {
   adb logcat -c
   adb shell am start -W -n "$PKG/.MainActivity" > "$OUT/$label-start.txt" 2>&1 || true
   cat "$OUT/$label-start.txt"
+  # The real launcher now starts in the native library. Exercise its Studio button.
   for ((i=0; i<30; i++)); do
     adb logcat -d -s DampyWeb:I > "$app_log" 2>&1 || true
-    if grep -q 'DAMPY_DASHBOARD_READY' "$app_log" && app_running; then
+    if grep -q DAMPY_LIBRARY_READY "$app_log" && app_running; then break; fi
+    sleep 1
+  done
+  if ! grep -q DAMPY_LIBRARY_READY "$app_log"; then echo "Library unavailable"; return 1; fi
+  adb exec-out screencap -p > "$OUT/$label-library.png"
+  adb shell uiautomator dump "/sdcard/dampy-library.xml" >/dev/null
+  adb pull "/sdcard/dampy-library.xml" "$OUT/$label-library.xml" >/dev/null
+  local point
+  point=$(python3 - "$OUT/$label-library.xml" <<'PYTHON'
+import re, sys, xml.etree.ElementTree as ET
+button = ET.parse(sys.argv[1]).find(".//node[@text='Studio']")
+assert button is not None and button.get("clickable")=="true"
+x1,y1,x2,y2=map(int,re.findall(r"\d+",button.get("bounds")))
+print((x1+x2)//2,(y1+y2)//2)
+PYTHON
+  ) || return 1
+  adb shell input tap $point
+  for ((i=0; i<30; i++)); do
+    adb logcat -d -s DampyWeb:I > "$app_log" 2>&1 || true
+    if grep -q 'DAMPY_EDITOR_READY' "$app_log" && app_running; then
       ready=0
       break
     fi
@@ -36,12 +56,12 @@ check_launch() {
   adb pull "/sdcard/dampy-$label.xml" "$OUT/$label-ui.xml" > /dev/null 2>&1 || true
   if ! grep -Fxq 'Status: ok' <(tr -d '\r' < "$OUT/$label-start.txt") ||
       (( ready != 0 )) || ! app_running ||
-      grep -Fq DAMPY_UNCAUGHT_SCRIPT_ERROR "$full_log" ||
+      grep -Eq "DAMPY_UNCAUGHT_SCRIPT_ERROR|DAMPY_RENDERER_GONE" "$full_log" ||
       awk -v pkg="$PKG" '$0 ~ /FATAL EXCEPTION/ { left=10 } left > 0 { if (index($0,"Process: "pkg",")>0) found=1; left-- } END {exit !found}' "$full_log"; then
-    echo "FAIL: $label did not show a stable DAMPY dashboard. See emulator artifacts."
+    echo "FAIL: $label did not show a stable DAMPY editor. See emulator artifacts."
     return 1
   fi
-  echo "PASS: $label showed the DAMPY dashboard."
+  echo "PASS: $label showed the DAMPY editor."
 }
 
 status=0
