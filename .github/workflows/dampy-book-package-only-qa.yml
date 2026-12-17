@@ -1,0 +1,162 @@
+name: DAMPY source-only book package QA
+
+on:
+  push:
+    branches: [dot/android-revamp-emulator-qa]
+
+permissions:
+  contents: read
+
+jobs:
+  package-qa:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install browser test dependencies
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Start local app
+        run: |
+          python3 -m http.server 8080 > /tmp/dampy-http.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8080/ >/dev/null && break
+            sleep 1
+          done
+      - name: Check revenue audit, manifest and unsafe ZIP paths
+        run: node .github/scripts/check-review-assembly.mjs
+      - name: Generate a sample package in Chromium
+        run: node .github/scripts/kdp-package-qa.mjs
+      - name: Validate ZIP, EPUB, PDFs and KDP requirements
+        run: python3 .github/scripts/inspect-kdp-package.py
+      - name: Verify the selectable-text print interior
+        run: |
+          command -v pdffonts >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils)
+          file=qa-output/embedded-font-print-interior.pdf
+          pdfinfo "$file" | tee qa-output/print-interior-info.txt
+          pdffonts "$file" | tee qa-output/print-interior-fonts.txt
+          pdfimages -list "$file" | tee qa-output/print-interior-images.txt
+          pdftotext "$file" qa-output/print-interior-text.txt
+          grep -Eq '^Page size: +432 x 648 pts' qa-output/print-interior-info.txt
+          grep -Eq '^Encrypted: +no' qa-output/print-interior-info.txt
+          awk 'NR>2 { if ($(NF-4)!="yes") bad=1; n++ } END{exit(bad||n==0)}' qa-output/print-interior-fonts.txt
+          awk 'NR>2 && $3=="image" { if ($13<300||$14<300) bad=1; n++ } END{exit(bad||n!=60)}' qa-output/print-interior-images.txt
+          grep -q 'The Hidden City' qa-output/print-interior-text.txt
+          grep -q 'The Evidence' qa-output/print-interior-text.txt
+          grep -q 'Sources' qa-output/print-interior-text.txt
+      # Independent PDF structure validator from qpdf/qpdf, not bundled in Android.
+      - name: Cross-check final print PDFs with qpdf 12.4.3
+        run: |
+          set -euo pipefail
+          tool_dir="$(mktemp -d)"
+          curl --fail --silent --show-error --location --retry 3 https://github.com/qpdf/qpdf/releases/download/v12.4.3/qpdf-12.4.3-bin-linux-x86_64.zip -o "$tool_dir/qpdf.zip"
+          printf '%s  %s\n' '03de273657212297dd27d1c7d827e30b181a96dac7f0ce8466f20b38455c1781' "$tool_dir/qpdf.zip" | sha256sum -c -
+          unzip -q "$tool_dir/qpdf.zip" -d "$tool_dir/bin"
+          qpdf="$(find "$tool_dir/bin" -type f -name qpdf -print -quit)"
+          test -n "$qpdf"
+          chmod +x "$qpdf"
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          root = Path("qa-output")
+          outputs = root / "review-pdf"
+          outputs.mkdir(exist_ok=True)
+          with ZipFile(root / "assembled-review.zip") as review:
+              for edition in ("02_PAPERBACK", "03_HARDCOVER"):
+                  for filename in ("Interior_6x9_No_Bleed.pdf", "Cover_Full_Wrap.pdf"):
+                      (outputs / f"{edition}-{filename}").write_bytes(review.read(f"{edition}/{filename}"))
+          PY
+          # Validate the PDFs actually shipped inside the review ZIP, not just the standalone export.
+          python3 - <<'PY' | tee qa-output/review-interior-report.txt
+          import pathlib
+          import re
+          import subprocess
+
+          def run(*args):
+              return subprocess.check_output(args, text=True)
+
+          counts = {}
+          for edition in ("02_PAPERBACK", "03_HARDCOVER"):
+              pdf = pathlib.Path("qa-output/review-pdf") / f"{edition}-Interior_6x9_No_Bleed.pdf"
+              info = run("pdfinfo", pdf)
+              count = int(re.search(r"^Pages:\s+(\d+)", info, re.M)[1])
+              assert count > 0
+              assert re.search(r"^Encrypted:\s+no\s*$", info, re.M), f"{edition}: encrypted interior"
+
+              pages = run("pdfinfo", "-f", "1", "-l", str(count), "-box", pdf)
+              sizes = re.findall(r"^Page\s+(\d+)\s+size:\s+([\d.]+)\s+x\s+([\d.]+)\s+pts", pages, re.M)
+              assert [int(n) for n, _, _ in sizes] == list(range(1, count + 1)), f"{edition}: missing page sizes"
+              assert all((float(w), float(h)) == (432, 648) for _, w, h in sizes), f"{edition}: non-6×9 page"
+              rotations = re.findall(r"^Page\s+\d+\s+rot:\s+(-?\d+)", pages, re.M)
+              assert rotations == ["0"] * count, f"{edition}: unexpected page rotation"
+
+              fonts = [row.split() for row in run("pdffonts", pdf).splitlines()[2:] if row.strip()]
+              assert fonts and all(row[-5] == "yes" for row in fonts), f"{edition}: missing embedded fonts"
+              body = run("pdftotext", pdf, "-")
+              for marker in ("The Hidden City", "The Evidence", "Sources"):
+                  assert marker in body, f"{edition}: absent selectable text: {marker}"
+              images = [row.split() for row in run("pdfimages", "-list", pdf).splitlines()[2:] if row.strip()]
+              plates = [row for row in images if len(row) >= 14 and row[2] == "image"]
+              assert len(plates) == 60, f"{edition}: expected 60 placed plates, got {len(plates)}"
+              minimum_ppi = min(min(int(row[12]), int(row[13])) for row in plates)
+              assert minimum_ppi >= 300, f"{edition}: artwork falls below 300 effective PPI ({minimum_ppi})"
+              counts[edition] = count
+              print(f"{edition}: {count} 6×9 unrotated pages, embedded fonts, selectable text and credits, "
+                    f"60 placed plates at ≥{minimum_ppi} effective PPI, unencrypted.")
+          assert len(set(counts.values())) == 1, f"Paperback and hardcover page counts disagree: {counts}"
+
+          # KDP premium-color paperback formula, independent of the app:
+          # https://kdp.amazon.com/en_US/help/topic/G201953020
+          # Hardcover dimensions here are synthetic template inputs, not KDP-approved geometry.
+          from json import loads
+          from zipfile import ZipFile
+
+          actual_pages = counts["02_PAPERBACK"]
+          planning_pages = actual_pages + actual_pages % 2
+          with ZipFile("qa-output/assembled-review.zip") as bundle:
+              print_report = loads(bundle.read("PACKAGE_REVIEW.json"))["print"]
+          assert print_report["pdfPages"] == actual_pages
+          assert print_report["coverPlanningPages"] == planning_pages
+          expected_wraps = {
+              "02_PAPERBACK": ((12.25 + planning_pages * 0.002347) * 72, 9.25 * 72),
+              "03_HARDCOVER": (13.25 * 72, 10.5 * 72),
+          }
+          for edition, (want_w, want_h) in expected_wraps.items():
+              cover = pathlib.Path("qa-output/review-pdf") / f"{edition}-Cover_Full_Wrap.pdf"
+              info = run("pdfinfo", "-box", cover)
+              assert re.search(r"^Pages:\s+1\s*$", info, re.M), f"{edition}: wrap must be one page"
+              assert re.search(r"^Encrypted:\s+no\s*$", info, re.M), f"{edition}: encrypted wrap"
+              assert re.search(r"^Page\s+rot:\s+0\s*$", info, re.M), f"{edition}: rotated wrap"
+              size = re.search(r"^Page\s+size:\s+([\d.]+)\s+x\s+([\d.]+)\s+pts", info, re.M)
+              assert size is not None, f"{edition}: missing wrap dimensions"
+              width, height = map(float, size.groups())
+              assert abs(width - want_w) <= 0.05 and abs(height - want_h) <= 0.05, (
+                  f"{edition}: wrap {width}×{height} pt != expected {want_w:.3f}×{want_h:.3f} pt"
+              )
+              print(f"{edition}: one unlocked wrap, {width}×{height} pt, matches fixture specification.")
+          PY
+          for pdf in qa-output/embedded-font-print-interior.pdf qa-output/review-pdf/*.pdf; do
+            "$qpdf" --check "$pdf"
+          done | tee qa-output/qpdf-report.txt
+      - name: Validate Kindle EPUB exports with W3C EPUBCheck 5.3.0
+        run: |
+          tool_dir="$(mktemp -d)"
+          curl --fail --silent --show-error --location --retry 3 https://github.com/w3c/epubcheck/releases/download/v5.3.0/epubcheck-5.3.0.zip -o "$tool_dir/epubcheck.zip"
+          unzip -q "$tool_dir/epubcheck.zip" -d "$tool_dir"
+          jar="$(find "$tool_dir" -name epubcheck.jar -print -quit)"
+          test -n "$jar"
+          java -jar "$jar" qa-output/standalone-kindle.epub --failonwarnings
+          java -jar "$jar" qa-output/sample.epub --failonwarnings
+          java -jar "$jar" qa-output/assembled-review.epub --failonwarnings
