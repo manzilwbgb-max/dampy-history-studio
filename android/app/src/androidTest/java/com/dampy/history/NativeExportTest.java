@@ -44,12 +44,20 @@ public class NativeExportTest {
             }
             assertTrue("Expected the built-in sample on a fresh install",
                     dev.wait(Until.hasObject(By.text("The Test Harbour")),30_000));
-            assertTrue("Native reader unavailable",tapFresh(dev,30_000,By.text("Read book")));
+            assertTrue("Book cover must open the native reader",tapFresh(dev,30_000,By.descStartsWith("Read book: ")));
             assertTrue(dev.wait(Until.hasObject(By.text("The survey")),15_000));
+            assertTrue("Font controls must be named",
+                    dev.wait(Until.hasObject(By.desc("Decrease reading text size")),10_000));
+            assertTrue("Increasing text size should not navigate away",
+                    tapFresh(dev,10_000,By.desc("Increase reading text size")));
+            assertTrue(dev.hasObject(By.text("The survey")));
+            assertTrue(tapFresh(dev,10_000,By.desc("Decrease reading text size")));
             assertTrue(tapFresh(dev,10_000,By.textStartsWith("Next")));
             assertTrue(dev.wait(Until.hasObject(By.text("The beacon")),15_000));
             assertTrue(tapFresh(dev,10_000,By.text("‹  Library")));
             assertTrue(dev.wait(Until.hasObject(By.text("Continue")),10_000));
+            assertTrue("Library should name the saved chapter",
+                    dev.wait(Until.hasObject(By.textContains("Continue at ")),10_000));
             int saved=0;
             for(String action:new String[]{"Book ZIP","Kindle EPUB","Print PDF"}){
                 assertTrue("Missing "+action,tapFresh(dev,10_000,By.text(action)));
