@@ -37,6 +37,11 @@ public class NativeExportTest {
     public void offlineStoryRoundTrip() throws Exception {
         UiDevice dev = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
         try (ActivityScenario<MainActivity> screen = ActivityScenario.launch(MainActivity.class)) {
+            String phase=InstrumentationRegistry.getArguments().getString("dampyPhase");
+            if ("aplus-save".equals(phase) || "aplus-reopen".equals(phase)) {
+                checkAplusDraft(screen,dev,"aplus-reopen".equals(phase));
+                return;
+            }
             // CI runs the second phase in a new process, with the same app data.
             if ("reopen".equals(InstrumentationRegistry.getArguments().getString("dampyPhase"))) {
                 checkColdReopen(screen, dev);
@@ -76,6 +81,7 @@ public class NativeExportTest {
                   return true;
                 })()
                 """));
+            waitForJs(screen,"document.getElementById('toast').textContent==='Publishing inputs saved on this device.' && !document.getElementById('pubSaveInputs').disabled");
             dev.pressBack();
             assertTrue("Could not reopen Studio",tapFresh(dev,20_000,By.text("Studio")));
             awaitEditor(screen);
@@ -220,6 +226,137 @@ public class NativeExportTest {
                 "document.getElementById('pubManuscript').value.endsWith(' An offline edit.')"));
     }
 
+
+    private static void checkAplusDraft(ActivityScenario<MainActivity> screen, UiDevice dev,
+                                       boolean reopen) throws Exception {
+        assertTrue(tapFresh(dev,20_000,By.text("Studio")));
+        awaitEditor(screen);
+        eval(screen,"document.querySelector('[data-tab=\"production\"]').click(); true");
+        if (!reopen) {
+            assertEquals("true",eval(screen, """
+                (() => {
+                  const can=document.createElement('canvas');can.width=980;can.height=720;
+                  const ctx=can.getContext('2d'), pixels=ctx.createImageData(can.width,can.height);
+                  let n=195;
+                  for(let i=0;i<pixels.data.length;i+=4){
+                    n=(Math.imul(n,1664525)+1013904223)>>>0;
+                    pixels.data[i]=n>>>24;pixels.data[i+1]=n>>>16;pixels.data[i+2]=n>>>8;pixels.data[i+3]=255;
+                  }
+                  ctx.putImageData(pixels,0,0);
+                  window.__aplusQa='loading';
+                  (async()=>{
+                    const jpg=()=>new Promise(r=>can.toBlob(r,'image/jpeg',.9));
+                    const choose=(id,dt)=>{const node=document.getElementById(id);node.files=dt.files;node.dispatchEvent(new Event('change',{bubbles:true}));};
+                    const cover=new DataTransfer();cover.items.add(new File([await jpg()],'cover.jpg',{type:'image/jpeg'}));
+                    choose('pubCoverUpload',cover);
+                    let weight=0;
+                    const imports=new DataTransfer();
+                    for(let i=0;i<12;i++){
+                      ctx.fillStyle='rgb('+(i*20)+',0,0)';ctx.fillRect(0,0,20,20);
+                      const image=await jpg();weight+=image.size;
+                      imports.items.add(new File([image],'fixture-'+i+'.jpg',{type:'image/jpeg'}));
+                    }
+                    if(weight<4*1024*1024)throw Error('A+ fixture is too small to exercise old quota limit');
+                    choose('pubAplusUpload',imports);
+                    window.__aplusQa='imported';
+                  })().catch(e=>{window.__aplusQa='error: '+e.message;});
+                  return true;
+                })()
+                """));
+            waitForJs(screen,"window.__aplusQa==='imported' && pubPendingDraftImages===0 && pubAplusAssets.length===12 && !!pubCoverDataUrl");
+            assertEquals("true",eval(screen, """
+                (() => {
+                  localStorage.setItem('dampy_pub_inputs',JSON.stringify({manuscript:'Legacy fixture untouched'}));
+                  document.getElementById('pubManuscript').value='Illustrated cold-start fixture';
+                  document.getElementById('pubAplusCopy').value='Synthetic A+ editorial layout.';
+                  document.getElementById('pubStoryDescription').value='Publishing draft retention fixture.';
+                  for(const a of pubAplusAssets){
+                    const i=Number(a.name.match(/[0-9]+/)[0]);
+                    Object.assign(a,{layout:'three',module:String(1+Math.floor(i/3)),alt:'Synthetic illustration '+i});
+                  }
+                  // Record input order and exact data signatures for verification after restart.
+                  (async()=>{
+                    const fingerprint=async u=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',dataUriToBytes(u))));
+                    const signature=await Promise.all([pubCoverDataUrl,...pubAplusAssets.map(a=>a.data)].map(fingerprint));
+                    localStorage.setItem('dampyAplusTestSignatures',JSON.stringify({signature,names:pubAplusAssets.map(a=>a.name)}));
+                    document.getElementById('pubSaveInputs').click();
+                  })().catch(e=>{window.__aplusQa='error: '+e.message;});
+                  return true;
+                })()
+                """));
+            waitForJs(screen,"document.getElementById('toast').textContent==='Publishing inputs saved on this device.' && !document.getElementById('pubSaveInputs').disabled");
+            eval(screen, """
+                (() => {
+                  const open=IDBDatabase.prototype.transaction;
+                  IDBDatabase.prototype.transaction=function(...args){
+                    const tx=open.apply(this,args);
+                    if(args[1]==='readwrite'){
+                      const get=tx.objectStore.bind(tx);
+                      tx.objectStore=function(name){
+                        const store=get(name),put=store.put.bind(store);
+                        store.put=(...values)=>{const request=put(...values);tx.abort();return request;};
+                        return store;
+                      };
+                    }
+                    return tx;
+                  };
+                  document.getElementById('pubManuscript').value='Do not keep this aborted save';
+                  document.getElementById('pubSaveInputs').click();
+                  return true;
+                })()
+                """);
+            waitForJs(screen,"document.getElementById('toast').textContent.includes('were not saved') && !document.getElementById('pubSaveInputs').disabled");
+            return;
+        }
+        assertEquals("true",eval(screen, """
+            (() => {
+              window.__aplusQa='checking';
+              (async()=>{
+                if(document.getElementById('pubManuscript').value!=='Illustrated cold-start fixture'||
+                   document.getElementById('pubStoryDescription').value!=='Publishing draft retention fixture.'||
+                   document.getElementById('pubAplusCopy').value!=='Synthetic A+ editorial layout.'||
+                   JSON.parse(localStorage.getItem('dampy_pub_inputs')).manuscript!=='Legacy fixture untouched')
+                  throw Error('Draft text or old backup changed');
+                if(!pubCoverDataUrl||pubAplusAssets.length!==12)throw Error('Cover/A+ artwork missing');
+                const original=JSON.parse(localStorage.getItem('dampyAplusTestSignatures'));
+                const fp=async u=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',dataUriToBytes(u))));
+                const signature=await Promise.all([pubCoverDataUrl,...pubAplusAssets.map(a=>a.data)].map(fp));
+                if(JSON.stringify(signature)!==JSON.stringify(original.signature)||
+                   JSON.stringify(pubAplusAssets.map(a=>a.name))!==JSON.stringify(original.names))
+                  throw Error('Artwork bytes or input order changed');
+                for(const a of pubAplusAssets){
+                  const i=Number(a.name.match(/[0-9]+/)[0]);
+                  if(a.layout!=='three'||a.module!==String(1+Math.floor(i/3))||a.alt!=='Synthetic illustration '+i)
+                    throw Error('A+ module/alt text changed');
+                }
+                const assets=await pubPrepareAplus(document.getElementById('pubAplusCopy').value);
+                if(assets.length!==12)throw Error('Not all A+ assets prepared');
+                const metadata=assets.map(({data,...record})=>record);
+                const entries=assets.map(a=>({name:a.file,data:a.data}));
+                entries.push({name:'Image_Specs_and_Alt_Text.json',data:JSON.stringify(metadata)});
+                await saveBlob(createZipBlob(entries),'dampy-aplus-offline-fixture.zip');
+                window.__aplusQa='exported';
+              })().catch(e=>{window.__aplusQa='error: '+e.message;});
+              return true;
+            })()
+            """));
+        saveInDownloads(dev,"restored A+ fixture ZIP");
+        waitForPersistedExports(1);
+        waitForJs(screen,"window.__aplusQa==='exported'");
+    }
+
+    private static void waitForJs(ActivityScenario<MainActivity> screen,String truth) throws Exception {
+        long deadline=SystemClock.elapsedRealtime()+45_000;
+        do {
+            if ("true".equals(eval(screen,"Boolean("+truth+")"))) return;
+            String state=eval(screen,"window.__aplusQa");
+            assertTrue("A+ fixture: "+state,state==null||!state.startsWith("\"error:"));
+            SystemClock.sleep(250);
+        } while (SystemClock.elapsedRealtime()<deadline);
+        throw new AssertionError("Timed out: "+truth+" (state "+eval(screen,"window.__aplusQa")+")");
+    }
+
+
     private static void saveInDownloads(UiDevice dev,String label) {
         saveInDownloads(dev,label,null);
     }
@@ -283,7 +420,7 @@ public class NativeExportTest {
         long deadline = SystemClock.elapsedRealtime() + 45_000;
         boolean ready = false;
         do {
-            String answer = eval(screen, "Boolean(document.getElementById('pubManuscript')?.getClientRects().length && document.getElementById('pubExportEpub') && window.DampyAndroid && window.DampyProductionPDF)");
+            String answer = eval(screen, "Boolean(document.getElementById('pubManuscript')?.getClientRects().length && !document.getElementById('pubSaveInputs')?.disabled && document.getElementById('pubExportEpub') && window.DampyAndroid && window.DampyProductionPDF)");
             ready = "true".equals(answer);
             if (!ready) SystemClock.sleep(500);
         } while (!ready && SystemClock.elapsedRealtime() < deadline);

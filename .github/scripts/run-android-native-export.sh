@@ -41,8 +41,12 @@ run_offline_phase() {
 run_offline_phase native-export
 adb shell am force-stop com.dampy.history
 run_offline_phase reopen
+adb shell am force-stop com.dampy.history
+run_offline_phase aplus-save
+adb shell am force-stop com.dampy.history
+run_offline_phase aplus-reopen
 echo "PASS: Offline editor, reader and story ZIP survived a process restart."
-for name in dampy-cold-copy.zip dampy-offline-qa.zip dampy-offline-qa.epub dampy-offline-qa.pdf "dampy-android-offline-copy.zip" dampy-android-export-qa.epub dampy-android-export-qa-6x9-no-bleed-interior.pdf dampy-android-export-qa-kdp-review.zip dampy-native-stream-fixture.zip; do
+for name in dampy-cold-copy.zip dampy-offline-qa.zip dampy-offline-qa.epub dampy-offline-qa.pdf "dampy-android-offline-copy.zip" dampy-android-export-qa.epub dampy-android-export-qa-6x9-no-bleed-interior.pdf dampy-android-export-qa-kdp-review.zip dampy-native-stream-fixture.zip dampy-aplus-offline-fixture.zip; do
   remote="$(adb shell find /sdcard/Download /sdcard/Documents -type f -name "$name" 2>/dev/null | tr -d '\r' | head -n 1 || true)"
   test -n "$remote" || { echo "DocumentsUI did not persist $name in shared storage"; adb shell ls -la /sdcard/Download /sdcard/Documents || true; capture_failure; exit 1; }
   adb pull "$remote" "$out/$name"
@@ -109,4 +113,16 @@ with ZipFile(base/"dampy-native-stream-fixture.zip") as streamed:
     expected=bytes((i*31+7)&255 for i in range(256))*(16*1024*1024//256)
     assert len(actual)==len(expected) and hashlib.sha256(actual).digest()==hashlib.sha256(expected).digest()
 print("PASS: Android persisted the exact 16 MiB streaming payload.")
+with ZipFile(base/"dampy-aplus-offline-fixture.zip") as restored:
+    assert restored.testzip() is None
+    specs=json.loads(restored.read("Image_Specs_and_Alt_Text.json"))
+    assert len(specs)==12
+    assert {a["alt"] for a in specs}=={f"Synthetic illustration {i}" for i in range(12)}
+    assert {a["file"] for a in specs}==set(restored.namelist())-{"Image_Specs_and_Alt_Text.json"}
+    for a in specs:
+        i=int(a["alt"].split()[-1])
+        assert a["module"]==1+i//3 and a["width"]==980 and a["height"]==720
+        img=restored.read(a["file"])
+        assert len(img)==a["bytes"] and len(img)<2000000 and img.startswith(b"\xff\xd8")
+print("PASS: Android offline force-stop/relaunch preserved A+ draft and exported all 12 images with their metadata.")
 PY
