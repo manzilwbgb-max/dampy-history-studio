@@ -5,7 +5,8 @@ APK="$1"
 PKG=com.dampy.history
 OUT=smoke-test
 mkdir -p "$OUT"
-adb install -r "$APK"
+# Fail on existing installations so stale drafts cannot mask a clean-install regression.
+adb install "$APK"
 
 app_running() {
   local p

@@ -1,6 +1,9 @@
 package com.dampy.history;
 
 import android.app.AlertDialog;
+import android.animation.ValueAnimator;
+import android.os.Build;
+import android.provider.Settings;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -118,6 +121,13 @@ final class StudioLibrary {
                 primary?shape(GOLD,0):shape(PANEL,LINE),null));
         t.setOnClickListener(v->action.run());
         t.setFocusable(true);
+        t.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host,
+                    android.view.accessibility.AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host,info);
+                info.setClassName(android.widget.Button.class.getName());
+            }
+        });
         return t;
     }
     private Drawable drawable(int id,int color) {
@@ -219,7 +229,7 @@ final class StudioLibrary {
         content.addView(hero,MATCH_PARENT,dp(height));
         ImageView image=new ImageView(app);
         image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        image.setContentDescription(edition.optString("title"));
+        image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         hero.addView(image,MATCH_PARENT,MATCH_PARENT);
         image.setImageResource(R.drawable.qa_harbour);
         if(!book.sample)picture(image,ReviewBook.COVER,null);
@@ -232,6 +242,7 @@ final class StudioLibrary {
         section(details,book.sample?"SYNTHETIC SAMPLE":"YOUR SAVED EDITION");
         space(details,7);
         TextView title=heading(edition.optString("title"),app.getResources().getConfiguration().screenWidthDp<360?29:34);
+        if(Build.VERSION.SDK_INT>=28)title.setAccessibilityHeading(true);
         title.setMaxLines(3);
         title.setEllipsize(android.text.TextUtils.TruncateAt.END);
         details.addView(title);
@@ -244,12 +255,32 @@ final class StudioLibrary {
         space(intro,16);
         LinearLayout actions=stack(true);
         int last=Math.min(chapters.length()-1,prefs.getInt("section",0));
+        hero.setOnClickListener(v->read(last,true));
+        hero.setFocusable(true);
+        hero.setContentDescription((last>0?"Continue ":"Read book: ")+edition.optString("title"));
+        hero.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override public void onInitializeAccessibilityNodeInfo(View host,
+                    android.view.accessibility.AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host,info);
+                info.setClassName(android.widget.Button.class.getName());
+            }
+        });
         String stem=book.sample?"dampy-offline-qa":MainActivity.sanitizeFileName(edition.optString("title"));
         if(stem.length()>54)stem=stem.substring(0,54);
         final String filename=stem;
-        padRow(actions,button(last>0?"Continue":"Read book",R.drawable.dampy_book,true,()->read(last)),
+        padRow(actions,button(last>0?"Continue":"Read book",R.drawable.dampy_book,true,()->read(last,true)),
                 button("Book ZIP",R.drawable.dampy_save,false,()->app.saveEdition(book,null,filename+".zip","application/zip")));
         intro.addView(actions);
+        if(last>0){
+            JSONObject saved=chapters.optJSONObject(last);
+            if(saved!=null){
+                space(intro,8);
+                TextView resume=label("Continue at "+saved.optString("title"),13,SOFT);
+                resume.setMaxLines(2);
+                resume.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                intro.addView(resume);
+            }
+        }
         space(intro,10);
         LinearLayout formats=stack(true);
         padRow(formats,button("Kindle EPUB",0,false,()->app.saveEdition(book,ReviewBook.EPUB,filename+".epub","application/epub+zip")),
@@ -310,7 +341,13 @@ final class StudioLibrary {
         new AlertDialog.Builder(app).setTitle("Chapters & sources").setItems(names,(dialog,index)->read(index))
                 .setNegativeButton("Close",null).show();
     }
-    private void read(int index) {
+    private boolean allowOpeningMotion() {
+        if(Build.VERSION.SDK_INT>=26)return ValueAnimator.areAnimatorsEnabled();
+        return Settings.Global.getFloat(app.getContentResolver(),
+                Settings.Global.ANIMATOR_DURATION_SCALE,1f)>0f;
+    }
+    private void read(int index) { read(index,false); }
+    private void read(int index, boolean fromCover) {
         reading=true;
         discovering=false;
         JSONObject section=chapters.optJSONObject(index);
@@ -321,12 +358,30 @@ final class StudioLibrary {
         LinearLayout sizes=stack(true);
         TextView indexLabel=label("SECTION  "+(index+1)+" / "+chapters.length(),12,GOLD);
         weight(sizes,indexLabel);
-        sizes.addView(button(" A− ",0,false,()->resize(-2)));
+        TextView smaller=button(" A− ",0,false,()->resize(-2));
+        smaller.setContentDescription("Decrease reading text size");
+        sizes.addView(smaller);
         sizes.addView(new View(app),dp(6),1);
-        sizes.addView(button(" A+ ",0,false,()->resize(2)));
+        TextView larger=button(" A+ ",0,false,()->resize(2));
+        larger.setContentDescription("Increase reading text size");
+        sizes.addView(larger);
         content.addView(sizes);
-        space(content,16);
-        content.addView(heading(section.optString("title").replaceFirst("^\\d+ · ",""),28));
+        space(content,10);
+        // Section position only. This intentionally makes no claim about pages read.
+        android.widget.ProgressBar sectionPosition=new android.widget.ProgressBar(
+                app,null,android.R.attr.progressBarStyleHorizontal);
+        sectionPosition.setMax(chapters.length());
+        sectionPosition.setProgress(index+1);
+        sectionPosition.setProgressTintList(ColorStateList.valueOf(GOLD));
+        sectionPosition.setProgressBackgroundTintList(ColorStateList.valueOf(LINE));
+        // The nearby text already announces the position; do not repeat it in TalkBack.
+        sectionPosition.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        content.addView(sectionPosition,MATCH_PARENT,dp(4));
+        space(content,18);
+        TextView sectionTitle=heading(section.optString("title").replaceFirst("^\\d+ · ",""),28);
+        if(Build.VERSION.SDK_INT>=28)sectionTitle.setAccessibilityHeading(true);
+        sectionTitle.setIncludeFontPadding(true);
+        content.addView(sectionTitle);
         space(content,20);
         JSONArray pictures=section.optJSONArray("pictures");
         if(pictures!=null && pictures.length()>0){
@@ -352,6 +407,7 @@ final class StudioLibrary {
             space(content,18);
         }
         body=heading(section.optString("text"),prefs.getInt("font",19));
+        body.setIncludeFontPadding(true);
         body.setLineSpacing(dp(4),1.10f);
         body.setTextIsSelectable(true);
         content.addView(body);
@@ -362,6 +418,15 @@ final class StudioLibrary {
         padRow(foot,button(index==0?"Library":"‹  Previous",0,false,()->{if(index==0)home();else read(index-1);}),
                 button(end?"Finish":"Next  ›",0,true,()->{if(end)home();else read(index+1);}));
         root.addView(foot);
+        // Preserve the established cover-to-reader flow. Only the first opening
+        // gets a short reveal; navigation and reduced-motion opens stay instant.
+        android.view.accessibility.AccessibilityManager a11y=app.getSystemService(
+                android.view.accessibility.AccessibilityManager.class);
+        if(fromCover && allowOpeningMotion() && (a11y==null || !a11y.isTouchExplorationEnabled())){
+            content.setAlpha(.88f);
+            content.setTranslationY(dp(8));
+            content.animate().alpha(1f).translationY(0f).setDuration(160).start();
+        }
     }
     private void showPlate(ImageView view,TextView caption,JSONArray pictures,int delta) {
         int current=caption.getTag()==null ? 0 : (int)caption.getTag();

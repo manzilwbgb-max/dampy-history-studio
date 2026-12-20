@@ -11,7 +11,62 @@ const externalWarnings = [];
 page.on('pageerror', e => errors.push(e.message));
 page.on('console', m => { if (m.type() === 'error') externalWarnings.push(m.text()); });
 
+// Exercise the old text-only format and a failed database read in an isolated profile.
+async function checkDraftUpgrade() {
+  const context=await browser.newContext();
+  const draft=await context.newPage();
+  const ready=()=>draft.waitForFunction(()=>!document.getElementById('pubSaveInputs').disabled);
+  try {
+    await draft.goto('http://127.0.0.1:8080/');
+    await ready();
+    await draft.evaluate(()=>localStorage.setItem('dampy_pub_inputs',JSON.stringify({
+      manuscript:'Previous draft',aplus:'Previous A+ copy',references:'1 | Archive | https://example.org/'
+    })));
+    await draft.reload();
+    await ready();
+    await draft.evaluate(()=>{
+      const field=id=>document.getElementById(id);
+      if(field('pubManuscript').value!=='Previous draft'||field('pubAplusCopy').value!=='Previous A+ copy')
+        throw Error('Legacy publishing inputs were lost');
+      field('pubManuscript').value='Latest synthetic draft';
+      field('pubSaveInputs').click();
+    });
+    await ready();
+    await draft.reload();
+    await ready();
+    if(await draft.locator('#pubManuscript').inputValue()!=='Latest synthetic draft')
+      throw Error('The newer draft was not restored');
+    // A transient read failure must never let the older fallback overwrite the saved version.
+    await draft.addInitScript(()=>{
+      const get=IDBObjectStore.prototype.get;
+      IDBObjectStore.prototype.get=function(key){
+        if(this.name==='drafts'&&key==='current')throw Error('Simulated read failure');
+        return get.call(this,key);
+      };
+    });
+    await draft.reload();
+    await ready();
+    await draft.evaluate(async()=>{
+      const text=document.getElementById('pubManuscript');
+      if(text.value!=='Previous draft')throw Error('Legacy fallback missing');
+      text.value='Do not overwrite';
+      await pubSaveLocal();
+      if(!document.getElementById('toast').textContent.includes('could not be opened'))
+        throw Error('Unsafe save allowed after a failed draft read');
+    });
+    const reopened=await context.newPage();
+    await reopened.goto('http://127.0.0.1:8080/');
+    await reopened.waitForFunction(()=>!document.getElementById('pubSaveInputs').disabled);
+    if(await reopened.locator('#pubManuscript').inputValue()!=='Latest synthetic draft')
+      throw Error('A read failure destroyed a previously saved draft');
+    console.log('PASS: Legacy publishing draft upgrade and failed-read protection.');
+  } finally {
+    await context.close();
+  }
+}
+
 try {
+  await checkDraftUpgrade();
   await page.goto('http://127.0.0.1:8080/', { waitUntil: 'networkidle', timeout: 60000 });
   await page.route('https://www.googleapis.com/books/v1/volumes?*', route=>route.fulfill({
     status:200,headers:{'Access-Control-Allow-Origin':'*'},json:{items:[{id:'qa-catalogue',volumeInfo:{title:'QA History Catalogue Result'}}]}
@@ -215,6 +270,7 @@ try {
     return out;
   });
   const files=testPlates.map((uri,i)=>({name:'QA_TEST_ONLY_plate_'+String(i+1).padStart(2,'0')+'.jpg',mimeType:'image/jpeg',buffer:Buffer.from(uri.split(',')[1],'base64')}));
+  await fs.writeFile(path.join(out,'qa-plate.jpg'),files[0].buffer);
   const tiny=await page.evaluate(() => {
     const c=document.createElement('canvas');c.width=120;c.height=120;return c.toDataURL('image/jpeg');
   });

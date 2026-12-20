@@ -31,6 +31,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Baseline security audit
         run: python3 .github/scripts/security-qa.py
@@ -116,16 +118,19 @@ jobs:
           rm -f "$signed"
 
       - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
         with:
           name: dampy-history-apk
           path: dampy-history.apk
           if-no-files-found: error
 
       - name: Build Android-native export tests
+        if: github.event_name != 'pull_request'
         working-directory: android
         run: ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest
 
       - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
         with:
           name: android-native-export-test-apks
           path: |
@@ -139,15 +144,33 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/download-artifact@v4
+        if: github.event_name != 'pull_request'
         with:
           name: dampy-history-apk
 
       - uses: actions/download-artifact@v4
+        if: github.event_name != 'pull_request'
         with:
           name: android-native-export-test-apks
           path: native-test-apks
+
+      # PR builds stay on their runners. Never transfer an APK or saved book via artifacts.
+      - uses: actions/setup-java@v4
+        if: github.event_name == 'pull_request'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build local emulator inputs for the pull request
+        if: github.event_name == 'pull_request'
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon assembleRelease assembleDebug assembleDebugAndroidTest
+          cp app/build/outputs/apk/release/app-release.apk ../dampy-history.apk
+          ln -s android/app/build/outputs/apk ../native-test-apks
 
       - name: Enable KVM
         run: |
@@ -169,7 +192,7 @@ jobs:
           script: bash .github/scripts/run-android-native-export.sh dampy-history.apk native-test-apks/debug/app-debug.apk native-test-apks/androidTest/debug/app-debug-androidTest.apk
 
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && github.event_name != 'pull_request'
         with:
           name: emulator-smoke-test
           path: smoke-test/
