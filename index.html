@@ -3773,7 +3773,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
     }
     async function pubStoryIndex(p,meta,ready,review,aplusFiles,files){
       const required=['01_KINDLE/Book.epub','01_KINDLE/Front_Cover.jpg','02_PAPERBACK/Interior_6x9_No_Bleed.pdf','02_PAPERBACK/Cover_Full_Wrap.pdf',
-        '03_HARDCOVER/Interior_6x9_No_Bleed.pdf','03_HARDCOVER/Cover_Full_Wrap.pdf','04_A_PLUS/Copy.txt','04_A_PLUS/Image_Specs_and_Alt_Text.json',
+        '03_HARDCOVER/Interior_6x9_No_Bleed.pdf','03_HARDCOVER/Cover_Full_Wrap.pdf','04_A_PLUS/Copy.txt',
         '05_METADATA/Book_Metadata.json','05_METADATA/KDP_Description.html','05_METADATA/Bibliography.json','05_METADATA/Illustration_Credits.json','PACKAGE_REVIEW.json'];
       const paths=new Set(), portablePaths=new Set();
       function addStoryPath(name){
@@ -3788,9 +3788,18 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       }
       for(const item of files) addStoryPath(item.name);
       if(required.some(name=>!paths.has(name))||!aplusFiles.length)throw Error('One or more edition files are missing from this story ZIP.');
+      // Build the A+ files and ordered alt-text index from the same prepared images.
+      // An incomplete image must stop the export before it replaces the offline book.
+      const artwork=aplusFiles.map(({file,data,bytes,alt})=>{
+        if(!(data instanceof Uint8Array)||!data.byteLength||data.byteLength!==bytes||!String(alt||'').trim())
+          throw Error('Incomplete A+ artwork or alt text: '+file);
+        return {name:'04_A_PLUS/'+file,data};
+      });
       const chapterCount=pubSplitChapters(p.manuscript).length;
       const photoCount=ready.plates.length;
       const extra=[
+        ...artwork,
+        {name:'04_A_PLUS/Image_Specs_and_Alt_Text.json',data:JSON.stringify(aplusFiles.map(({data,...rest})=>rest),null,2)},
         ...revenueAuditFiles(meta.title),
         {name:'00_START_HERE/Read_Me_First.txt',data:[
           'DAMPY | COMPLETE STORY REVIEW PACKAGE — '+meta.title,
@@ -4038,8 +4047,6 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         files.push({name:'05_METADATA/KDP_Description.html',data:meta.descriptionHtml});
         files.push({name:'05_METADATA/Bibliography.json',data:JSON.stringify(pubParseSources(p.references,pubSplitChapters(p.manuscript),true).all,null,2)});
         files.push({name:'05_METADATA/Illustration_Credits.json',data:JSON.stringify(ready.plates.map(({caption,origin,credit,name})=>({caption,origin,credit,name})),null,2)});
-        aplusFiles.forEach(({file,data})=>files.push({name:'04_A_PLUS/'+file,data}));
-        files.push({name:'04_A_PLUS/Image_Specs_and_Alt_Text.json',data:JSON.stringify(aplusFiles.map(({data,...rest})=>rest),null,2)});
         report('Step 5 of 5: Checking file hashes and packaging the ZIP…');
         const bundleIndex=await pubStoryIndex(p,meta,ready,review,aplusFiles,files);
         files.push({name:'00_START_HERE/FILE_MANIFEST.json',data:JSON.stringify(bundleIndex,null,2)});

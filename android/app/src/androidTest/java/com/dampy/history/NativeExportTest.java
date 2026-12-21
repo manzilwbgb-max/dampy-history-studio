@@ -42,8 +42,8 @@ public class NativeExportTest {
                 checkAplusDraft(screen,dev,"aplus-reopen".equals(phase));
                 return;
             }
-            // CI runs the second phase in a new process, with the same app data.
-            if ("reopen".equals(InstrumentationRegistry.getArguments().getString("dampyPhase"))) {
+            // Each phase starts in a new process with the same app data.
+            if ("reopen".equals(phase)) {
                 checkColdReopen(screen, dev);
                 return;
             }
@@ -124,61 +124,6 @@ public class NativeExportTest {
             saveInDownloads(dev, "6 x 9 print interior");
             waitForPersistedExports(5);
 
-            assertEquals("\"started\"",eval(screen, """
-                (() => {
-                  window.__dampyQaBundle='preparing';
-                  (async()=>{
-                    const set=(id,v)=>{document.getElementById(id).value=v;};
-                    const check=id=>{document.getElementById(id).checked=true;};
-                    const source=pubPlateAssets[0].data;
-                    const sentence='This synthetic book validates native export without private manuscripts, live cover artwork, or retailer access. ';
-                    const chapterBody=Array.from({length:12},()=>sentence.repeat(24)).join('\\n\\n');
-                    set('pubManuscript',Array.from({length:6},(_,i)=>'Chapter '+(i+1)+': Android bundle '+(i+1)+'\\n\\n'+chapterBody).join('\\n\\n'));
-                    set('pubReferences',pubSplitChapters(pubReadInputs().manuscript).map((c,i)=>(i+1)+' | Synthetic bibliography '+i+' | https://example.org/native-fixture/'+i).join('\\n'));
-                    set('pubPlateTarget','60');
-                    set('pubHcWidth','13.800');set('pubHcHeight','10.400');
-                    set('pubAplusCopy','Synthetic sample used only for verifying an illustrated editorial layout.');
-                    pubPlateAssets.splice(0,pubPlateAssets.length,...Array.from({length:60},(_,i)=>({
-                      name:'bundle-qa-'+i+'.jpg',data:source,width:1500,height:1000,type:'image/jpeg',
-                      caption:'Test plate '+(i+1),origin:'original',credit:'Synthetic format test only'
-                    })));
-                    pubAplusAssets.splice(0,pubAplusAssets.length,{name:'test-aplus.jpg',data:source,layout:'overlay',module:'1',alt:'A synthetic illustration for Android bundle format testing'});
-                    const coverCanvas=document.createElement('canvas');
-                    coverCanvas.width=1600;coverCanvas.height=2560;
-                    const coverContext=coverCanvas.getContext('2d');
-                    coverContext.fillStyle='#304458';
-                    coverContext.fillRect(0,0,coverCanvas.width,coverCanvas.height);
-                    pubRequireKindleCoverResolution(coverCanvas.width,coverCanvas.height);
-                    pubCoverDataUrl=coverCanvas.toDataURL('image/jpeg',0.93);
-                    check('pubPrintRights');check('pubIllustratedEpub');check('pubAplusReviewed');
-                    const p=pubReadInputs(),interior=await DampyProductionPDF.build(pubCheckedPrintConfig(p,true)),pages=Math.ceil(interior.pageCount/2)*2;
-                    if(pages<75||pages>550)throw Error('Synthetic page count outside the hardcover fixture: '+pages);
-                    for(const [id,w,h] of [['pubPaperbackCoverPdf',12.25+pubSpineWidth({...p,pages}),9.25],['pubHardcoverCoverPdf',p.hcW,p.hcH]]){
-                      const pdf=await PDFLib.PDFDocument.create();pdf.addPage([w*72,h*72]);
-                      const files=new DataTransfer();
-                      files.items.add(new File([await pdf.save()],'fixture-only.pdf',{type:'application/pdf'}));
-                      document.getElementById(id).files=files.files;
-                    }
-                    set('pubStoryDescription','A synthetic history story used to test a single KDP review package on Android.');
-                    set('pubStoryKeywords','ancient history\\narchaeology sources\\nhistory illustration');
-                    check('pubWrapReviewed');
-                    const storyAck=document.getElementById('pubStoryReady');storyAck.checked=true;storyAck.dispatchEvent(new Event('change',{bubbles:true}));
-                    window.__dampyQaBundle='ready';
-                  })().catch(e=>{window.__dampyQaBundle='fixture error: '+e.message;});
-                  return 'started';
-                })()
-                """));
-            long prepareUntil=SystemClock.elapsedRealtime()+240_000;
-            String state;
-            do {
-                state=eval(screen,"window.__dampyQaBundle");
-                if(!"\"preparing\"".equals(state))break;
-                SystemClock.sleep(1_000);
-            } while(SystemClock.elapsedRealtime()<prepareUntil);
-            assertEquals("Android full bundle fixture did not prepare","\"ready\"",state);
-            eval(screen,"document.getElementById('pubExportReviewBundle').click(); true");
-            saveInDownloads(dev, "full KDP review ZIP");
-            waitForPersistedExports(6);
             eval(screen, """
                 (() => {
                   const data=new Uint8Array(16*1024*1024);
@@ -188,23 +133,70 @@ public class NativeExportTest {
                 })()
                 """);
             saveInDownloads(dev, "16 MB streamed export");
-            waitForPersistedExports(7);
-            // Confirm that a second ZIP download is the same review package, not a reconstruction.
-            dev.pressBack();
-            assertTrue(dev.wait(Until.hasObject(By.text("Dampy Android Export QA")),20_000));
-            screen.recreate();
-            assertTrue("Saved package did not reopen offline",tapFresh(dev,20_000,By.text("Read book")));
-            assertTrue("Wrong chapter after reopen",dev.wait(Until.hasObject(By.textContains("Android bundle 1")),15_000));
-            assertTrue(dev.wait(Until.hasObject(By.desc("Test plate 1")),15_000));
-            assertTrue(tapFresh(dev,10_000,By.text("Next illustration")));
-            assertTrue(dev.wait(Until.hasObject(By.desc("Test plate 2")),15_000));
-            assertTrue(tapFresh(dev,10_000,By.text("Previous illustration")));
-            assertTrue(dev.wait(Until.hasObject(By.desc("Test plate 1")),15_000));
-            assertTrue(tapFresh(dev,10_000,By.text("‹  Library")));
-            assertTrue(tapFresh(dev,10_000,By.text("Book ZIP")));
-            saveInDownloads(dev,"offline copy of the last complete ZIP", "dampy-android-offline-copy.zip");
-            waitForPersistedExports(8);
+            waitForPersistedExports(6);
         }
+    }
+
+    private static void exportRestoredBook(ActivityScenario<MainActivity> screen, UiDevice dev) throws Exception {
+        assertEquals("\"started\"",eval(screen, """
+            (() => {
+              window.__dampyQaBundle='preparing';
+              (async()=>{
+                state.pkg.title='Dampy Android Export QA'; state.pkg.author='Test fixture';
+                const check=id=>{document.getElementById(id).checked=true;};
+                // Only the print assets and explicit owner confirmations need reattaching.
+                document.getElementById('pubPlateProvenance').value='Synthetic format fixture only.';
+                const plate=document.createElement('canvas');plate.width=1500;plate.height=1000;
+                const ink=plate.getContext('2d');
+                ink.fillStyle='#d8c9a6';ink.fillRect(0,0,1500,1000);
+                ink.fillStyle='#2f3d46';ink.fillRect(120,110,750,550);
+                const source=plate.toDataURL('image/jpeg',.93);
+                pubPlateAssets.splice(0,pubPlateAssets.length,...Array.from({length:60},(_,i)=>({
+                  name:'bundle-qa-'+i+'.jpg',data:source,width:1500,height:1000,type:'image/jpeg',
+                  caption:'Test plate '+(i+1),origin:'original',credit:'Synthetic format test only'
+                })));
+                check('pubPrintRights');check('pubIllustratedEpub');check('pubAplusReviewed');
+                const p=pubReadInputs(),interior=await DampyProductionPDF.build(pubCheckedPrintConfig(p,true)),pages=Math.ceil(interior.pageCount/2)*2;
+                if(pages<75||pages>550)throw Error('Synthetic page count outside the hardcover fixture: '+pages);
+                for(const [id,w,h] of [['pubPaperbackCoverPdf',12.25+pubSpineWidth({...p,pages}),9.25],['pubHardcoverCoverPdf',p.hcW,p.hcH]]){
+                  const pdf=await PDFLib.PDFDocument.create();pdf.addPage([w*72,h*72]);
+                  const files=new DataTransfer();
+                  files.items.add(new File([await pdf.save()],'fixture-only.pdf',{type:'application/pdf'}));
+                  document.getElementById(id).files=files.files;
+                }
+                check('pubWrapReviewed');
+                const storyAck=document.getElementById('pubStoryReady');storyAck.checked=true;storyAck.dispatchEvent(new Event('change',{bubbles:true}));
+                window.__dampyQaBundle='ready';
+              })().catch(e=>{window.__dampyQaBundle='fixture error: '+e.message;});
+              return 'started';
+            })()
+            """));
+        long prepareUntil=SystemClock.elapsedRealtime()+240_000;
+        String state;
+        do {
+            state=eval(screen,"window.__dampyQaBundle");
+            if(!"\"preparing\"".equals(state))break;
+            SystemClock.sleep(1_000);
+        } while(SystemClock.elapsedRealtime()<prepareUntil);
+        assertEquals("Android full bundle fixture did not prepare","\"ready\"",state);
+        eval(screen,"document.getElementById('pubExportReviewBundle').click(); true");
+        saveInDownloads(dev, "full KDP review ZIP");
+        waitForPersistedExports(1);
+        // Confirm that a second ZIP download is the same review package, not a reconstruction.
+        dev.pressBack();
+        assertTrue(dev.wait(Until.hasObject(By.text("Dampy Android Export QA")),20_000));
+        screen.recreate();
+        assertTrue("Saved package did not reopen offline",tapFresh(dev,20_000,By.text("Read book")));
+        assertTrue("Wrong chapter after reopen",dev.wait(Until.hasObject(By.textContains("Android bundle 1")),15_000));
+        assertTrue(dev.wait(Until.hasObject(By.desc("Test plate 1")),15_000));
+        assertTrue(tapFresh(dev,10_000,By.text("Next illustration")));
+        assertTrue(dev.wait(Until.hasObject(By.desc("Test plate 2")),15_000));
+        assertTrue(tapFresh(dev,10_000,By.text("Previous illustration")));
+        assertTrue(dev.wait(Until.hasObject(By.desc("Test plate 1")),15_000));
+        assertTrue(tapFresh(dev,10_000,By.text("‹  Library")));
+        assertTrue(tapFresh(dev,10_000,By.text("Book ZIP")));
+        saveInDownloads(dev,"offline copy of the last complete ZIP", "dampy-android-offline-copy.zip");
+        waitForPersistedExports(2);
     }
 
     private static void checkColdReopen(ActivityScenario<MainActivity> screen, UiDevice dev) throws Exception {
@@ -219,11 +211,16 @@ public class NativeExportTest {
         assertTrue(tapFresh(dev,10_000,By.text("Book ZIP")));
         saveInDownloads(dev,"cold-start copy of the saved book","dampy-cold-copy.zip");
         waitForPersistedExports(1);
+        assertTrue(tapFresh(dev,10_000,By.text("Kindle EPUB")));
+        saveInDownloads(dev,"offline Kindle from the saved book","dampy-cold-copy.epub");
+        waitForPersistedExports(2);
+        assertTrue(tapFresh(dev,10_000,By.text("Print PDF")));
+        saveInDownloads(dev,"offline PDF from the saved book","dampy-cold-copy.pdf");
+        waitForPersistedExports(3);
         assertTrue(tapFresh(dev,10_000,By.text("Studio")));
         awaitEditor(screen);
-        // The explicit local save precedes the separate, larger export fixture.
-        assertEquals("Saved editor text lost after process restart","true",eval(screen,
-                "document.getElementById('pubManuscript').value.endsWith(' An offline edit.')"));
+        assertEquals("Saved book draft missing on second restart","true",eval(screen,
+                "pubReadInputs().manuscript.includes('Android bundle 6') && pubAplusAssets.length===12 && !!pubCoverDataUrl"));
     }
 
 
@@ -233,6 +230,8 @@ public class NativeExportTest {
         awaitEditor(screen);
         eval(screen,"document.querySelector('[data-tab=\"production\"]').click(); true");
         if (!reopen) {
+            assertEquals("Saved editor text lost after process restart","true",eval(screen,
+                    "document.getElementById('pubManuscript').value.endsWith(' An offline edit.')"));
             assertEquals("true",eval(screen, """
                 (() => {
                   const can=document.createElement('canvas');can.width=980;can.height=720;
@@ -247,7 +246,13 @@ public class NativeExportTest {
                   (async()=>{
                     const jpg=()=>new Promise(r=>can.toBlob(r,'image/jpeg',.9));
                     const choose=(id,dt)=>{const node=document.getElementById(id);node.files=dt.files;node.dispatchEvent(new Event('change',{bubbles:true}));};
-                    const cover=new DataTransfer();cover.items.add(new File([await jpg()],'cover.jpg',{type:'image/jpeg'}));
+                    const coverCanvas=document.createElement('canvas');
+                    coverCanvas.width=1600;coverCanvas.height=2560;
+                    const coverContext=coverCanvas.getContext('2d');
+                    coverContext.fillStyle='#304458';
+                    coverContext.fillRect(0,0,coverCanvas.width,coverCanvas.height);
+                    const coverJpg=await new Promise(r=>coverCanvas.toBlob(r,'image/jpeg',.93));
+                    const cover=new DataTransfer();cover.items.add(new File([coverJpg],'cover.jpg',{type:'image/jpeg'}));
                     choose('pubCoverUpload',cover);
                     let weight=0;
                     const imports=new DataTransfer();
@@ -267,9 +272,16 @@ public class NativeExportTest {
             assertEquals("true",eval(screen, """
                 (() => {
                   localStorage.setItem('dampy_pub_inputs',JSON.stringify({manuscript:'Legacy fixture untouched'}));
-                  document.getElementById('pubManuscript').value='Illustrated cold-start fixture';
+                  const set=(id,v)=>{document.getElementById(id).value=v;};
+                  const sentence='This synthetic book validates native export without private manuscripts, live cover artwork, or retailer access. ';
+                  const chapterBody=Array.from({length:12},()=>sentence.repeat(24)).join('\\n\\n');
+                  set('pubManuscript',Array.from({length:6},(_,i)=>'Chapter '+(i+1)+': Android bundle '+(i+1)+'\\n\\n'+chapterBody).join('\\n\\n'));
+                  set('pubReferences',pubSplitChapters(pubReadInputs().manuscript).map((c,i)=>(i+1)+' | Synthetic bibliography '+i+' | https://example.org/native-fixture/'+i).join('\\n'));
+                  set('pubPlateTarget','60');
+                  set('pubHcWidth','13.800');set('pubHcHeight','10.400');
+                  set('pubStoryDescription','A synthetic history story used to test a single KDP review package on Android.');
+                  set('pubStoryKeywords','ancient history\\narchaeology sources\\nhistory illustration');
                   document.getElementById('pubAplusCopy').value='Synthetic A+ editorial layout.';
-                  document.getElementById('pubStoryDescription').value='Publishing draft retention fixture.';
                   if(!pubAplusAssets.every((a,i)=>a.name==='fixture-'+i+'.jpg'))return false;
                   for(const a of pubAplusAssets){
                     const i=Number(a.name.match(/[0-9]+/)[0]);
@@ -313,8 +325,9 @@ public class NativeExportTest {
             (() => {
               window.__aplusQa='checking';
               (async()=>{
-                if(document.getElementById('pubManuscript').value!=='Illustrated cold-start fixture'||
-                   document.getElementById('pubStoryDescription').value!=='Publishing draft retention fixture.'||
+                if(!pubReadInputs().manuscript.includes('Android bundle 6')||
+                   !pubReadInputs().references.includes('https://example.org/native-fixture/5')||
+                   !document.getElementById('pubStoryDescription').value.startsWith('A synthetic history story')||
                    document.getElementById('pubAplusCopy').value!=='Synthetic A+ editorial layout.'||
                    JSON.parse(localStorage.getItem('dampy_pub_inputs')).manuscript!=='Legacy fixture untouched')
                   throw Error('Draft text or old backup changed');
@@ -330,20 +343,13 @@ public class NativeExportTest {
                   if(a.layout!=='three'||a.module!==String(1+Math.floor(i/3))||a.alt!=='Synthetic illustration '+i)
                     throw Error('A+ module/alt text changed');
                 }
-                const assets=await pubPrepareAplus(document.getElementById('pubAplusCopy').value);
-                if(assets.length!==12)throw Error('Not all A+ assets prepared');
-                const metadata=assets.map(({data,...record})=>record);
-                const entries=assets.map(a=>({name:a.file,data:a.data}));
-                entries.push({name:'Image_Specs_and_Alt_Text.json',data:JSON.stringify(metadata)});
-                await saveBlob(createZipBlob(entries),'dampy-aplus-offline-fixture.zip');
-                window.__aplusQa='exported';
+                window.__aplusQa='verified';
               })().catch(e=>{window.__aplusQa='error: '+e.message;});
               return true;
             })()
             """));
-        saveInDownloads(dev,"restored A+ fixture ZIP");
-        waitForPersistedExports(1);
-        waitForJs(screen,"window.__aplusQa==='exported'");
+        waitForJs(screen,"window.__aplusQa==='verified'");
+        exportRestoredBook(screen,dev);
     }
 
     private static void waitForJs(ActivityScenario<MainActivity> screen,String truth) throws Exception {
