@@ -26,6 +26,11 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.RenderProcessGoneDetail;
+import android.widget.Button;
+import android.widget.ProgressBar;
+import android.widget.LinearLayout;
+import java.util.zip.ZipFile;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
@@ -58,6 +63,9 @@ public class MainActivity extends Activity {
     private static final String DEFAULT_BACKGROUND = "#0B0F17";
 
     private WebView webView;
+    private StudioLibrary library;
+    private boolean showingEditor;
+    private int screenGeneration;
     private static final String STAGED_EXPORT_PREFIX = "dampy-out-";
     private static final long STAGED_EXPORT_TTL = 24L * 60 * 60 * 1000;
     private File pendingFile;
@@ -79,12 +87,54 @@ public class MainActivity extends Activity {
         restorePendingExport(savedInstanceState);
         pruneStaleExports();
 
+        if (savedInstanceState != null && savedInstanceState.getBoolean("editor")) openEditor();
+        else showLibrary();
+    }
+
+    private void showLibrary() {
+        showingEditor=false;
+        int request=++screenGeneration;
+        LinearLayout loading=new LinearLayout(this);
+        loading.setGravity(android.view.Gravity.CENTER);
+        loading.addView(new ProgressBar(this));
+        setContentView(loading);
+        new Thread(() -> {
+            try {
+                ReviewBook book=ReviewBook.load(this);
+                runOnUiThread(() -> {
+                    if(request==screenGeneration && !isFinishing() && !isDestroyed())
+                        library=new StudioLibrary(this,book);
+                });
+            } catch(Exception failure){
+                runOnUiThread(() -> {
+                    if(request!=screenGeneration || isDestroyed())return;
+                    loading.removeAllViews();
+                    Button retry=new Button(this);
+                    retry.setText("Library unavailable · Open editor");
+                    retry.setOnClickListener(v->openEditor());
+                    loading.addView(retry);
+                });
+            }
+        },"DampyReadIndex").start();
+    }
+
+    void openEditor() {
+        if (showingEditor) return;
+        showingEditor=true;
+        screenGeneration++;
+        if(library!=null){library.release();library=null;}
         boolean debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
-        WebView.setWebContentsDebuggingEnabled(debuggable);
+        try {
+            WebView.setWebContentsDebuggingEnabled(debuggable);
+            webView=new WebView(this);
+        } catch(RuntimeException unavailable) {
+            showLongToast("Update Android System WebView to use the editor.");
+            showLibrary();
+            return;
+        }
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor(DEFAULT_BACKGROUND));
-        webView = new WebView(this);
         webView.setBackgroundColor(Color.parseColor(DEFAULT_BACKGROUND));
         root.addView(webView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -145,13 +195,12 @@ public class MainActivity extends Activity {
             }
         });
 
-        if (savedInstanceState == null || webView.restoreState(savedInstanceState) == null) {
-            webView.loadUrl(START_URL);
-        }
+        // Start at a known local document. A saved WebView back stack may contain a dead renderer.
+        webView.loadUrl(START_URL);
     }
 
     /** Keeps the page clear of the status bar and navigation bar (needed on Android 15+). */
-    private void applySystemBarPadding(View root) {
+    void applySystemBarPadding(View root) {
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             int left;
             int top;
@@ -186,19 +235,30 @@ public class MainActivity extends Activity {
                 retainedForRecreation = true;
             }
         }
-        if (webView != null) {
-            webView.saveState(outState);
-        }
+        outState.putBoolean("editor", showingEditor);
     }
 
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
-        } else {
-            super.onBackPressed();
+        if (library!=null && library.back()) return;
+        if (webView!=null) {
+            if(webView.canGoBack()){webView.goBack();return;}
+            closeEditor(webView,false);
+            showLibrary();
+            return;
         }
+        super.onBackPressed();
+    }
+
+    private void closeEditor(WebView view,boolean gone) {
+        webView=null;
+        if(pendingFilePicker!=null && !gone)pendingFilePicker.onReceiveValue(null);
+        pendingFilePicker=null;
+        synchronized(this){discardIncoming();}
+        if(view.getParent() instanceof ViewGroup)((ViewGroup)view.getParent()).removeView(view);
+        if(!gone)view.removeJavascriptInterface("DampyAndroid");
+        view.destroy();
     }
 
     @Override
@@ -208,11 +268,9 @@ public class MainActivity extends Activity {
             if (!retainedForRecreation || isFinishing()) deleteStaged(pendingFile);
             pendingFile = null;
         }
-        if (webView != null) {
-            webView.removeJavascriptInterface("DampyAndroid");
-            webView.destroy();
-            webView = null;
-        }
+        screenGeneration++;
+        if(library!=null)library.release();
+        if(webView!=null)closeEditor(webView,false);
         super.onDestroy();
     }
 
@@ -258,6 +316,8 @@ public class MainActivity extends Activity {
                 Log.e(TAG, "Could not write the selected export", e);
                 showLongToast("Could not finish saving the file. Check the destination and try again.");
             } finally {
+                if(complete && name.endsWith("-kdp-review.zip") && !ReviewBook.remember(this,staged))
+                    showLongToast("The file was saved. The offline library could not be refreshed.");
                 deleteStaged(staged);
                 synchronized (MainActivity.this) { copyingExport = false; }
             }
@@ -266,6 +326,30 @@ public class MainActivity extends Activity {
                 showLongToast("Saved " + name);
             }
         }, "DampyExportCopy").start();
+    }
+
+    void saveEdition(ReviewBook book,String entry,String filename,String mime) {
+        AndroidBridge bridge=new AndroidBridge();
+        if(!bridge.beginFile(filename,mime))return;
+        new Thread(() -> {
+            try(ZipFile zip=new ZipFile(book.archive);
+                InputStream input=entry==null?new FileInputStream(book.archive):zip.getInputStream(zip.getEntry(entry))) {
+                byte[] buffer=new byte[64*1024];
+                int count;
+                while((count=input.read(buffer))!=-1) {
+                    synchronized(MainActivity.this) {
+                        if(incomingFile==null)return;
+                        if(incomingBytes+count>MAX_EXPORT_BYTES)throw new IOException("Export too large");
+                        incomingFile.write(buffer,0,count);
+                        incomingBytes+=count;
+                    }
+                }
+                bridge.finishFile();
+            } catch(IOException e) {
+                bridge.abortFile();
+                showLongToast("Could not prepare this edition. Check available storage.");
+            }
+        },"DampyReadEdition").start();
     }
 
     private void deliverPickedFiles(int resultCode, Intent data) {
@@ -475,24 +559,38 @@ public class MainActivity extends Activity {
         @Override
         public void onPageFinished(WebView view, String url) {
             super.onPageFinished(view, url);
-            if (!START_URL.equals(url)) return;
-            // Android's accessibility dump may omit visible WebView text. Report only
-            // a fixed readiness marker, never any manuscript or user data.
+            if (webView!=view || !START_URL.equals(url)) return;
+            // The actual editor must be visible, not just a page title or a library fallback.
             view.evaluateJavascript(
-                    "(function(){const title=document.getElementById('dampySectionTitle');"
-                            + "const brand=document.querySelector('.dampy-wordmark');"
-                            + "return !!(title && brand && title.getClientRects().length"
-                            + " && brand.getClientRects().length"
-                            + " && title.textContent.trim()==='Publishing dashboard'"
-                            + " && brand.textContent.trim()==='DAMPY STUDIO');})()",
+                    "(function(){if(typeof switchTab!=='function')return false; switchTab('production');"
+                    + "const field=document.getElementById('pubManuscript');"
+                    + "return !!(field && field.getClientRects().length && window.DampyAndroid"
+                    + " && window.DampyProductionPDF && typeof pubExportReviewBundle==='function');})()",
                     result -> {
-                        if (!"true".equals(result) || !START_URL.equals(view.getUrl())) return;
+                        if (!"true".equals(result) || webView!=view) return;
                         view.postVisualStateCallback(1L, new WebView.VisualStateCallback() {
                             @Override public void onComplete(long requestId) {
-                                if (START_URL.equals(view.getUrl())) Log.i(TAG, "DAMPY_DASHBOARD_READY");
+                                if (webView==view && START_URL.equals(view.getUrl())) Log.i(TAG,"DAMPY_EDITOR_READY");
                             }
                         });
                     });
+        }
+
+        @Override
+        public boolean onRenderProcessGone(WebView view,RenderProcessGoneDetail detail) {
+            if(view==webView){
+                // Record provider details only. Never log manuscript text or URLs.
+                android.content.pm.PackageInfo provider=WebView.getCurrentWebViewPackage();
+                Log.e(TAG,"DAMPY_RENDERER_GONE crashed="+detail.didCrash()
+                        +" sdk="+Build.VERSION.SDK_INT+" provider="
+                        +(provider==null ? "unknown" : provider.packageName+" "+provider.versionName));
+                closeEditor(view,true);
+                if(!isFinishing() && !isDestroyed()){
+                    showLibrary();
+                    showLongToast("Editor closed. Update Android System WebView and reopen Studio.");
+                }
+            }
+            return true;
         }
 
         @Override

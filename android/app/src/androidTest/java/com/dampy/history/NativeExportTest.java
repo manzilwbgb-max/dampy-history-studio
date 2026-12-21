@@ -2,6 +2,7 @@ package com.dampy.history;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertNotNull;
 
 import android.os.SystemClock;
 import android.os.ParcelFileDescriptor;
@@ -33,17 +34,59 @@ public class NativeExportTest {
     private static final Pattern SAVE = Pattern.compile("^save$", Pattern.CASE_INSENSITIVE);
 
     @Test
-    public void generatedEpubAndPrintPdfReachAndroidDocumentPicker() throws Exception {
+    public void offlineStoryRoundTrip() throws Exception {
         UiDevice dev = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
         try (ActivityScenario<MainActivity> screen = ActivityScenario.launch(MainActivity.class)) {
-            long deadline = SystemClock.elapsedRealtime() + 45_000;
-            boolean ready = false;
-            do {
-                String answer = eval(screen, "Boolean(document.getElementById('pubExportEpub') && window.DampyAndroid && window.DampyProductionPDF)");
-                ready = "true".equals(answer);
-                if (!ready) SystemClock.sleep(500);
-            } while (!ready && SystemClock.elapsedRealtime() < deadline);
-            assertTrue("Bundled production WebView did not become ready", ready);
+            String phase=InstrumentationRegistry.getArguments().getString("dampyPhase");
+            if ("aplus-save".equals(phase) || "aplus-reopen".equals(phase)) {
+                checkAplusDraft(screen,dev,"aplus-reopen".equals(phase));
+                return;
+            }
+            // Each phase starts in a new process with the same app data.
+            if ("reopen".equals(phase)) {
+                checkColdReopen(screen, dev);
+                return;
+            }
+            assertTrue("Expected the built-in sample on a fresh install",
+                    dev.wait(Until.hasObject(By.text("The Test Harbour")),30_000));
+            assertTrue("Book cover must open the native reader",tapFresh(dev,30_000,By.descStartsWith("Read book: ")));
+            assertTrue(dev.wait(Until.hasObject(By.text("The survey")),15_000));
+            assertTrue("Font controls must be named",
+                    dev.wait(Until.hasObject(By.desc("Decrease reading text size")),10_000));
+            assertTrue("Increasing text size should not navigate away",
+                    tapFresh(dev,10_000,By.desc("Increase reading text size")));
+            assertTrue(dev.hasObject(By.text("The survey")));
+            assertTrue(tapFresh(dev,10_000,By.desc("Decrease reading text size")));
+            assertTrue(tapFresh(dev,10_000,By.textStartsWith("Next")));
+            assertTrue(dev.wait(Until.hasObject(By.text("The beacon")),15_000));
+            assertTrue(tapFresh(dev,10_000,By.text("‹  Library")));
+            assertTrue(dev.wait(Until.hasObject(By.text("Continue")),10_000));
+            assertTrue("Library should name the saved chapter",
+                    dev.wait(Until.hasObject(By.textContains("Continue at ")),10_000));
+            int saved=0;
+            for(String action:new String[]{"Book ZIP","Kindle EPUB","Print PDF"}){
+                assertTrue("Missing "+action,tapFresh(dev,10_000,By.text(action)));
+                saveInDownloads(dev,action);
+                waitForPersistedExports(++saved);
+            }
+            assertTrue(tapFresh(dev,10_000,By.text("Studio")));
+            awaitEditor(screen);
+            assertEquals("true",eval(screen, """
+                (() => {
+                  const input=document.getElementById('pubManuscript');
+                  input.value='Chapter 1: The survey\\n\\nA surveyor drew a quiet harbour on a test chart.';
+                  input.setRangeText(' An offline edit.',input.value.length,input.value.length);
+                  input.dispatchEvent(new Event('input',{bubbles:true}));
+                  document.getElementById('pubSaveInputs').click();
+                  return true;
+                })()
+                """));
+            waitForJs(screen,"document.getElementById('toast').textContent==='Publishing inputs saved on this device.' && !document.getElementById('pubSaveInputs').disabled");
+            dev.pressBack();
+            assertTrue("Could not reopen Studio",tapFresh(dev,20_000,By.text("Studio")));
+            awaitEditor(screen);
+            assertEquals("Offline edit was lost","true",eval(screen,
+                    "document.getElementById('pubManuscript').value.endsWith(' An offline edit.')"));
             String prepared = eval(screen, """
                 (() => {
                   state.pkg.title='Dampy Android Export QA'; state.pkg.author='Test fixture';
@@ -58,7 +101,7 @@ public class NativeExportTest {
             assertEquals("true",prepared);
             eval(screen,"document.getElementById('pubExportEpub').click(); true");
             saveInDownloads(dev, "Kindle EPUB");
-            waitForPersistedExports(1);
+            waitForPersistedExports(4);
 
             String plates = eval(screen, """
                 (() => {
@@ -79,57 +122,8 @@ public class NativeExportTest {
             assertEquals("12",plates);
             eval(screen,"document.getElementById('pubExportPrintInterior').click(); true");
             saveInDownloads(dev, "6 x 9 print interior");
-            waitForPersistedExports(2);
+            waitForPersistedExports(5);
 
-            assertEquals("\"started\"",eval(screen, """
-                (() => {
-                  window.__dampyQaBundle='preparing';
-                  (async()=>{
-                    const set=(id,v)=>{document.getElementById(id).value=v;};
-                    const check=id=>{document.getElementById(id).checked=true;};
-                    const source=pubPlateAssets[0].data;
-                    const sentence='This synthetic book validates native export without private manuscripts, live cover artwork, or retailer access. ';
-                    const chapterBody=Array.from({length:12},()=>sentence.repeat(24)).join('\\n\\n');
-                    set('pubManuscript',Array.from({length:6},(_,i)=>'Chapter '+(i+1)+': Android bundle '+(i+1)+'\\n\\n'+chapterBody).join('\\n\\n'));
-                    set('pubReferences',pubSplitChapters(pubReadInputs().manuscript).map((c,i)=>(i+1)+' | Synthetic bibliography '+i+' | https://example.org/native-fixture/'+i).join('\\n'));
-                    set('pubPlateTarget','60');
-                    set('pubHcWidth','13.800');set('pubHcHeight','10.400');
-                    set('pubAplusCopy','Synthetic sample used only for verifying an illustrated editorial layout.');
-                    pubPlateAssets.splice(0,pubPlateAssets.length,...Array.from({length:60},(_,i)=>({
-                      name:'bundle-qa-'+i+'.jpg',data:source,width:1500,height:1000,type:'image/jpeg',
-                      caption:'Test plate '+(i+1),origin:'original',credit:'Synthetic format test only'
-                    })));
-                    pubAplusAssets.splice(0,pubAplusAssets.length,{name:'test-aplus.jpg',data:source,layout:'overlay',module:'1',alt:'A synthetic illustration for Android bundle format testing'});
-                    pubCoverDataUrl=source;
-                    check('pubPrintRights');check('pubIllustratedEpub');check('pubAplusReviewed');
-                    const p=pubReadInputs(),interior=await DampyProductionPDF.build(pubCheckedPrintConfig(p,true)),pages=Math.ceil(interior.pageCount/2)*2;
-                    if(pages<75||pages>550)throw Error('Synthetic page count outside the hardcover fixture: '+pages);
-                    for(const [id,w,h] of [['pubPaperbackCoverPdf',12.25+pubSpineWidth({...p,pages}),9.25],['pubHardcoverCoverPdf',p.hcW,p.hcH]]){
-                      const pdf=await PDFLib.PDFDocument.create();pdf.addPage([w*72,h*72]);
-                      const files=new DataTransfer();
-                      files.items.add(new File([await pdf.save()],'fixture-only.pdf',{type:'application/pdf'}));
-                      document.getElementById(id).files=files.files;
-                    }
-                    set('pubStoryDescription','A synthetic history story used to test a single KDP review package on Android.');
-                    set('pubStoryKeywords','ancient history\\narchaeology sources\\nhistory illustration');
-                    check('pubWrapReviewed');
-                    const storyAck=document.getElementById('pubStoryReady');storyAck.checked=true;storyAck.dispatchEvent(new Event('change',{bubbles:true}));
-                    window.__dampyQaBundle='ready';
-                  })().catch(e=>{window.__dampyQaBundle='fixture error: '+e.message;});
-                  return 'started';
-                })()
-                """));
-            long prepareUntil=SystemClock.elapsedRealtime()+240_000;
-            String state;
-            do {
-                state=eval(screen,"window.__dampyQaBundle");
-                if(!"\"preparing\"".equals(state))break;
-                SystemClock.sleep(1_000);
-            } while(SystemClock.elapsedRealtime()<prepareUntil);
-            assertEquals("Android full bundle fixture did not prepare","\"ready\"",state);
-            eval(screen,"document.getElementById('pubExportReviewBundle').click(); true");
-            saveInDownloads(dev, "full KDP review ZIP");
-            waitForPersistedExports(3);
             eval(screen, """
                 (() => {
                   const data=new Uint8Array(16*1024*1024);
@@ -139,11 +133,242 @@ public class NativeExportTest {
                 })()
                 """);
             saveInDownloads(dev, "16 MB streamed export");
-            waitForPersistedExports(4);
+            waitForPersistedExports(6);
         }
     }
 
+    private static void exportRestoredBook(ActivityScenario<MainActivity> screen, UiDevice dev) throws Exception {
+        assertEquals("\"started\"",eval(screen, """
+            (() => {
+              window.__dampyQaBundle='preparing';
+              (async()=>{
+                state.pkg.title='Dampy Android Export QA'; state.pkg.author='Test fixture';
+                const check=id=>{document.getElementById(id).checked=true;};
+                // Only the print assets and explicit owner confirmations need reattaching.
+                document.getElementById('pubPlateProvenance').value='Synthetic format fixture only.';
+                const plate=document.createElement('canvas');plate.width=1500;plate.height=1000;
+                const ink=plate.getContext('2d');
+                ink.fillStyle='#d8c9a6';ink.fillRect(0,0,1500,1000);
+                ink.fillStyle='#2f3d46';ink.fillRect(120,110,750,550);
+                const source=plate.toDataURL('image/jpeg',.93);
+                pubPlateAssets.splice(0,pubPlateAssets.length,...Array.from({length:60},(_,i)=>({
+                  name:'bundle-qa-'+i+'.jpg',data:source,width:1500,height:1000,type:'image/jpeg',
+                  caption:'Test plate '+(i+1),origin:'original',credit:'Synthetic format test only'
+                })));
+                check('pubPrintRights');check('pubIllustratedEpub');check('pubAplusReviewed');
+                const p=pubReadInputs(),interior=await DampyProductionPDF.build(pubCheckedPrintConfig(p,true)),pages=Math.ceil(interior.pageCount/2)*2;
+                if(pages<75||pages>550)throw Error('Synthetic page count outside the hardcover fixture: '+pages);
+                for(const [id,w,h] of [['pubPaperbackCoverPdf',12.25+pubSpineWidth({...p,pages}),9.25],['pubHardcoverCoverPdf',p.hcW,p.hcH]]){
+                  const pdf=await PDFLib.PDFDocument.create();pdf.addPage([w*72,h*72]);
+                  const files=new DataTransfer();
+                  files.items.add(new File([await pdf.save()],'fixture-only.pdf',{type:'application/pdf'}));
+                  document.getElementById(id).files=files.files;
+                }
+                check('pubWrapReviewed');
+                const storyAck=document.getElementById('pubStoryReady');storyAck.checked=true;storyAck.dispatchEvent(new Event('change',{bubbles:true}));
+                window.__dampyQaBundle='ready';
+              })().catch(e=>{window.__dampyQaBundle='fixture error: '+e.message;});
+              return 'started';
+            })()
+            """));
+        long prepareUntil=SystemClock.elapsedRealtime()+240_000;
+        String state;
+        do {
+            state=eval(screen,"window.__dampyQaBundle");
+            if(!"\"preparing\"".equals(state))break;
+            SystemClock.sleep(1_000);
+        } while(SystemClock.elapsedRealtime()<prepareUntil);
+        assertEquals("Android full bundle fixture did not prepare","\"ready\"",state);
+        eval(screen,"document.getElementById('pubExportReviewBundle').click(); true");
+        saveInDownloads(dev, "full KDP review ZIP");
+        waitForPersistedExports(1);
+        // Confirm that a second ZIP download is the same review package, not a reconstruction.
+        dev.pressBack();
+        assertTrue(dev.wait(Until.hasObject(By.text("Dampy Android Export QA")),20_000));
+        screen.recreate();
+        assertTrue("Saved package did not reopen offline",tapFresh(dev,20_000,By.text("Read book")));
+        assertTrue("Wrong chapter after reopen",dev.wait(Until.hasObject(By.textContains("Android bundle 1")),15_000));
+        assertTrue(dev.wait(Until.hasObject(By.desc("Test plate 1")),15_000));
+        assertTrue(tapFresh(dev,10_000,By.text("Next illustration")));
+        assertTrue(dev.wait(Until.hasObject(By.desc("Test plate 2")),15_000));
+        assertTrue(tapFresh(dev,10_000,By.text("Previous illustration")));
+        assertTrue(dev.wait(Until.hasObject(By.desc("Test plate 1")),15_000));
+        assertTrue(tapFresh(dev,10_000,By.text("‹  Library")));
+        assertTrue(tapFresh(dev,10_000,By.text("Book ZIP")));
+        saveInDownloads(dev,"offline copy of the last complete ZIP", "dampy-android-offline-copy.zip");
+        waitForPersistedExports(2);
+    }
+
+    private static void checkColdReopen(ActivityScenario<MainActivity> screen, UiDevice dev) throws Exception {
+        assertTrue("Relaunch fell back to the sample",
+                dev.wait(Until.hasObject(By.text("Dampy Android Export QA")),30_000));
+        assertTrue(tapFresh(dev,10_000,By.text("Read book")));
+        assertTrue("Saved chapter missing after process restart",
+                dev.wait(Until.hasObject(By.textContains("Android bundle 1")),15_000));
+        assertTrue("Saved illustration did not decode",
+                dev.wait(Until.hasObject(By.desc("Test plate 1")),15_000));
+        assertTrue(tapFresh(dev,10_000,By.text("‹  Library")));
+        assertTrue(tapFresh(dev,10_000,By.text("Book ZIP")));
+        saveInDownloads(dev,"cold-start copy of the saved book","dampy-cold-copy.zip");
+        waitForPersistedExports(1);
+        assertTrue(tapFresh(dev,10_000,By.text("Kindle EPUB")));
+        saveInDownloads(dev,"offline Kindle from the saved book","dampy-cold-copy.epub");
+        waitForPersistedExports(2);
+        assertTrue(tapFresh(dev,10_000,By.text("Print PDF")));
+        saveInDownloads(dev,"offline PDF from the saved book","dampy-cold-copy.pdf");
+        waitForPersistedExports(3);
+        assertTrue(tapFresh(dev,10_000,By.text("Studio")));
+        awaitEditor(screen);
+        assertEquals("Saved book draft missing on second restart","true",eval(screen,
+                "pubReadInputs().manuscript.includes('Android bundle 6') && pubAplusAssets.length===12 && !!pubCoverDataUrl"));
+    }
+
+
+    private static void checkAplusDraft(ActivityScenario<MainActivity> screen, UiDevice dev,
+                                       boolean reopen) throws Exception {
+        assertTrue(tapFresh(dev,20_000,By.text("Studio")));
+        awaitEditor(screen);
+        eval(screen,"document.querySelector('[data-tab=\"production\"]').click(); true");
+        if (!reopen) {
+            assertEquals("Saved editor text lost after process restart","true",eval(screen,
+                    "document.getElementById('pubManuscript').value.endsWith(' An offline edit.')"));
+            assertEquals("true",eval(screen, """
+                (() => {
+                  const can=document.createElement('canvas');can.width=980;can.height=720;
+                  const ctx=can.getContext('2d'), pixels=ctx.createImageData(can.width,can.height);
+                  let n=195;
+                  for(let i=0;i<pixels.data.length;i+=4){
+                    n=(Math.imul(n,1664525)+1013904223)>>>0;
+                    pixels.data[i]=n>>>24;pixels.data[i+1]=n>>>16;pixels.data[i+2]=n>>>8;pixels.data[i+3]=255;
+                  }
+                  ctx.putImageData(pixels,0,0);
+                  window.__aplusQa='loading';
+                  (async()=>{
+                    const jpg=()=>new Promise(r=>can.toBlob(r,'image/jpeg',.9));
+                    const choose=(id,dt)=>{const node=document.getElementById(id);node.files=dt.files;node.dispatchEvent(new Event('change',{bubbles:true}));};
+                    const coverCanvas=document.createElement('canvas');
+                    coverCanvas.width=1600;coverCanvas.height=2560;
+                    const coverContext=coverCanvas.getContext('2d');
+                    coverContext.fillStyle='#304458';
+                    coverContext.fillRect(0,0,coverCanvas.width,coverCanvas.height);
+                    const coverJpg=await new Promise(r=>coverCanvas.toBlob(r,'image/jpeg',.93));
+                    const cover=new DataTransfer();cover.items.add(new File([coverJpg],'cover.jpg',{type:'image/jpeg'}));
+                    choose('pubCoverUpload',cover);
+                    let weight=0;
+                    const imports=new DataTransfer();
+                    for(let i=0;i<12;i++){
+                      ctx.fillStyle='rgb('+(i*20)+',0,0)';ctx.fillRect(0,0,20,20);
+                      const image=await jpg();weight+=image.size;
+                      imports.items.add(new File([image],'fixture-'+i+'.jpg',{type:'image/jpeg'}));
+                    }
+                    if(weight<4*1024*1024)throw Error('A+ fixture is too small to exercise old quota limit');
+                    choose('pubAplusUpload',imports);
+                    window.__aplusQa='imported';
+                  })().catch(e=>{window.__aplusQa='error: '+e.message;});
+                  return true;
+                })()
+                """));
+            waitForJs(screen,"window.__aplusQa==='imported' && pubPendingDraftImages===0 && pubAplusAssets.length===12 && !!pubCoverDataUrl");
+            assertEquals("true",eval(screen, """
+                (() => {
+                  localStorage.setItem('dampy_pub_inputs',JSON.stringify({manuscript:'Legacy fixture untouched'}));
+                  const set=(id,v)=>{document.getElementById(id).value=v;};
+                  const sentence='This synthetic book validates native export without private manuscripts, live cover artwork, or retailer access. ';
+                  const chapterBody=Array.from({length:12},()=>sentence.repeat(24)).join('\\n\\n');
+                  set('pubManuscript',Array.from({length:6},(_,i)=>'Chapter '+(i+1)+': Android bundle '+(i+1)+'\\n\\n'+chapterBody).join('\\n\\n'));
+                  set('pubReferences',pubSplitChapters(pubReadInputs().manuscript).map((c,i)=>(i+1)+' | Synthetic bibliography '+i+' | https://example.org/native-fixture/'+i).join('\\n'));
+                  set('pubPlateTarget','60');
+                  set('pubHcWidth','13.800');set('pubHcHeight','10.400');
+                  set('pubStoryDescription','A synthetic history story used to test a single KDP review package on Android.');
+                  set('pubStoryKeywords','ancient history\\narchaeology sources\\nhistory illustration');
+                  document.getElementById('pubAplusCopy').value='Synthetic A+ editorial layout.';
+                  if(!pubAplusAssets.every((a,i)=>a.name==='fixture-'+i+'.jpg'))return false;
+                  for(const a of pubAplusAssets){
+                    const i=Number(a.name.match(/[0-9]+/)[0]);
+                    Object.assign(a,{layout:'three',module:String(1+Math.floor(i/3)),alt:'Synthetic illustration '+i});
+                  }
+                  // Record input order and exact data signatures for verification after restart.
+                  (async()=>{
+                    const fingerprint=async u=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',dataUriToBytes(u))));
+                    const signature=await Promise.all([pubCoverDataUrl,...pubAplusAssets.map(a=>a.data)].map(fingerprint));
+                    localStorage.setItem('dampyAplusTestSignatures',JSON.stringify({signature,names:pubAplusAssets.map(a=>a.name)}));
+                    document.getElementById('pubSaveInputs').click();
+                  })().catch(e=>{window.__aplusQa='error: '+e.message;});
+                  return true;
+                })()
+                """));
+            waitForJs(screen,"document.getElementById('toast').textContent==='Publishing inputs saved on this device.' && !document.getElementById('pubSaveInputs').disabled");
+            eval(screen, """
+                (() => {
+                  const open=IDBDatabase.prototype.transaction;
+                  IDBDatabase.prototype.transaction=function(...args){
+                    const tx=open.apply(this,args);
+                    if(args[1]==='readwrite'){
+                      const get=tx.objectStore.bind(tx);
+                      tx.objectStore=function(name){
+                        const store=get(name),put=store.put.bind(store);
+                        store.put=(...values)=>{const request=put(...values);tx.abort();return request;};
+                        return store;
+                      };
+                    }
+                    return tx;
+                  };
+                  document.getElementById('pubManuscript').value='Do not keep this aborted save';
+                  document.getElementById('pubSaveInputs').click();
+                  return true;
+                })()
+                """);
+            waitForJs(screen,"document.getElementById('toast').textContent.includes('were not saved') && !document.getElementById('pubSaveInputs').disabled");
+            return;
+        }
+        assertEquals("true",eval(screen, """
+            (() => {
+              window.__aplusQa='checking';
+              (async()=>{
+                if(!pubReadInputs().manuscript.includes('Android bundle 6')||
+                   !pubReadInputs().references.includes('https://example.org/native-fixture/5')||
+                   !document.getElementById('pubStoryDescription').value.startsWith('A synthetic history story')||
+                   document.getElementById('pubAplusCopy').value!=='Synthetic A+ editorial layout.'||
+                   JSON.parse(localStorage.getItem('dampy_pub_inputs')).manuscript!=='Legacy fixture untouched')
+                  throw Error('Draft text or old backup changed');
+                if(!pubCoverDataUrl||pubAplusAssets.length!==12)throw Error('Cover/A+ artwork missing');
+                const original=JSON.parse(localStorage.getItem('dampyAplusTestSignatures'));
+                const fp=async u=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',dataUriToBytes(u))));
+                const signature=await Promise.all([pubCoverDataUrl,...pubAplusAssets.map(a=>a.data)].map(fp));
+                if(JSON.stringify(signature)!==JSON.stringify(original.signature)||
+                   JSON.stringify(pubAplusAssets.map(a=>a.name))!==JSON.stringify(original.names))
+                  throw Error('Artwork bytes or input order changed');
+                for(const a of pubAplusAssets){
+                  const i=Number(a.name.match(/[0-9]+/)[0]);
+                  if(a.layout!=='three'||a.module!==String(1+Math.floor(i/3))||a.alt!=='Synthetic illustration '+i)
+                    throw Error('A+ module/alt text changed');
+                }
+                window.__aplusQa='verified';
+              })().catch(e=>{window.__aplusQa='error: '+e.message;});
+              return true;
+            })()
+            """));
+        waitForJs(screen,"window.__aplusQa==='verified'");
+        exportRestoredBook(screen,dev);
+    }
+
+    private static void waitForJs(ActivityScenario<MainActivity> screen,String truth) throws Exception {
+        long deadline=SystemClock.elapsedRealtime()+45_000;
+        do {
+            if ("true".equals(eval(screen,"Boolean("+truth+")"))) return;
+            String state=eval(screen,"window.__aplusQa");
+            assertTrue("A+ fixture: "+state,state==null||!state.startsWith("\"error:"));
+            SystemClock.sleep(250);
+        } while (SystemClock.elapsedRealtime()<deadline);
+        throw new AssertionError("Timed out: "+truth+" (state "+eval(screen,"window.__aplusQa")+")");
+    }
+
+
     private static void saveInDownloads(UiDevice dev,String label) {
+        saveInDownloads(dev,label,null);
+    }
+
+    private static void saveInDownloads(UiDevice dev,String label,String filename) {
         assertTrue(label+" did not open Android's document picker",
             dev.wait(Until.hasObject(By.pkg(DOCUMENTS)), SAVE_TIMEOUT));
         BySelector roots=By.desc(Pattern.compile("show roots|open navigation drawer",Pattern.CASE_INSENSITIVE));
@@ -151,6 +376,11 @@ public class NativeExportTest {
             // DocumentsUI redraws the drawer after opening it; recycle stale accessibility nodes.
             assertTrue("Could not open the Android storage locations",tapFresh(dev,5_000,roots));
             assertTrue("Could not select Downloads",tapFresh(dev,12_000,By.text("Downloads")));
+        }
+        if(filename!=null){
+            UiObject2 field=dev.wait(Until.findObject(By.clazz("android.widget.EditText")),10_000);
+            assertNotNull("The Android document picker filename field is unavailable",field);
+            field.setText(filename);
         }
         assertTrue("The native Save button is unavailable for "+label,
             tapFresh(dev,12_000,By.res(Pattern.compile(".*:id/(action_menu_save|action_save)")),By.text(SAVE),By.desc(SAVE)));
@@ -191,6 +421,17 @@ public class NativeExportTest {
             SystemClock.sleep(400);
         }while(SystemClock.elapsedRealtime()<until);
         throw new AssertionError("Android destination did not confirm completed export "+expected);
+    }
+
+    private static void awaitEditor(ActivityScenario<MainActivity> screen) throws Exception {
+        long deadline = SystemClock.elapsedRealtime() + 45_000;
+        boolean ready = false;
+        do {
+            String answer = eval(screen, "Boolean(document.getElementById('pubManuscript')?.getClientRects().length && !document.getElementById('pubSaveInputs')?.disabled && document.getElementById('pubExportEpub') && window.DampyAndroid && window.DampyProductionPDF)");
+            ready = "true".equals(answer);
+            if (!ready) SystemClock.sleep(500);
+        } while (!ready && SystemClock.elapsedRealtime() < deadline);
+        assertTrue("Bundled production WebView did not become ready", ready);
     }
 
     private static String eval(ActivityScenario<MainActivity> screen,String js) throws Exception {
