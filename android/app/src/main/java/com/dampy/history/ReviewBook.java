@@ -3,6 +3,7 @@ package com.dampy.history;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.util.Log;
 import android.util.Xml;
 
 import org.json.JSONArray;
@@ -63,7 +64,10 @@ final class ReviewBook {
             new ReviewBook(staged,false);
             File target=new File(context.getNoBackupFilesDir(),LAST);
             return ReviewBookChecks.replaceFileAtomically(staged,target);
-        } catch(Exception ex) { return false; }
+        } catch(Exception ex) {
+            Log.w("DampyReview", "Review archive rejected: " + ex.getClass().getSimpleName());
+            return false;
+        }
     }
 
     private ReviewBook(File file,boolean demo) throws Exception {
@@ -81,6 +85,9 @@ final class ReviewBook {
             pages=report.getJSONObject("print").getInt("pdfPages");
             if(zip.getEntry(INTERIOR)==null || !metadata.has("title"))throw new IOException("Missing print edition");
             int epubEntries=0;
+            long totalEpubBytes=0;
+            int totalChapterChars=0;
+            byte[] drainBuf=new byte[16*1024];
             try(InputStream epubRaw=ReviewBookChecks.openEntry(zip,EPUB);
                 ReviewBookChecks.BoundedInputStream epubLimit=new ReviewBookChecks.BoundedInputStream(
                         epubRaw,ReviewBookChecks.MAX_EPUB_BYTES,true);
@@ -91,7 +98,34 @@ final class ReviewBook {
                         throw new IOException("EPUB contains too many entries");
                     if(!ReviewBookChecks.isSafeEntryPath(entry.getName()))
                         throw new IOException("Unsafe EPUB entry path");
-                    if(entry.getName().matches("OEBPS/chapter[0-9]+\\.xhtml")) sections.put(chapter(epub));
+                    long remainingTotal=ReviewBookChecks.MAX_TOTAL_UNCOMPRESSED_BYTES-totalEpubBytes;
+                    if(entry.getName().matches("OEBPS/chapter[0-9]+\\.xhtml")){
+                        ReviewBookChecks.BoundedInputStream chapterLimit=new ReviewBookChecks.BoundedInputStream(
+                                epub,Math.min(ReviewBookChecks.MAX_CHAPTER_BYTES,remainingTotal),false);
+                        JSONObject section=chapter(chapterLimit);
+                        long chapterRead=chapterLimit.getBytesRead();
+                        long chapterDrained=ReviewBookChecks.drainEntryBounded(
+                                epub,
+                                ReviewBookChecks.MAX_CHAPTER_BYTES-chapterRead,
+                                remainingTotal-chapterRead,
+                                drainBuf);
+                        totalEpubBytes+=chapterRead+chapterDrained;
+                        int chapterChars=section.optString("title").length()+section.optString("text").length();
+                        JSONArray pictures=section.optJSONArray("pictures");
+                        if(pictures!=null){
+                            for(int i=0;i<pictures.length();i++){
+                                JSONObject pic=pictures.optJSONObject(i);
+                                if(pic!=null) chapterChars+=pic.optString("caption").length();
+                            }
+                        }
+                        if(chapterChars>ReviewBookChecks.MAX_TOTAL_CHAPTER_CHARS-totalChapterChars)
+                            throw new IOException("Book chapter text exceeds safe size limit");
+                        totalChapterChars+=chapterChars;
+                        sections.put(section);
+                    } else {
+                        totalEpubBytes+=ReviewBookChecks.drainEntryBounded(
+                                epub,ReviewBookChecks.MAX_EPUB_ENTRY_BYTES,remainingTotal,drainBuf);
+                    }
                 }
             }
             if(sections.length()==0)throw new IOException("Empty book");
@@ -123,16 +157,16 @@ final class ReviewBook {
         }
     }
 
-    private static JSONObject chapter(InputStream in) throws Exception {
+    private static JSONObject chapter(ReviewBookChecks.BoundedInputStream bounded) throws Exception {
         XmlPullParser xml=Xml.newPullParser();
         try { xml.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL,false); } catch(Exception ignored) { }
-        InputStream bounded=new ReviewBookChecks.BoundedInputStream(in,ReviewBookChecks.MAX_CHAPTER_BYTES,false);
         xml.setInput(bounded,"UTF-8");
         StringBuilder text=new StringBuilder();
         JSONObject section=new JSONObject();
         JSONArray pictures=new JSONArray();
         boolean body=false;
-        for(int event=xml.getEventType(); event!=XmlPullParser.END_DOCUMENT; event=xml.next()){
+        int event=xml.getEventType();
+        while(event!=XmlPullParser.END_DOCUMENT){
             String tag=xml.getName();
             if(event==XmlPullParser.START_TAG){
                 if("body".equals(tag)) body=true;
@@ -156,6 +190,8 @@ final class ReviewBook {
             } else if(event==XmlPullParser.END_TAG && body && ("p".equals(tag)||"li".equals(tag))) {
                 ReviewBookChecks.appendBounded(text,"\n\n",ReviewBookChecks.MAX_CHAPTER_CHARS);
             }
+            if(xml.getEventType()==XmlPullParser.END_DOCUMENT) break;
+            event=xml.next();
         }
         return section.put("text",text.toString().trim()).put("pictures",pictures);
     }
@@ -182,7 +218,7 @@ final class ReviewBook {
         if(!ReviewBookChecks.isSafeEntryPath(path)) return null;
         BitmapFactory.Options bounds=new BitmapFactory.Options();
         bounds.inJustDecodeBounds=true;
-        if(!decodeImagePass(path,bounds)) return null;
+        if(!decodeImageEntry(path,bounds,null)) return null;
         if(bounds.outWidth<=0 || bounds.outHeight<=0) return null;
         if(bounds.outWidth>ReviewBookChecks.MAX_RAW_IMAGE_DIMENSION
                 || bounds.outHeight>ReviewBookChecks.MAX_RAW_IMAGE_DIMENSION){
@@ -192,24 +228,30 @@ final class ReviewBook {
         options.inSampleSize=ReviewBookChecks.calculateInSampleSize(
                 bounds.outWidth,bounds.outHeight,ReviewBookChecks.MAX_IMAGE_DIMENSION);
         try {
-            return decodeImageBitmap(path,options);
+            Bitmap[] decoded=new Bitmap[1];
+            decodeImageEntry(path,options,decoded);
+            return decoded[0];
         } catch(OutOfMemoryError e) {
             throw new IOException("Insufficient memory to decode illustration",e);
         }
     }
 
-    private boolean decodeImagePass(String path, BitmapFactory.Options options) throws IOException {
+    private boolean decodeImageEntry(String path, BitmapFactory.Options options, Bitmap[] outBitmap)
+            throws IOException {
         try(ZipFile zip=new ZipFile(archive)){
             if(COVER.equals(path)){
                 if(zip.getEntry(COVER)==null) return false;
                 try(InputStream raw=ReviewBookChecks.openEntry(zip,COVER);
                     InputStream bounded=new ReviewBookChecks.BoundedInputStream(raw,ReviewBookChecks.MAX_IMAGE_BYTES,true)){
-                    BitmapFactory.decodeStream(bounded,null,options);
+                    Bitmap decoded=BitmapFactory.decodeStream(bounded,null,options);
+                    if(outBitmap!=null) outBitmap[0]=decoded;
                     return true;
                 }
             }
             if(zip.getEntry(EPUB)==null) return false;
             int epubEntries=0;
+            long totalEpubBytes=0;
+            byte[] drainBuf=new byte[16*1024];
             try(InputStream epubRaw=ReviewBookChecks.openEntry(zip,EPUB);
                 InputStream epubLimit=new ReviewBookChecks.BoundedInputStream(epubRaw,ReviewBookChecks.MAX_EPUB_BYTES,true);
                 ZipInputStream epub=new ZipInputStream(epubLimit)){
@@ -217,44 +259,21 @@ final class ReviewBook {
                 while((entry=epub.getNextEntry())!=null){
                     if(++epubEntries>ReviewBookChecks.MAX_EPUB_ENTRIES)
                         throw new IOException("EPUB contains too many entries");
+                    if(!ReviewBookChecks.isSafeEntryPath(entry.getName()))
+                        throw new IOException("Unsafe EPUB entry path");
+                    long remainingTotal=ReviewBookChecks.MAX_TOTAL_UNCOMPRESSED_BYTES-totalEpubBytes;
                     if(path.equals(entry.getName())){
                         InputStream bounded=new ReviewBookChecks.BoundedInputStream(
-                                epub,ReviewBookChecks.MAX_IMAGE_BYTES,false);
-                        BitmapFactory.decodeStream(bounded,null,options);
+                                epub,Math.min(ReviewBookChecks.MAX_IMAGE_BYTES,remainingTotal),false);
+                        Bitmap decoded=BitmapFactory.decodeStream(bounded,null,options);
+                        if(outBitmap!=null) outBitmap[0]=decoded;
                         return true;
                     }
+                    totalEpubBytes+=ReviewBookChecks.drainEntryBounded(
+                            epub,ReviewBookChecks.MAX_EPUB_ENTRY_BYTES,remainingTotal,drainBuf);
                 }
             }
         }
         return false;
-    }
-
-    private Bitmap decodeImageBitmap(String path, BitmapFactory.Options options) throws IOException {
-        try(ZipFile zip=new ZipFile(archive)){
-            if(COVER.equals(path)){
-                if(zip.getEntry(COVER)==null) return null;
-                try(InputStream raw=ReviewBookChecks.openEntry(zip,COVER);
-                    InputStream bounded=new ReviewBookChecks.BoundedInputStream(raw,ReviewBookChecks.MAX_IMAGE_BYTES,true)){
-                    return BitmapFactory.decodeStream(bounded,null,options);
-                }
-            }
-            if(zip.getEntry(EPUB)==null) return null;
-            int epubEntries=0;
-            try(InputStream epubRaw=ReviewBookChecks.openEntry(zip,EPUB);
-                InputStream epubLimit=new ReviewBookChecks.BoundedInputStream(epubRaw,ReviewBookChecks.MAX_EPUB_BYTES,true);
-                ZipInputStream epub=new ZipInputStream(epubLimit)){
-                ZipEntry entry;
-                while((entry=epub.getNextEntry())!=null){
-                    if(++epubEntries>ReviewBookChecks.MAX_EPUB_ENTRIES)
-                        throw new IOException("EPUB contains too many entries");
-                    if(path.equals(entry.getName())){
-                        InputStream bounded=new ReviewBookChecks.BoundedInputStream(
-                                epub,ReviewBookChecks.MAX_IMAGE_BYTES,false);
-                        return BitmapFactory.decodeStream(bounded,null,options);
-                    }
-                }
-            }
-        }
-        return null;
     }
 }

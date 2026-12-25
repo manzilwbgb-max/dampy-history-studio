@@ -51,6 +51,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Shows the DAMPY web app, which is bundled inside the APK under assets/www.
@@ -68,6 +69,8 @@ public class MainActivity extends Activity {
     private static final int MAX_EXPORT_BYTES = 128 * 1024 * 1024;
     private static final int REQUEST_SAVE_FILE = 4201;
     private static final int REQUEST_PICK_FILES = 4202;
+    private static final Pattern MIME_TYPE_PATTERN =
+            Pattern.compile("^[a-z0-9.+-]+/(\\*|[a-z0-9.+-]+)$");
     private static final String DEFAULT_BACKGROUND = "#0B0F17";
     private static final int STUDIO_INK = 0xff0a171b;
     private static final int STUDIO_PANEL = 0xff14282c;
@@ -84,6 +87,8 @@ public class MainActivity extends Activity {
     private String pendingFileName;
     private ValueCallback<Uri[]> pendingFilePicker;
     private boolean awaitingFilePicker;
+    private boolean notifiedInterruptedPicker;
+    private AlertDialog unsavedEditsDialog;
     private volatile boolean hasUnsavedEdits;
     private boolean copyingExport;
     private boolean retainedForRecreation;
@@ -102,6 +107,7 @@ public class MainActivity extends Activity {
         pruneStaleExports();
 
         if (savedInstanceState != null && savedInstanceState.getBoolean("dampy_awaiting_file_picker")) {
+            notifiedInterruptedPicker = true;
             Toast.makeText(this,
                     "File selection was interrupted when Android restarted the app. Please select the file again.",
                     Toast.LENGTH_LONG).show();
@@ -201,6 +207,7 @@ public class MainActivity extends Activity {
                 }
                 pendingFilePicker = callback;
                 awaitingFilePicker = true;
+                notifiedInterruptedPicker = false;
                 Intent intent = params != null ? params.createIntent() : null;
                 if (intent == null) {
                     intent = new Intent(Intent.ACTION_GET_CONTENT);
@@ -263,12 +270,17 @@ public class MainActivity extends Activity {
             if (raw == null) continue;
             for (String token : raw.split(",")) {
                 String value = token.trim().toLowerCase(Locale.ROOT);
+                int paramStart = value.indexOf(';');
+                if (paramStart >= 0) value = value.substring(0, paramStart).trim();
                 if (value.isEmpty()) continue;
-                if (value.indexOf('/') > 0 && value.indexOf('/') < value.length() - 1) {
+                if (MIME_TYPE_PATTERN.matcher(value).matches()) {
                     resolved.add(value);
                 } else if (value.startsWith(".") && value.length() > 1) {
                     String mapped = map.getMimeTypeFromExtension(value.substring(1));
-                    if (mapped != null && !mapped.isEmpty()) resolved.add(mapped.toLowerCase(Locale.ROOT));
+                    if (mapped != null && !mapped.isEmpty()) {
+                        String normalized = mapped.toLowerCase(Locale.ROOT);
+                        if (MIME_TYPE_PATTERN.matcher(normalized).matches()) resolved.add(normalized);
+                    }
                 }
             }
         }
@@ -334,8 +346,9 @@ public class MainActivity extends Activity {
         if (webView!=null) {
             if(webView.canGoBack()){webView.goBack();return;}
             if (hasUnsavedEdits) {
+                if (unsavedEditsDialog != null && unsavedEditsDialog.isShowing()) return;
                 final WebView current = webView;
-                new AlertDialog.Builder(this)
+                unsavedEditsDialog = new AlertDialog.Builder(this)
                         .setTitle("Discard unsaved edits?")
                         .setMessage("You have unsaved changes in the editor. Leave without saving?")
                         .setNegativeButton("Stay", null)
@@ -344,6 +357,9 @@ public class MainActivity extends Activity {
                                 closeEditor(current, false);
                                 showLibrary();
                             }
+                        })
+                        .setOnDismissListener(dialog -> {
+                            if (unsavedEditsDialog == dialog) unsavedEditsDialog = null;
                         })
                         .show();
                 return;
@@ -356,6 +372,7 @@ public class MainActivity extends Activity {
     }
 
     private void closeEditor(WebView view,boolean gone) {
+        dismissUnsavedEditsDialog();
         webView=null;
         hasUnsavedEdits=false;
         awaitingFilePicker=false;
@@ -371,8 +388,17 @@ public class MainActivity extends Activity {
         view.destroy();
     }
 
+    private void dismissUnsavedEditsDialog() {
+        if (unsavedEditsDialog != null) {
+            AlertDialog dialog = unsavedEditsDialog;
+            unsavedEditsDialog = null;
+            dialog.dismiss();
+        }
+    }
+
     @Override
     protected void onDestroy() {
+        dismissUnsavedEditsDialog();
         synchronized (this) {
             discardIncoming();
             if (!retainedForRecreation || isFinishing()) deleteStaged(pendingFile);
@@ -477,13 +503,15 @@ public class MainActivity extends Activity {
         ValueCallback<Uri[]> callback = pendingFilePicker;
         pendingFilePicker = null;
         if (callback == null) {
-            if (resultCode == RESULT_OK) {
+            if (resultCode == RESULT_OK && !notifiedInterruptedPicker) {
+                notifiedInterruptedPicker = true;
                 Toast.makeText(this,
                         "File selection could not be delivered after the app restarted. Please select the file again.",
                         Toast.LENGTH_LONG).show();
             }
             return;
         }
+        notifiedInterruptedPicker = false;
         Uri[] result = null;
         if (resultCode == RESULT_OK && data != null) {
             ClipData clip = data.getClipData();

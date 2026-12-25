@@ -15,7 +15,7 @@ npm run build:css
 ## Android app (APK)
 The `android/` folder wraps the same `index.html` in an Android app. The web files are copied into the APK when it is built, so there is only one copy of the app to edit.
 
-Pushes to `main` (and `android-apk` / `revamp/dampy-studio-v2`) and pull requests run security, web-script, Android lint, APK build, and emulator smoke QA checks. **Pull requests do not upload GitHub artifacts** (no APKs, private manuscripts, images, or keys).
+Pushes to `main` (and `android-apk` / `revamp/dampy-studio-v2`), pull requests, and non-publish `workflow_dispatch` runs execute security, web-script, Android lint, APK build, and emulator smoke QA checks **without uploading GitHub artifacts** (no APKs, private manuscripts, images, or keys; artifact uploads run only on `workflow_dispatch` from `main` with `publish_internal_apk=true`).
 
 Publishing `dampy-history.apk` to the repository's **Releases** page happens **only** when triggered manually via `workflow_dispatch` on `main` with `publish_internal_apk=true`, after `build`, `smoke-test`, and `package-qa` all pass and stable release signing is configured via repository secrets (`DAMPY_RELEASE_KEYSTORE_B64`, `DAMPY_RELEASE_STORE_PASSWORD`, `DAMPY_RELEASE_KEY_ALIAS`, `DAMPY_RELEASE_KEY_PASSWORD`) and variable (`DAMPY_RELEASE_CERT_SHA256`).
 

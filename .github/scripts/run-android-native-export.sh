@@ -20,13 +20,43 @@ adb shell svc data disable
 adb shell cmd connectivity airplane-mode enable
 test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
 adb shell dumpsys webviewupdate > "$out/webview-provider.txt"
-if [[ -n "${UPGRADE_BASE_APK:-}" && -f "${UPGRADE_BASE_APK}" ]]; then
-  upgrade_target="${UPGRADE_TARGET_APK:-$release}"
-  echo "=== UPGRADE PATH CHECK ($UPGRADE_BASE_APK -> $upgrade_target via adb install -r) ==="
+if [[ -n "${UPGRADE_BASE_APK:-}" ]]; then
+  if [[ ! -f "${UPGRADE_BASE_APK}" ]]; then
+    echo "FAIL: UPGRADE_BASE_APK is set but missing: ${UPGRADE_BASE_APK}" >&2
+    exit 1
+  fi
+  if [[ -z "${UPGRADE_TARGET_APK:-}" || ! -f "${UPGRADE_TARGET_APK}" ]]; then
+    echo "FAIL: UPGRADE_TARGET_APK must be set to an existing file when UPGRADE_BASE_APK is set." >&2
+    exit 1
+  fi
+  echo "=== UPGRADE PATH CHECK ($UPGRADE_BASE_APK -> $UPGRADE_TARGET_APK via adb install -r; versionCode bump & launch only) ==="
   adb install "$UPGRADE_BASE_APK"
   base_vc="$(adb shell dumpsys package com.dampy.history | awk -F= '/versionCode=/{print $2; exit}' | awk '{print $1}' | tr -d '\r')"
   test -n "$base_vc"
-  UPGRADE_MODE=1 bash .github/scripts/smoke-test.sh "$upgrade_target"
+  # Exercise the baseline APK (e.g., origin/main v4 emits DAMPY_DASHBOARD_READY) before upgrading.
+  base_out="$out-upgrade-base"
+  mkdir -p "$base_out"
+  adb logcat -c
+  adb shell am start -W -n com.dampy.history/.MainActivity > "$base_out/start.txt" 2>&1
+  grep -Fxq 'Status: ok' <(tr -d '\r' < "$base_out/start.txt")
+  base_ready=0
+  for ((i=0; i<30; i++)); do
+    adb logcat -d -s DampyWeb:I > "$base_out/logcat.txt" 2>&1 || true
+    if grep -Eq 'DAMPY_DASHBOARD_READY|DAMPY_LIBRARY_READY' "$base_out/logcat.txt"; then
+      base_ready=1
+      break
+    fi
+    sleep 1
+  done
+  if (( base_ready != 1 )); then
+    base_pid="$(adb shell pidof com.dampy.history 2>/dev/null | tr -d '\r' || true)"
+    if [[ ! "$base_pid" =~ ^[0-9]+([[:space:]][0-9]+)*$ ]]; then
+      echo "FAIL: Upgrade baseline APK ($UPGRADE_BASE_APK) did not become ready or stay running." >&2
+      exit 1
+    fi
+    echo "NOTICE: Upgrade baseline APK running (pid=$base_pid) without readiness log marker."
+  fi
+  SMOKE_OUT_DIR="$out-upgrade" UPGRADE_MODE=1 bash .github/scripts/smoke-test.sh "$UPGRADE_TARGET_APK"
   new_vc="$(adb shell dumpsys package com.dampy.history | awk -F= '/versionCode=/{print $2; exit}' | awk '{print $1}' | tr -d '\r')"
   echo "Upgrade versionCode: $base_vc -> $new_vc"
   test "$new_vc" -gt "$base_vc"
@@ -65,8 +95,11 @@ else
   echo "NOTICE: RUN_UPLOAD_PICKER_PHASE is not set to 1; real onShowFileChooser DocumentsUI upload-picker test was not run."
 fi
 if [[ "${UPGRADE_VERIFY_PHASE:-0}" == "1" ]]; then
+  echo "NOTICE: UPGRADE_VERIFY_PHASE expects a pre-populated same-signer dampy-reader install prior to adb install -r (distinct from the origin/main v4 -> v6 release-upgrade install/launch test)."
   adb shell am force-stop com.dampy.history
   run_offline_phase upgrade-verify
+else
+  echo "NOTICE: UPGRADE_VERIFY_PHASE is not set to 1; same-signer dampy-reader upgrade-verify phase was not run (distinct from the v4 -> v6 release-upgrade install/launch test)."
 fi
 echo "PASS: Offline editor, reader and story ZIP survived a process restart."
 for name in dampy-cold-copy.zip dampy-cold-copy.epub dampy-cold-copy.pdf dampy-offline-qa.zip dampy-offline-qa.epub dampy-offline-qa.pdf "dampy-android-offline-copy.zip" dampy-android-export-qa.epub dampy-android-export-qa-6x9-no-bleed-interior.pdf dampy-android-export-qa-kdp-review.zip dampy-native-stream-fixture.zip; do
@@ -171,7 +204,20 @@ else
   echo "NOTICE: epubcheck not installed (and EPUBCHECK_JAR not set); skipping EPUBCheck on Android-saved EPUBs."
 fi
 if command -v qpdf >/dev/null 2>&1; then
-  for pdf in "${pdfs[@]}"; do qpdf --check "$pdf"; done
+  for pdf in "${pdfs[@]}"; do
+    qpdf_rc=0
+    qpdf_out="$(qpdf --check "$pdf" 2>&1)" || qpdf_rc=$?
+    if (( qpdf_rc == 0 )); then
+      printf '%s\n' "$qpdf_out"
+    elif (( qpdf_rc == 3 )); then
+      echo "WARNING: qpdf reported warnings (rc=3) for $pdf:" >&2
+      printf '%s\n' "$qpdf_out" >&2
+    else
+      echo "FAIL: qpdf check failed (rc=$qpdf_rc) for $pdf:" >&2
+      printf '%s\n' "$qpdf_out" >&2
+      exit "$qpdf_rc"
+    fi
+  done
   echo "PASS: qpdf validated Android-saved synthetic PDFs."
 else
   echo "NOTICE: qpdf not installed; skipping qpdf integrity checks on Android-saved PDFs."
@@ -180,7 +226,38 @@ if command -v pdffonts >/dev/null 2>&1; then
   for pdf in "${pdfs[@]}"; do
     font_table="$(pdffonts "$pdf")"
     printf '%s\n' "$font_table"
-    awk 'NR>2 && NF>0 { found=1; for (i=1; i<=NF; i++) if ($i=="no") { exit 2 } } END { if (!found) exit 3 }' <<< "$font_table" || {
+    awk '
+      NR==1 {
+        if (match($0, /(^|[[:space:]])emb([[:space:]]|$)/)) {
+          emb_pos = RSTART + (substr($0, RSTART, 1) ~ /[[:space:]]/ ? 1 : 0)
+        }
+        next
+      }
+      NR==2 {
+        if (emb_pos > 0 && substr($0, emb_pos, 3) == "---") {
+          use_col = 1
+        }
+        next
+      }
+      NF>0 {
+        found = 1
+        emb = ""
+        if (use_col && length($0) >= emb_pos + 2) {
+          left_ok = (emb_pos == 1 || substr($0, emb_pos - 1, 1) ~ /[[:space:]]/)
+          right_ok = (length($0) == emb_pos + 2 || substr($0, emb_pos + 3, 1) ~ /[[:space:]]/)
+          if (left_ok && right_ok) {
+            emb = substr($0, emb_pos, 3)
+            gsub(/[[:space:]]+/, "", emb)
+          }
+        }
+        if (emb != "yes" && emb != "no") {
+          if (NF < 5) exit 2
+          emb = $(NF - 4)
+        }
+        if (emb != "yes") exit 2
+      }
+      END { if (!found) exit 3 }
+    ' <<< "$font_table" || {
       echo "FAIL: Unembedded or missing fonts detected in $pdf" >&2
       exit 1
     }

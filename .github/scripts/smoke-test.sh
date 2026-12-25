@@ -3,7 +3,7 @@
 set -euo pipefail
 APK="$1"
 PKG=com.dampy.history
-OUT=smoke-test
+OUT="${SMOKE_OUT_DIR:-smoke-test}"
 mkdir -p "$OUT"
 # Fail on existing installations by default so stale drafts cannot mask clean-install regressions.
 if [[ "${UPGRADE_MODE:-0}" == "1" ]]; then

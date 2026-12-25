@@ -240,22 +240,53 @@ public class NativeExportTest {
         // Verify two real user-gesture taps on <input type="file"> open Android DocumentsUI via onShowFileChooser
         // and that cancelling DocumentsUI never locks up subsequent file-picker attempts.
         for (int attempt = 1; attempt <= 2; attempt++) {
-            String coords = eval(screen, """
+            eval(screen, """
                 (() => {
                   const el = document.getElementById('pubAplusUpload');
-                  if (!el) return '';
-                  el.scrollIntoView({block:'center'});
-                  const r = el.getBoundingClientRect();
-                  const vw = window.innerWidth || 1, vh = window.innerHeight || 1;
-                  return JSON.stringify({
-                    fx: (r.left + Math.min(r.width * 0.15, 48)) / vw,
-                    fy: (r.top + r.height * 0.5) / vh
-                  });
+                  if (!el) return false;
+                  el.scrollIntoView({behavior:'instant', block:'center'});
+                  return true;
                 })()
                 """);
-            assertTrue("Missing #pubAplusUpload bounds", coords != null && coords.contains("fx"));
-            String clean = coords.replaceAll("^\"|\"$", "").replace("\\\"", "\"");
-            org.json.JSONObject obj = new org.json.JSONObject(clean);
+            long settleUntil = SystemClock.elapsedRealtime() + 5_000;
+            org.json.JSONObject obj = null;
+            do {
+                String coords = eval(screen, """
+                    (() => {
+                      const el = document.getElementById('pubAplusUpload');
+                      if (!el) return '';
+                      const r = el.getBoundingClientRect();
+                      const vw = window.innerWidth || 1, vh = window.innerHeight || 1;
+                      const tapX = r.left + Math.min(r.width * 0.15, 48);
+                      const tapY = r.top + r.height * 0.5;
+                      const hit = document.elementFromPoint(tapX, tapY);
+                      const inView = r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= vh && tapX >= 0 && tapX <= vw;
+                      const hitMatch = !!(hit && (hit === el || el.contains(hit)));
+                      return JSON.stringify({
+                        inView,
+                        hitMatch,
+                        top: r.top,
+                        bottom: r.bottom,
+                        vh,
+                        hitTag: hit ? (hit.tagName + (hit.id ? '#' + hit.id : '')) : 'null',
+                        fx: tapX / vw,
+                        fy: tapY / vh
+                      });
+                    })()
+                    """);
+                if (coords != null && coords.contains("fx")) {
+                    String clean = coords.replaceAll("^\"|\"$", "").replace("\\\"", "\"");
+                    org.json.JSONObject candidate = new org.json.JSONObject(clean);
+                    obj = candidate;
+                    if (candidate.optBoolean("inView") && candidate.optBoolean("hitMatch")) {
+                        break;
+                    }
+                }
+                SystemClock.sleep(150);
+            } while (SystemClock.elapsedRealtime() < settleUntil);
+            assertNotNull("Missing #pubAplusUpload bounds", obj);
+            assertTrue("#pubAplusUpload not in viewport before tap: " + obj, obj.optBoolean("inView"));
+            assertTrue("Tap point did not hit #pubAplusUpload: " + obj, obj.optBoolean("hitMatch"));
             final double fx = obj.getDouble("fx");
             final double fy = obj.getDouble("fy");
             final int[] target = new int[2];
@@ -290,6 +321,11 @@ public class NativeExportTest {
                 dev.wait(Until.hasObject(By.text("Studio")), 15_000));
     }
 
+    /**
+     * Verifies a pre-populated same-signer {@code dampy-reader} install survived {@code adb install -r}.
+     * Distinct from the {@code origin/main} v4 {@code ->} v6 release-upgrade install/launch test in
+     * {@code android-apk.yml} (since v4 has no {@code StudioLibrary} or {@code dampy-reader} prefs).
+     */
     private static void checkUpgradePersistence(ActivityScenario<MainActivity> screen, UiDevice dev) throws Exception {
         final long[] versionCode = new long[1];
         final String[] title = new String[1];
@@ -307,7 +343,7 @@ public class NativeExportTest {
         });
         assertTrue("Expected upgraded versionCode >= 6, got " + versionCode[0], versionCode[0] >= 6);
         assertTrue("Expected library UI after upgrade", dev.wait(Until.hasObject(By.text("Studio")), 30_000));
-        assertTrue("Expected persisted reader SharedPreferences title after upgrade",
+        assertTrue("Expected pre-populated same-signer reader SharedPreferences title after upgrade",
                 title[0] != null && !title[0].isEmpty());
     }
 

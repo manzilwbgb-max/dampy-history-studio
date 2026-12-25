@@ -10,6 +10,7 @@ import java.io.InputStream;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.text.Normalizer;
 import java.util.Enumeration;
 import java.util.HashSet;
 import java.util.List;
@@ -26,9 +27,11 @@ final class ReviewBookChecks {
     static final int MAX_METADATA_BYTES = 2 * 1024 * 1024;
     static final int MAX_CHAPTER_BYTES = 4 * 1024 * 1024;
     static final int MAX_CHAPTER_CHARS = 2 * 1024 * 1024;
+    static final int MAX_TOTAL_CHAPTER_CHARS = 16 * 1024 * 1024;
     static final long MAX_EPUB_BYTES = 128L * 1024 * 1024;
     static final int MAX_EPUB_ENTRIES = 1024;
     static final int MAX_IMAGE_BYTES = 32 * 1024 * 1024;
+    static final long MAX_EPUB_ENTRY_BYTES = MAX_IMAGE_BYTES;
     static final int MAX_IMAGE_DIMENSION = 2048;
     static final int MAX_RAW_IMAGE_DIMENSION = 16384;
 
@@ -57,6 +60,10 @@ final class ReviewBookChecks {
             this.closeUnderlying = closeUnderlying;
         }
 
+        long getBytesRead() {
+            return readCount;
+        }
+
         @Override
         public int read() throws IOException {
             int value = super.read();
@@ -66,17 +73,43 @@ final class ReviewBookChecks {
 
         @Override
         public int read(byte[] b, int off, int len) throws IOException {
+            if (b == null) throw new NullPointerException();
+            if (off < 0 || len < 0 || len > b.length - off) {
+                throw new IndexOutOfBoundsException();
+            }
             if (len == 0) return 0;
-            int count = super.read(b, off, len);
+            long remaining = maxBytes - readCount;
+            int toRead = remaining >= len ? len : (int) Math.min(len, remaining + 1L);
+            int count = super.read(b, off, toRead);
             if (count > 0) account(count);
             return count;
         }
 
         @Override
         public long skip(long n) throws IOException {
-            long skipped = super.skip(n);
+            if (n <= 0) return 0;
+            long remaining = maxBytes - readCount;
+            long toSkip = remaining >= n
+                    ? n
+                    : (remaining == Long.MAX_VALUE ? Long.MAX_VALUE : Math.min(n, remaining + 1L));
+            long skipped = super.skip(toSkip);
             if (skipped > 0) account(skipped);
             return skipped;
+        }
+
+        @Override
+        public boolean markSupported() {
+            return false;
+        }
+
+        @Override
+        public synchronized void mark(int readlimit) {
+            // mark/reset not supported.
+        }
+
+        @Override
+        public synchronized void reset() throws IOException {
+            throw new IOException("mark/reset not supported");
         }
 
         @Override
@@ -92,19 +125,57 @@ final class ReviewBookChecks {
         }
     }
 
+    /**
+     * Validates an archive entry path. Flat file entries only are supported; directory entries
+     * ending in {@code /} are rejected (matching {@code index.html}'s {@code createZipBlob}).
+     */
     static boolean isSafeEntryPath(String path) {
         if (path == null || path.isEmpty() || path.startsWith("/") || path.indexOf('\\') >= 0) {
             return false;
         }
         for (int i = 0; i < path.length(); i++) {
             char c = path.charAt(i);
-            if (c < 0x20 || c == 0x7f) return false;
+            if (c < 0x20 || (c >= 0x7f && c <= 0x9f)
+                    || c == '\u200e' || c == '\u200f'
+                    || (c >= '\u202a' && c <= '\u202e')
+                    || (c >= '\u2066' && c <= '\u2069')) {
+                return false;
+            }
         }
         String[] parts = path.split("/", -1);
         for (String part : parts) {
             if (part.isEmpty() || ".".equals(part) || "..".equals(part)) return false;
         }
         return true;
+    }
+
+    /**
+     * Drains unread bytes of the current ZIP entry using a bounded loop so advancing a
+     * {@code ZipInputStream} cannot silently decompress an unbounded bomb.
+     */
+    static long drainEntryBounded(InputStream in, long maxEntryBytes, long remainingTotalBytes,
+                                  byte[] buffer) throws IOException {
+        if (in == null) throw new IOException("Missing input stream");
+        long maxAllowed = Math.min(maxEntryBytes, remainingTotalBytes);
+        if (maxAllowed < 0) {
+            throw new IOException("EPUB uncompressed content exceeds safe limit");
+        }
+        byte[] buf = (buffer != null && buffer.length > 0) ? buffer : new byte[16 * 1024];
+        long drained = 0;
+        while (true) {
+            long remaining = maxAllowed - drained;
+            int toRead = remaining >= buf.length ? buf.length : (int) Math.min(buf.length, remaining + 1L);
+            int count = in.read(buf, 0, toRead);
+            if (count == -1) break;
+            if (count > remaining) {
+                if (maxEntryBytes <= remainingTotalBytes) {
+                    throw new IOException("EPUB entry exceeds safe size limit (" + maxEntryBytes + " bytes)");
+                }
+                throw new IOException("EPUB uncompressed content exceeds safe limit");
+            }
+            drained += count;
+        }
+        return drained;
     }
 
     static int calculateInSampleSize(int width, int height, int maxDimension) {
@@ -150,8 +221,13 @@ final class ReviewBookChecks {
         return stream;
     }
 
+    /**
+     * Validates archive entry count, path safety (flat file entries only), and uniqueness
+     * (exact and NFC lowercase-folded to match {@code index.html}'s {@code addStoryPath}).
+     */
     static Set<String> validateArchiveStructure(ZipFile zip) throws IOException {
         Set<String> names = new HashSet<>();
+        Set<String> foldedNames = new HashSet<>();
         Enumeration<? extends ZipEntry> entries = zip.entries();
         while (entries.hasMoreElements()) {
             ZipEntry entry = entries.nextElement();
@@ -162,7 +238,8 @@ final class ReviewBookChecks {
             if (!isSafeEntryPath(name)) {
                 throw new IOException("Unsafe archive entry path");
             }
-            if (!names.add(name)) {
+            String folded = Normalizer.normalize(name, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
+            if (!names.add(name) || !foldedNames.add(folded)) {
                 throw new IOException("Duplicate archive entry: " + name);
             }
         }
@@ -171,6 +248,12 @@ final class ReviewBookChecks {
 
     static void verifyManifestEntries(ZipFile zip, Set<String> archiveEntries, String manifestPath,
                                       List<ManifestEntry> entries) throws IOException {
+        if (zip == null || archiveEntries == null || entries == null) {
+            throw new IOException("Missing manifest verification inputs");
+        }
+        if (manifestPath == null || !isSafeEntryPath(manifestPath)) {
+            throw new IOException("Unsafe manifest path");
+        }
         if (entries.size() > MAX_ZIP_ENTRIES) {
             throw new IOException("Manifest contains too many entries");
         }
@@ -178,6 +261,9 @@ final class ReviewBookChecks {
         long totalBytes = 0;
         byte[] buf = new byte[64 * 1024];
         for (ManifestEntry item : entries) {
+            if (item == null) {
+                throw new IOException("Null manifest entry");
+            }
             if (!isSafeEntryPath(item.path)) {
                 throw new IOException("Unsafe manifest path");
             }
@@ -199,6 +285,9 @@ final class ReviewBookChecks {
                  DigestInputStream in = new DigestInputStream(raw, digest)) {
                 int len;
                 while ((len = in.read(buf)) != -1) {
+                    if (len > item.bytes - actualBytes) {
+                        throw new IOException("Manifest byte count mismatch for " + item.path);
+                    }
                     if (len > MAX_ARCHIVE_BYTES - actualBytes) {
                         throw new IOException("Archive entry exceeds safe size limit: " + item.path);
                     }
@@ -225,8 +314,8 @@ final class ReviewBookChecks {
     }
 
     static boolean replaceFileAtomically(File source, File target) {
-        if (source == null || target == null || !source.isFile()) return false;
-        File parent = target.getParentFile();
+        if (source == null || target == null || !source.isFile() || target.isDirectory()) return false;
+        File parent = target.getAbsoluteFile().getParentFile();
         if (parent != null && !parent.exists() && !parent.mkdirs()) return false;
         File temp = null;
         File backup = null;
@@ -252,18 +341,20 @@ final class ReviewBookChecks {
                 temp = null;
                 return true;
             }
+            if (target.isDirectory()) {
+                return false;
+            }
             if (target.exists()) {
                 backup = File.createTempFile(".dampy-backup-", ".tmp", parent);
-                if (!backup.delete() || !target.renameTo(backup)) {
+                if (!backup.delete() || target.isDirectory() || !target.renameTo(backup)) {
                     return false;
                 }
             }
             if (temp.renameTo(target)) {
                 temp = null;
-                if (backup != null) {
-                    // Best-effort cleanup of replaced file.
-                    //noinspection ResultOfMethodCallIgnored
-                    backup.delete();
+                if (backup != null && backup.exists() && !backup.delete()) {
+                    // Do not report clean success if backup cleanup failed (e.g. concurrent directory swap).
+                    return false;
                 }
                 return true;
             }
