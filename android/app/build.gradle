@@ -18,7 +18,24 @@ def stablePath = System.getenv('DAMPY_RELEASE_KEYSTORE')
 def stableStorePass = System.getenv('DAMPY_RELEASE_STORE_PASSWORD')
 def stableAlias = System.getenv('DAMPY_RELEASE_KEY_ALIAS')
 def stableKeyPass = System.getenv('DAMPY_RELEASE_KEY_PASSWORD')
-def stableAvailable = [stablePath, stableStorePass, stableAlias, stableKeyPass].every { it?.trim() }
+def stableVars = [
+    DAMPY_RELEASE_KEYSTORE      : stablePath,
+    DAMPY_RELEASE_STORE_PASSWORD: stableStorePass,
+    DAMPY_RELEASE_KEY_ALIAS     : stableAlias,
+    DAMPY_RELEASE_KEY_PASSWORD  : stableKeyPass,
+]
+def stableSet = stableVars.findAll { _, value -> value?.trim() }.keySet()
+def stableAvailable = stableSet.size() == stableVars.size()
+if (!stableSet.isEmpty() && !stableAvailable) {
+    def missing = (stableVars.keySet() - stableSet).join(', ')
+    throw new GradleException("Incomplete release signing configuration; missing: ${missing}")
+}
+if (stableAvailable && !file(stablePath).isFile()) {
+    throw new GradleException('DAMPY_RELEASE_KEYSTORE does not point to an existing file.')
+}
+if (!stableAvailable) {
+    logger.warn('WARNING: DAMPY release signing env vars are unset; release APK will use debug signing (local/QA only, not for publication).')
+}
 
 android {
     namespace 'com.dampy.history'

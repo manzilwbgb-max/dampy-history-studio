@@ -14,11 +14,24 @@ capture_failure() {
 }
 trap capture_failure ERR
 # This script runs only on the disposable CI emulator.
+echo "=== SYNTHETIC ANDROID QA (NOT THE ATLAS OF BORROWED TIDES; NOT AMAZON PREVIEWER) ==="
 adb shell svc wifi disable
 adb shell svc data disable
 adb shell cmd connectivity airplane-mode enable
 test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
 adb shell dumpsys webviewupdate > "$out/webview-provider.txt"
+if [[ -n "${UPGRADE_BASE_APK:-}" && -f "${UPGRADE_BASE_APK}" ]]; then
+  upgrade_target="${UPGRADE_TARGET_APK:-$release}"
+  echo "=== UPGRADE PATH CHECK ($UPGRADE_BASE_APK -> $upgrade_target via adb install -r) ==="
+  adb install "$UPGRADE_BASE_APK"
+  base_vc="$(adb shell dumpsys package com.dampy.history | awk -F= '/versionCode=/{print $2; exit}' | awk '{print $1}' | tr -d '\r')"
+  test -n "$base_vc"
+  UPGRADE_MODE=1 bash .github/scripts/smoke-test.sh "$upgrade_target"
+  new_vc="$(adb shell dumpsys package com.dampy.history | awk -F= '/versionCode=/{print $2; exit}' | awk '{print $1}' | tr -d '\r')"
+  echo "Upgrade versionCode: $base_vc -> $new_vc"
+  test "$new_vc" -gt "$base_vc"
+  adb uninstall com.dampy.history >/dev/null
+fi
 bash .github/scripts/smoke-test.sh "$release"
 
 # The instrumentation APK targets the debug-signed build, not the production APK.
@@ -45,6 +58,16 @@ adb shell am force-stop com.dampy.history
 run_offline_phase aplus-reopen
 adb shell am force-stop com.dampy.history
 run_offline_phase reopen
+if [[ "${RUN_UPLOAD_PICKER_PHASE:-0}" == "1" ]]; then
+  adb shell am force-stop com.dampy.history
+  run_offline_phase upload-picker
+else
+  echo "NOTICE: RUN_UPLOAD_PICKER_PHASE is not set to 1; real onShowFileChooser DocumentsUI upload-picker test was not run."
+fi
+if [[ "${UPGRADE_VERIFY_PHASE:-0}" == "1" ]]; then
+  adb shell am force-stop com.dampy.history
+  run_offline_phase upgrade-verify
+fi
 echo "PASS: Offline editor, reader and story ZIP survived a process restart."
 for name in dampy-cold-copy.zip dampy-cold-copy.epub dampy-cold-copy.pdf dampy-offline-qa.zip dampy-offline-qa.epub dampy-offline-qa.pdf "dampy-android-offline-copy.zip" dampy-android-export-qa.epub dampy-android-export-qa-6x9-no-bleed-interior.pdf dampy-android-export-qa-kdp-review.zip dampy-native-stream-fixture.zip; do
   remote="$(adb shell find /sdcard/Download /sdcard/Documents -type f -name "$name" 2>/dev/null | tr -d '\r' | head -n 1 || true)"
@@ -121,6 +144,7 @@ with ZipFile(bundle) as review:
         interior=review.read(edition+"/Interior_6x9_No_Bleed.pdf")
         assert interior.startswith(b"%PDF-") and b"/FontFile2" in interior
         assert review.read(edition+"/Cover_Full_Wrap.pdf").startswith(b"%PDF-")
+        (base/f"android-{edition.lower()}-interior.pdf").write_bytes(interior)
     with ZipFile(BytesIO(review.read("01_KINDLE/Book.epub"))) as epub:
         assert epub.testzip() is None
         assert epub.read("OEBPS/cover.jpg")==review.read("01_KINDLE/Front_Cover.jpg")
@@ -133,3 +157,36 @@ with ZipFile(base/"dampy-native-stream-fixture.zip") as streamed:
     assert len(actual)==len(expected) and hashlib.sha256(actual).digest()==hashlib.sha256(expected).digest()
 print("PASS: Android persisted the exact 16 MiB streaming payload.")
 PY
+
+echo "=== OPTIONAL EXTERNAL VALIDATION OF ANDROID-SAVED SYNTHETIC OUTPUTS ==="
+epubs=("$out/dampy-android-export-qa.epub" "$out/dampy-cold-copy.epub")
+pdfs=("$out/dampy-android-export-qa-6x9-no-bleed-interior.pdf" "$out/dampy-cold-copy.pdf" "$out/android-02_paperback-interior.pdf" "$out/android-03_hardcover-interior.pdf")
+if command -v epubcheck >/dev/null 2>&1; then
+  for epub in "${epubs[@]}"; do epubcheck --failonwarnings "$epub"; done
+  echo "PASS: epubcheck validated Android-saved synthetic EPUBs."
+elif [[ -n "${EPUBCHECK_JAR:-}" && -f "${EPUBCHECK_JAR}" ]]; then
+  for epub in "${epubs[@]}"; do java -jar "$EPUBCHECK_JAR" --failonwarnings "$epub"; done
+  echo "PASS: EPUBCHECK_JAR validated Android-saved synthetic EPUBs."
+else
+  echo "NOTICE: epubcheck not installed (and EPUBCHECK_JAR not set); skipping EPUBCheck on Android-saved EPUBs."
+fi
+if command -v qpdf >/dev/null 2>&1; then
+  for pdf in "${pdfs[@]}"; do qpdf --check "$pdf"; done
+  echo "PASS: qpdf validated Android-saved synthetic PDFs."
+else
+  echo "NOTICE: qpdf not installed; skipping qpdf integrity checks on Android-saved PDFs."
+fi
+if command -v pdffonts >/dev/null 2>&1; then
+  for pdf in "${pdfs[@]}"; do
+    font_table="$(pdffonts "$pdf")"
+    printf '%s\n' "$font_table"
+    awk 'NR>2 && NF>0 { found=1; for (i=1; i<=NF; i++) if ($i=="no") { exit 2 } } END { if (!found) exit 3 }' <<< "$font_table" || {
+      echo "FAIL: Unembedded or missing fonts detected in $pdf" >&2
+      exit 1
+    }
+  done
+  echo "PASS: pdffonts confirmed embedded fonts in Android-saved synthetic PDFs."
+else
+  echo "NOTICE: pdffonts not installed; skipping pdffonts verification on Android-saved PDFs."
+fi
+echo "=== COMPLETE: SYNTHETIC ANDROID QA (REAL ATLAS & AMAZON PREVIEWER REMAIN SEPARATE) ==="

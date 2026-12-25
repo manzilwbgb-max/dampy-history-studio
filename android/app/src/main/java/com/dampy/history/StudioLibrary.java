@@ -166,7 +166,7 @@ final class StudioLibrary {
             weight(bar,brand);
             TextView more=button("Contents",0,false,this::contents);
             more.setTextSize(12);
-            more.setMinHeight(dp(44));
+            more.setMinHeight(dp(48));
             bar.addView(more);
         }
         root.addView(bar);
@@ -359,10 +359,12 @@ final class StudioLibrary {
         TextView indexLabel=label("SECTION  "+(index+1)+" / "+chapters.length(),12,GOLD);
         weight(sizes,indexLabel);
         TextView smaller=button(" A− ",0,false,()->resize(-2));
+        smaller.setMinWidth(dp(48));
         smaller.setContentDescription("Decrease reading text size");
         sizes.addView(smaller);
         sizes.addView(new View(app),dp(6),1);
         TextView larger=button(" A+ ",0,false,()->resize(2));
+        larger.setMinWidth(dp(48));
         larger.setContentDescription("Increase reading text size");
         sizes.addView(larger);
         content.addView(sizes);

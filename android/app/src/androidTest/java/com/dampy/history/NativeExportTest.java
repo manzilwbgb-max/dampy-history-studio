@@ -4,6 +4,8 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertNotNull;
 
+import android.content.pm.PackageInfo;
+import android.os.Build;
 import android.os.SystemClock;
 import android.os.ParcelFileDescriptor;
 import java.io.BufferedReader;
@@ -38,6 +40,14 @@ public class NativeExportTest {
         UiDevice dev = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
         try (ActivityScenario<MainActivity> screen = ActivityScenario.launch(MainActivity.class)) {
             String phase=InstrumentationRegistry.getArguments().getString("dampyPhase");
+            if ("upload-picker".equals(phase)) {
+                checkUploadPickerAndBackGuard(screen, dev);
+                return;
+            }
+            if ("upgrade-verify".equals(phase)) {
+                checkUpgradePersistence(screen, dev);
+                return;
+            }
             if ("aplus-save".equals(phase) || "aplus-reopen".equals(phase)) {
                 checkAplusDraft(screen,dev,"aplus-reopen".equals(phase));
                 return;
@@ -221,6 +231,84 @@ public class NativeExportTest {
         awaitEditor(screen);
         assertEquals("Saved book draft missing on second restart","true",eval(screen,
                 "pubReadInputs().manuscript.includes('Android bundle 6') && pubAplusAssets.length===12 && !!pubCoverDataUrl"));
+    }
+
+    private static void checkUploadPickerAndBackGuard(ActivityScenario<MainActivity> screen, UiDevice dev) throws Exception {
+        assertTrue(tapFresh(dev, 20_000, By.text("Studio")));
+        awaitEditor(screen);
+        eval(screen, "document.querySelector('[data-tab=\"production\"]').click(); true");
+        // Verify two real user-gesture taps on <input type="file"> open Android DocumentsUI via onShowFileChooser
+        // and that cancelling DocumentsUI never locks up subsequent file-picker attempts.
+        for (int attempt = 1; attempt <= 2; attempt++) {
+            String coords = eval(screen, """
+                (() => {
+                  const el = document.getElementById('pubAplusUpload');
+                  if (!el) return '';
+                  el.scrollIntoView({block:'center'});
+                  const r = el.getBoundingClientRect();
+                  const vw = window.innerWidth || 1, vh = window.innerHeight || 1;
+                  return JSON.stringify({
+                    fx: (r.left + Math.min(r.width * 0.15, 48)) / vw,
+                    fy: (r.top + r.height * 0.5) / vh
+                  });
+                })()
+                """);
+            assertTrue("Missing #pubAplusUpload bounds", coords != null && coords.contains("fx"));
+            String clean = coords.replaceAll("^\"|\"$", "").replace("\\\"", "\"");
+            org.json.JSONObject obj = new org.json.JSONObject(clean);
+            final double fx = obj.getDouble("fx");
+            final double fy = obj.getDouble("fy");
+            final int[] target = new int[2];
+            screen.onActivity(activity -> {
+                WebView web = findWeb(activity.getWindow().getDecorView());
+                assertNotNull("WebView missing", web);
+                int[] loc = new int[2];
+                web.getLocationOnScreen(loc);
+                target[0] = loc[0] + (int) Math.round(fx * web.getWidth());
+                target[1] = loc[1] + (int) Math.round(fy * web.getHeight());
+            });
+            SystemClock.sleep(300);
+            dev.click(target[0], target[1]);
+            assertTrue("onShowFileChooser did not open DocumentsUI on attempt " + attempt,
+                    dev.wait(Until.hasObject(By.pkg(DOCUMENTS)), 20_000));
+            dev.pressBack();
+            assertTrue("DocumentsUI did not close after cancel on attempt " + attempt,
+                    dev.wait(Until.gone(By.pkg(DOCUMENTS)), 15_000));
+            dev.waitForIdle();
+        }
+        // Verify unsaved-edits back guard dialog blocks accidental dismissal when flagged true.
+        eval(screen, "window.DampyAndroid.setUnsavedEdits(true); true");
+        dev.pressBack();
+        assertTrue("Unsaved-edits dialog did not appear",
+                dev.wait(Until.hasObject(By.text("Discard unsaved edits?")), 10_000));
+        assertTrue(tapFresh(dev, 10_000, By.text("Stay")));
+        assertEquals("Editor closed after choosing Stay", "true",
+                eval(screen, "Boolean(document.getElementById('pubManuscript'))"));
+        eval(screen, "window.DampyAndroid.setUnsavedEdits(false); true");
+        dev.pressBack();
+        assertTrue("Back did not return to library after clearing unsaved flag",
+                dev.wait(Until.hasObject(By.text("Studio")), 15_000));
+    }
+
+    private static void checkUpgradePersistence(ActivityScenario<MainActivity> screen, UiDevice dev) throws Exception {
+        final long[] versionCode = new long[1];
+        final String[] title = new String[1];
+        screen.onActivity(activity -> {
+            try {
+                PackageInfo info = activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0);
+                versionCode[0] = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                        ? info.getLongVersionCode()
+                        : info.versionCode;
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+            title[0] = activity.getSharedPreferences("dampy-reader", android.content.Context.MODE_PRIVATE)
+                    .getString("title", "");
+        });
+        assertTrue("Expected upgraded versionCode >= 6, got " + versionCode[0], versionCode[0] >= 6);
+        assertTrue("Expected library UI after upgrade", dev.wait(Until.hasObject(By.text("Studio")), 30_000));
+        assertTrue("Expected persisted reader SharedPreferences title after upgrade",
+                title[0] != null && !title[0].isEmpty());
     }
 
 

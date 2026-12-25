@@ -11,6 +11,11 @@ on:
         required: false
         type: boolean
         default: false
+      run_upgrade_test:
+        description: Build main (versionCode 4) with a disposable test key and verify adb install -r upgrade persistence
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -60,6 +65,10 @@ jobs:
           umask 077
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/dampy-release.jks"
           test -s "$RUNNER_TEMP/dampy-release.jks"
+      - name: Run Android lint
+        working-directory: android
+        run: ./gradlew --no-daemon lint
+
       - name: Build release APK
         working-directory: android
         env:
@@ -160,7 +169,7 @@ jobs:
 
       # PR builds stay on their runners. Never transfer an APK or saved book via artifacts.
       - uses: actions/setup-java@v4
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.run_upgrade_test)
         with:
           distribution: temurin
           java-version: '17'
@@ -172,6 +181,30 @@ jobs:
           cp app/build/outputs/apk/release/app-release.apk ../dampy-history.apk
           ln -s android/app/build/outputs/apk ../native-test-apks
 
+      - name: Build disposable-signed upgrade APKs (main v4 -> current)
+        if: github.event_name == 'workflow_dispatch' && inputs.run_upgrade_test
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          upgrade_dir="$RUNNER_TEMP/dampy-upgrade-base"
+          export DAMPY_RELEASE_KEYSTORE="$RUNNER_TEMP/dampy-upgrade-ci.p12"
+          trap 'rm -rf "$upgrade_dir" "$DAMPY_RELEASE_KEYSTORE"' EXIT
+          rm -rf "$upgrade_dir"
+          git fetch --depth=1 origin main
+          git worktree add --detach "$upgrade_dir" origin/main
+          export DAMPY_RELEASE_KEY_ALIAS=dampy-upgrade-ci
+          export DAMPY_RELEASE_STORE_PASSWORD="$(python3 -c 'import secrets;print(secrets.token_hex(24))')"
+          export DAMPY_RELEASE_KEY_PASSWORD="$DAMPY_RELEASE_STORE_PASSWORD"
+          keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$DAMPY_RELEASE_KEYSTORE" \
+            -storepass:env DAMPY_RELEASE_STORE_PASSWORD -keypass:env DAMPY_RELEASE_KEY_PASSWORD \
+            -alias "$DAMPY_RELEASE_KEY_ALIAS" -dname 'CN=DAMPY Upgrade CI Fixture' \
+            -keyalg RSA -keysize 2048 -validity 2
+          (cd "$upgrade_dir/android" && ./gradlew --no-daemon assembleRelease)
+          (cd android && ./gradlew --no-daemon assembleRelease)
+          cp "$upgrade_dir/android/app/build/outputs/apk/release/app-release.apk" "$RUNNER_TEMP/base-main-v4.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/target-upgrade.apk"
+          git worktree remove --force "$upgrade_dir" || true
+
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -180,6 +213,10 @@ jobs:
 
       - name: Install, open and check the app
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          UPGRADE_BASE_APK: ${{ github.event_name == 'workflow_dispatch' && inputs.run_upgrade_test && format('{0}/base-main-v4.apk', runner.temp) || '' }}
+          UPGRADE_TARGET_APK: ${{ github.event_name == 'workflow_dispatch' && inputs.run_upgrade_test && format('{0}/target-upgrade.apk', runner.temp) || '' }}
+          RUN_UPLOAD_PICKER_PHASE: '1'
         with:
           api-level: 34
           arch: x86_64
@@ -190,6 +227,10 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader -noaudio -no-boot-anim -no-snapshot
           script: bash .github/scripts/run-android-native-export.sh dampy-history.apk native-test-apks/debug/app-debug.apk native-test-apks/androidTest/debug/app-debug-androidTest.apk
+
+      - name: Remove temporary upgrade artifacts
+        if: always()
+        run: rm -f "$RUNNER_TEMP/base-main-v4.apk" "$RUNNER_TEMP/target-upgrade.apk" "$RUNNER_TEMP/dampy-upgrade-ci.p12"
 
       - uses: actions/upload-artifact@v4
         if: always() && github.event_name != 'pull_request'
