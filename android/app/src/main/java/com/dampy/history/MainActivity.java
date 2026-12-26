@@ -134,8 +134,11 @@ public class MainActivity extends Activity {
             try {
                 ReviewBook book=ReviewBook.load(this);
                 runOnUiThread(() -> {
-                    if(request==screenGeneration && !isFinishing() && !isDestroyed())
+                    if(request==screenGeneration && !isFinishing() && !isDestroyed()) {
                         library=new StudioLibrary(this,book);
+                        if(book.setAsideInvalidSave)
+                            showLongToast("Your last saved edition could not be opened, so the sample is shown. Save the review ZIP again from Studio.");
+                    }
                 });
             } catch(Exception failure){
                 runOnUiThread(() -> {
@@ -337,6 +340,15 @@ public class MainActivity extends Activity {
         }
         outState.putBoolean("dampy_awaiting_file_picker", awaitingFilePicker);
         outState.putBoolean("editor", showingEditor);
+    }
+
+    @Override
+    protected void onPause() {
+        // Ask the editor to store unsaved inputs before Android can stop or kill the app
+        // (for example while a file picker is open on a low-memory phone).
+        if (webView != null) webView.evaluateJavascript(
+                "window.dampyFlushDraft&&window.dampyFlushDraft()", null);
+        super.onPause();
     }
 
     @Override

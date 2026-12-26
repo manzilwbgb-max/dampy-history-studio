@@ -3175,9 +3175,27 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
     let pubAplusAssets = [];
     let pubPlateAssets = [];
     const pubEsc = value => String(value || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    let pubDirty=false, pubAutosaveTimer=0, pubDraftWrite=Promise.resolve(), pubAutosaveWarned=false;
     function pubSetUnsaved(dirty) {
-      try { window.DampyAndroid?.setUnsavedEdits?.(Boolean(dirty)); } catch (e) {}
+      pubDirty=Boolean(dirty);
+      try { window.DampyAndroid?.setUnsavedEdits?.(pubDirty); } catch (e) {}
+      clearTimeout(pubAutosaveTimer);
+      if(pubDirty)pubAutosaveTimer=setTimeout(()=>{void pubAutosave();},2000);
     }
+    // Saves unsaved editor inputs without a toast, so a crash, a killed app or a back press
+    // loses at most the last couple of seconds. Never runs before a stored draft was read.
+    function pubAutosave() {
+      clearTimeout(pubAutosaveTimer);
+      if(!pubDirty || !pubDraftReadable)return Promise.resolve(false);
+      if(pubPendingDraftImages){pubAutosaveTimer=setTimeout(()=>{void pubAutosave();},1500);return Promise.resolve(false);}
+      return pubWriteDraft().then(()=>true,()=>{
+        if(!pubAutosaveWarned){pubAutosaveWarned=true;showToast('Autosave failed. Tap Save inputs or export a ZIP before closing.');}
+        return false;
+      });
+    }
+    window.dampyFlushDraft=()=>{void pubAutosave();};
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')void pubAutosave();});
+    window.addEventListener('pagehide',()=>{void pubAutosave();});
     function pubReadInputs() {
       return {
         manuscript: document.getElementById('pubManuscript').value.trim(),
@@ -3426,7 +3444,8 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       ['pubManuscript','manuscript'], ['pubReferences','references'],
       ['pubStoryDescription','storyDescription'], ['pubStoryKeywords','storyKeywords'],
       ['pubAplusCopy','aplus'], ['pubPageCount','pages'], ['pubInteriorType','interior'],
-      ['pubPlateTarget','plateTarget'], ['pubHcWidth','hcW'], ['pubHcHeight','hcH']
+      ['pubPlateTarget','plateTarget'], ['pubHcWidth','hcW'], ['pubHcHeight','hcH'],
+      ['pubPlacementMap','placementMap'], ['pubEditionLayout','editionLayout'], ['pubEditionScope','editionScope']
     ];
     let pubDraftReadable=false, pubPendingDraftImages=0;
     function pubDraftRequest(mode,value) {
@@ -3467,14 +3486,26 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       if(pubPendingDraftImages){showToast('Wait for cover and A+ images to finish loading, then save again.');return;}
       button.disabled=true;
       try {
-        const draft=Object.fromEntries(pubDraftFields.map(([id,key])=>[key,document.getElementById(id).value]));
-        draft.cover=pubCoverDataUrl?pubDraftImageBlob(pubCoverDataUrl):null;
-        draft.aplusAssets=(Array.isArray(pubAplusAssets)?pubAplusAssets:[]).map(({data,...fields})=>({...fields,blob:pubDraftImageBlob(data)}));
-        await pubDraftRequest('readwrite',draft);
-        pubSetUnsaved(false);
+        await pubWriteDraft();
         showToast('Publishing inputs saved on this device.');
       } catch(error){showToast('Publishing inputs were not saved. Keep this page open and export your ZIP.');}
       finally{button.disabled=false;}
+    }
+    function pubWriteDraft() {
+      const run=async()=>{
+        if(!pubDraftReadable)throw Error('Stored draft was not readable.');
+        const draft=Object.fromEntries(pubDraftFields.map(([id,key])=>[key,document.getElementById(id).value]));
+        draft.coverPassthrough=Boolean(document.getElementById('pubCoverPassthrough')?.checked);
+        draft.cover=pubCoverDataUrl?pubDraftImageBlob(pubCoverDataUrl):null;
+        draft.aplusAssets=(Array.isArray(pubAplusAssets)?pubAplusAssets:[]).map(({data,...fields})=>({...fields,blob:pubDraftImageBlob(data)}));
+        const dirtyAtStart=pubDirty;
+        pubDirty=false;
+        try { await pubDraftRequest('readwrite',draft); }
+        catch(error){ if(dirtyAtStart)pubDirty=true; throw error; }
+        if(!pubDirty)pubSetUnsaved(false);
+      };
+      pubDraftWrite=pubDraftWrite.then(run,run);
+      return pubDraftWrite;
     }
     async function pubRestoreLocal() {
       const legacy=()=>JSON.parse(localStorage.getItem('dampy_pub_inputs')||'{}');
@@ -3497,6 +3528,8 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         showToast('Saved inputs could not be opened. Some older inputs may be shown.');
       }
       for(const [id,key] of pubDraftFields)if(v[key]!=null)document.getElementById(id).value=v[key];
+      const passthrough=document.getElementById('pubCoverPassthrough');
+      if(passthrough && typeof v.coverPassthrough==='boolean')passthrough.checked=v.coverPassthrough;
       pubCoverDataUrl=v.cover||'';
       pubAplusAssets=Array.isArray(v.aplusAssets)?v.aplusAssets:[];
       if(pubCoverDataUrl){const im=document.getElementById('pubCoverPreview');im.src=pubCoverDataUrl;im.classList.remove('hidden');}
@@ -3552,6 +3585,10 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       for(const id of ['pubManuscript','pubReferences','pubPaperbackCoverPdf','pubHardcoverCoverPdf','pubCoverUpload','pubAplusUpload','pubPlateUpload','pubAplusCopy','pubStoryDescription','pubStoryKeywords','pubPlacementMap']){
         const node=document.getElementById(id);
         if(node)node.addEventListener('input',()=>{storyAck.checked=false;storyAck.dataset.title='';pubSetUnsaved(true);});
+      }
+      for(const id of ['pubEditionLayout','pubEditionScope','pubCoverPassthrough','pubPageCount','pubInteriorType','pubPlateTarget','pubHcWidth','pubHcHeight']){
+        const node=document.getElementById(id);
+        if(node)for(const type of ['input','change'])node.addEventListener(type,()=>pubSetUnsaved(true));
       }
       ['pubPaperbackCoverPdf','pubHardcoverCoverPdf','pubHcWidth','pubHcHeight','pubManuscript','pubPlateTarget'].forEach(id=>document.getElementById(id).addEventListener('input',()=>{document.getElementById('pubWrapReviewed').checked=false;}));
       ['pubPlateTarget','pubPageCount'].forEach(id=>document.getElementById(id).addEventListener('input',pubRenderPlates));
