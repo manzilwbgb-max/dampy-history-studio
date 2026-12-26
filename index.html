@@ -3560,14 +3560,25 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       document.getElementById('pubCheckInputs').addEventListener('click',pubShowInputChecklist);
       const storyAck=document.getElementById('pubStoryReady');
       storyAck.addEventListener('change',()=>{storyAck.dataset.title=storyAck.checked?String(state.pkg.title||'').trim():'';});
-      for(const id of ['pubManuscript','pubReferences','pubPaperbackCoverPdf','pubHardcoverCoverPdf','pubCoverUpload','pubAplusUpload','pubPlateUpload','pubAplusCopy','pubStoryDescription','pubStoryKeywords','pubPlacementMap']){
+      const dirtyFields=['pubManuscript','pubReferences','pubPaperbackCoverPdf','pubHardcoverCoverPdf','pubCoverUpload','pubAplusUpload','pubPlateUpload','pubAplusCopy','pubStoryDescription','pubStoryKeywords','pubPlacementMap','pubPageCount','pubInteriorType','pubPlateTarget','pubHcWidth','pubHcHeight','pubEditionLayout','pubEditionScope','pubCoverPassthrough'];
+      const changeDirtyIds=new Set(['pubPageCount','pubPlateTarget','pubHcWidth','pubHcHeight']);
+      for(const id of dirtyFields){
         const node=document.getElementById(id);
-        if(node)node.addEventListener('input',()=>{
+        if(!node)continue;
+        const onEdit=()=>{
           if(id==='pubAplusCopy'||id==='pubAplusUpload')pubMarkAplusDirty();
           else{pubClearStoryReady();pubSetUnsaved(true);}
-        });
+        };
+        node.addEventListener('input',onEdit);
+        if(node.tagName==='SELECT'||node.type==='checkbox'||changeDirtyIds.has(id))node.addEventListener('change',onEdit);
       }
-      ['pubPaperbackCoverPdf','pubHardcoverCoverPdf','pubHcWidth','pubHcHeight','pubManuscript','pubPlateTarget'].forEach(id=>document.getElementById(id).addEventListener('input',()=>{document.getElementById('pubWrapReviewed').checked=false;}));
+      for(const id of ['pubPaperbackCoverPdf','pubHardcoverCoverPdf','pubHcWidth','pubHcHeight','pubManuscript','pubPlateTarget','pubPageCount','pubInteriorType','pubEditionLayout','pubEditionScope']){
+        const node=document.getElementById(id);
+        if(!node)continue;
+        const clearWrap=()=>{document.getElementById('pubWrapReviewed').checked=false;};
+        node.addEventListener('input',clearWrap);
+        if(node.tagName==='SELECT'||changeDirtyIds.has(id))node.addEventListener('change',clearWrap);
+      }
       ['pubPlateTarget','pubPageCount'].forEach(id=>document.getElementById(id).addEventListener('input',pubRenderPlates));
       void pubRestoreLocal().finally(()=>{
         refresh();pubRenderPlates();updateRefs();pubShowInputChecklist();

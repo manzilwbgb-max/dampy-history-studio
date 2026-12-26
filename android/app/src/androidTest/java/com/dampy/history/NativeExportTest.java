@@ -466,6 +466,65 @@ public class NativeExportTest {
                 """));
             assertEquals("true",eval(screen, """
                 (() => {
+                  const storyAck=document.getElementById('pubStoryReady');
+                  const wrapAck=document.getElementById('pubWrapReviewed');
+                  const pageNode=document.getElementById('pubPageCount');
+                  const targetNode=document.getElementById('pubPlateTarget');
+                  const origPages=pageNode.value,origTarget=targetNode.value;
+                  const resetAcks=()=>{storyAck.checked=true;storyAck.dataset.title=String(state.pkg.title||'').trim();wrapAck.checked=true;window.DampyAndroid.setUnsavedEdits(false);};
+                  for(const [id,val,ev,checkWrap] of [
+                    ['pubInteriorType','cream','change',true],
+                    ['pubHcWidth','13.500','change',true],
+                    ['pubHcHeight','10.250','change',true],
+                    ['pubEditionLayout','collector_hc','change',true],
+                    ['pubEditionScope','paperback_only','change',true]
+                  ]){
+                    const el=document.getElementById(id),orig=el.value;
+                    resetAcks();el.value=val;el.dispatchEvent(new Event(ev,{bubbles:true}));
+                    const cleared=!storyAck.checked&&!storyAck.dataset.title&&(!checkWrap||!wrapAck.checked);
+                    el.value=orig;
+                    if(!cleared)return false;
+                  }
+                  const pass=document.getElementById('pubCoverPassthrough'),origPass=pass.checked;
+                  resetAcks();pass.checked=!origPass;pass.dispatchEvent(new Event('change',{bubbles:true}));
+                  const passCleared=!storyAck.checked&&!storyAck.dataset.title;
+                  pass.checked=origPass;
+                  if(!passCleared)return false;
+                  resetAcks();targetNode.value='48';targetNode.dispatchEvent(new Event('input',{bubbles:true}));
+                  const targetOk=!storyAck.checked&&!storyAck.dataset.title&&!wrapAck.checked;
+                  targetNode.value=origTarget;pageNode.value=origPages;pubRenderPlates();
+                  return targetOk;
+                })()
+                """));
+            dev.pressBack();
+            assertTrue("pubPlateTarget input did not set native unsaved-edits guard",
+                    dev.wait(Until.hasObject(By.text("Discard unsaved edits?")), 10_000));
+            assertTrue("Stay button not found after pubPlateTarget back press",
+                    tapFresh(dev, 10_000, By.text(Pattern.compile("^stay$", Pattern.CASE_INSENSITIVE))));
+            assertTrue("Unsaved-edits dialog did not dismiss after Stay",
+                    dev.wait(Until.gone(By.text("Discard unsaved edits?")), 10_000));
+            assertEquals("true",eval(screen, """
+                (() => {
+                  const storyAck=document.getElementById('pubStoryReady');
+                  const wrapAck=document.getElementById('pubWrapReviewed');
+                  const pageNode=document.getElementById('pubPageCount'),origPages=pageNode.value;
+                  storyAck.checked=true;storyAck.dataset.title=String(state.pkg.title||'').trim();
+                  wrapAck.checked=true;window.DampyAndroid.setUnsavedEdits(false);
+                  pageNode.value='140';pageNode.dispatchEvent(new Event('change',{bubbles:true}));
+                  const ok=!storyAck.checked&&!storyAck.dataset.title&&!wrapAck.checked;
+                  pageNode.value=origPages;
+                  return ok;
+                })()
+                """));
+            dev.pressBack();
+            assertTrue("pubPageCount change did not set native unsaved-edits guard",
+                    dev.wait(Until.hasObject(By.text("Discard unsaved edits?")), 10_000));
+            assertTrue("Stay button not found after pubPageCount back press",
+                    tapFresh(dev, 10_000, By.text(Pattern.compile("^stay$", Pattern.CASE_INSENSITIVE))));
+            assertTrue("Unsaved-edits dialog did not dismiss after Stay",
+                    dev.wait(Until.gone(By.text("Discard unsaved edits?")), 10_000));
+            assertEquals("true",eval(screen, """
+                (() => {
                   localStorage.setItem('dampy_pub_inputs',JSON.stringify({manuscript:'Legacy fixture untouched'}));
                   const set=(id,v)=>{document.getElementById(id).value=v;};
                   const sentence='This synthetic book validates native export without private manuscripts, live cover artwork, or retailer access. ';
