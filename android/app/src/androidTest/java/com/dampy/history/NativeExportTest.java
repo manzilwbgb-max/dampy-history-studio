@@ -316,7 +316,8 @@ public class NativeExportTest {
         dev.pressBack();
         assertTrue("Unsaved-edits dialog did not appear",
                 dev.wait(Until.hasObject(By.text("Discard unsaved edits?")), 10_000));
-        assertTrue(tapFresh(dev, 10_000, By.text("Stay")));
+        assertTrue("Stay button not found on unsaved-edits dialog",
+                tapFresh(dev, 10_000, By.text(Pattern.compile("^stay$", Pattern.CASE_INSENSITIVE))));
         assertEquals("Editor closed after choosing Stay", "true",
                 eval(screen, "Boolean(document.getElementById('pubManuscript'))"));
         eval(screen, "window.DampyAndroid.setUnsavedEdits(false); true");
