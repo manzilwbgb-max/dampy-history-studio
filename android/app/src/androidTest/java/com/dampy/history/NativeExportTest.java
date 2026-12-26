@@ -7,6 +7,7 @@ import static org.junit.Assert.assertNotNull;
 import android.content.pm.PackageInfo;
 import android.os.Build;
 import android.os.SystemClock;
+import android.util.Log;
 import android.os.ParcelFileDescriptor;
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
@@ -73,6 +74,14 @@ public class NativeExportTest {
             }
             if ("upgrade-data-verify".equals(phase)) {
                 checkUpgradedDraft(screen, dev);
+                return;
+            }
+            if ("legacy-export".equals(phase)) {
+                exportFromVersion110(screen, dev);
+                return;
+            }
+            if ("legacy-restore".equals(phase)) {
+                restoreVersion110Exports(screen, dev);
                 return;
             }
             if ("aplus-save".equals(phase) || "aplus-reopen".equals(phase)) {
@@ -711,6 +720,114 @@ public class NativeExportTest {
         waitForJs(screen,"document.getElementById('toast').textContent==='Publishing inputs saved on this device.'");
         eval(screen,"window.__upgradeQa='checking';pubDraftRequest('readonly').then(d=>{window.__upgradeQa=d&&d.manuscript.includes('saved before the update')&&d.cover?'stored':'missing';},e=>{window.__upgradeQa='error: '+e.message;});true");
         waitForJs(screen,"window.__upgradeQa==='stored'");
+    }
+
+    // Invented content for the 1.1.0 export and restore check (no real book).
+    private static final String V110_MANUSCRIPT = "Chapter 1: The Lantern Ferry\n\nThe ferry left at dawn & the river was \"quiet\" <for once>.\nA second line in the same paragraph.\n\n\u09A8\u09A6\u09C0\u09B0 \u09A7\u09BE\u09B0\u09C7\n\nChapter 2: Salt Roads\n\nTraders crossed the marsh at low tide.";
+    private static final String V110_APLUS = "Module 1: The ferry route.";
+    private static final String V110_ZIP = "dampy-v110-qa.zip", V110_SPEC = "dampy-v110-qa-spec.json";
+
+    /** Runs in DAMPY 1.1.0 (versionCode 2): saves a draft and plan, then exports both files to Downloads. */
+    private static void exportFromVersion110(ActivityScenario<MainActivity> screen, UiDevice dev) throws Exception {
+        long deadline=SystemClock.elapsedRealtime()+60_000;
+        while (!"true".equals(eval(screen,"typeof pubGeneratePackage==='function' && typeof state==='object' && !!document.getElementById('pubManuscript')"))) {
+            assertTrue("DAMPY 1.1.0's page did not load",SystemClock.elapsedRealtime()<deadline);
+            SystemClock.sleep(500);
+        }
+        assertEquals("true",eval(screen,"(() => {"
+                +"const c=document.createElement('canvas');c.width=40;c.height=40;const x=c.getContext('2d');"
+                +"x.fillStyle='#1d3557';x.fillRect(0,0,40,40);const a=c.toDataURL('image/png');"
+                +"x.fillStyle='#e63946';x.fillRect(10,10,20,20);const b=c.toDataURL('image/jpeg',0.9);"
+                +"const set=(id,v)=>{document.getElementById(id).value=v;};"
+                +"set('pubManuscript',"+org.json.JSONObject.quote(V110_MANUSCRIPT)+");set('pubAplusCopy',"+org.json.JSONObject.quote(V110_APLUS)+");"
+                +"set('pubPageCount','180');set('pubPlateTarget','48');set('pubHcWidth','13.250');set('pubHcHeight','10.125');"
+                +"pubAplusAssets=[{name:'ferry route.png',data:a},{name:'salt-map.jpg',data:b}];"
+                +"state.pkg.title='The Lantern Ferry (QA)';state.pkg.chapters=[['The Lantern Ferry','Dawn crossing'],['Salt Roads','Marsh trade']];"
+                +"saveState();pubSaveLocal();"
+                +"localStorage.setItem('dampyV110Expect',JSON.stringify({a,b}));"
+                +"document.getElementById('pubGenerateZip').click();return true;})()"));
+        saveInDownloads(dev,"DAMPY 1.1.0 Complete KDP ZIP",V110_ZIP);
+        eval(screen,"document.getElementById('downloadJsonBtn').click(); true");
+        saveInDownloads(dev,"DAMPY 1.1.0 .JSON Spec",V110_SPEC);
+        long written=SystemClock.elapsedRealtime()+30_000;
+        while (!(downloadSize(V110_ZIP)>1000 && downloadSize(V110_SPEC)>100)) {
+            assertTrue("DAMPY 1.1.0's exports did not appear in Downloads",SystemClock.elapsedRealtime()<written);
+            SystemClock.sleep(500);
+        }
+        Log.i("DampyQA","DAMPY_QA v110-export zip="+downloadSize(V110_ZIP)+" spec="+downloadSize(V110_SPEC));
+    }
+
+    private static long downloadSize(String name) throws Exception {
+        ParcelFileDescriptor fd=InstrumentationRegistry.getInstrumentation().getUiAutomation()
+            .executeShellCommand("stat -c %s /sdcard/Download/"+name);
+        try(BufferedReader in=new BufferedReader(new InputStreamReader(new ParcelFileDescriptor.AutoCloseInputStream(fd)))){
+            String line=in.readLine();
+            try { return line==null?-1:Long.parseLong(line.trim()); } catch(NumberFormatException e){ return -1; }
+        }
+    }
+
+    /** Runs in this version after 1.1.0 was uninstalled: picks each exported file in Android's picker and restores it. */
+    private static void restoreVersion110Exports(ActivityScenario<MainActivity> screen, UiDevice dev) throws Exception {
+        assertTrue(tapFresh(dev,30_000,By.text("Studio")));
+        awaitEditor(screen);
+        eval(screen,"document.querySelector('[data-tab=\"production\"]')?.click(); true");
+        for (String file : new String[]{V110_ZIP, V110_SPEC}) {
+            tapPageElement(screen,dev,"pubLegacyFiles");
+            assertTrue("Android's picker did not open for "+file,dev.wait(Until.hasObject(By.pkg(DOCUMENTS)),20_000));
+            BySelector roots=By.desc(Pattern.compile("show roots|open navigation drawer",Pattern.CASE_INSENSITIVE));
+            if(!dev.hasObject(By.text(file)) && dev.hasObject(roots)){
+                assertTrue("Could not open the Android storage locations",tapFresh(dev,5_000,roots));
+                assertTrue("Could not select Downloads",tapFresh(dev,12_000,By.text("Downloads")));
+            }
+            assertTrue(file+" is not listed in Downloads",tapFresh(dev,20_000,By.text(file)));
+            assertTrue("The picker did not close after choosing "+file,dev.wait(Until.gone(By.pkg(DOCUMENTS)),20_000));
+            waitForJs(screen,"!document.getElementById('pubLegacyActions').classList.contains('hidden')");
+            eval(screen,"document.getElementById('pubLegacyApply').click(); true");
+            waitForJs(screen,"/Restored and saved/.test(document.getElementById('pubLegacySummary').textContent)");
+        }
+        String verdict=eval(screen,"(() => {"
+                +"const e=JSON.parse(localStorage.getItem('dampyV110Expect')||'null'),v=id=>document.getElementById(id).value,bad=[];"
+                +"if(v('pubManuscript')!=="+org.json.JSONObject.quote(V110_MANUSCRIPT)+")bad.push('manuscript');"
+                +"if(v('pubAplusCopy')!=="+org.json.JSONObject.quote(V110_APLUS)+")bad.push('A+ copy');"
+                +"if(v('pubPlateTarget')!=='48'||v('pubHcWidth')!=='13.250'||v('pubHcHeight')!=='10.125')bad.push('target or hardcover size');"
+                +"if(pubAplusAssets.length!==2||pubAplusAssets[0].name!=='ferry_route.png'||pubAplusAssets[1].name!=='salt-map.jpg')bad.push('A+ images');"
+                +"if(state.pkg.title!=='The Lantern Ferry (QA)'||state.pkg.chapters.length!==2)bad.push('plan');"
+                +"if(e)bad.push('1.1.0 storage still present');"
+                +"return bad.length?'lost: '+bad.join(', '):'ok';})()");
+        assertEquals("DAMPY 1.1.0 work after restore","\"ok\"",verdict);
+        eval(screen,"window.__v110='checking';pubDraftRequest('readonly').then(d=>{window.__v110=d&&d.manuscript==="+org.json.JSONObject.quote(V110_MANUSCRIPT)+"&&d.aplusAssets.length===2?'stored':'missing';},e=>{window.__v110='error: '+e.message;});true");
+        waitForJs(screen,"window.__v110==='stored'");
+    }
+
+    /** Taps a page element with a real touch (file inputs need a user gesture), after scrolling it into view. */
+    private static void tapPageElement(ActivityScenario<MainActivity> screen, UiDevice dev, String id) throws Exception {
+        org.json.JSONObject obj=null;
+        long until=SystemClock.elapsedRealtime()+8_000;
+        do {
+            String coords=eval(screen,"(() => {const el=document.getElementById('"+id+"');if(!el)return '';"
+                    +"el.scrollIntoView({behavior:'instant',block:'center'});const r=el.getBoundingClientRect();"
+                    +"const vw=window.innerWidth||1,vh=window.innerHeight||1,x=r.left+Math.min(r.width*0.15,48),y=r.top+r.height*0.5;"
+                    +"const hit=document.elementFromPoint(x,y);"
+                    +"return JSON.stringify({ok:r.width>0&&r.top>=0&&r.bottom<=vh&&!!hit&&(hit===el||el.contains(hit)),fx:x/vw,fy:y/vh});})()");
+            if(coords!=null && coords.contains("fx")){
+                obj=new org.json.JSONObject(coords.replaceAll("^\"|\"$","").replace("\\\"","\""));
+                if(obj.optBoolean("ok"))break;
+            }
+            SystemClock.sleep(200);
+        } while(SystemClock.elapsedRealtime()<until);
+        assertNotNull("#"+id+" not found",obj);
+        assertTrue("#"+id+" could not be tapped: "+obj,obj.optBoolean("ok"));
+        final double fx=obj.getDouble("fx"), fy=obj.getDouble("fy");
+        final int[] target=new int[2];
+        screen.onActivity(activity -> {
+            WebView web=findWeb(activity.getWindow().getDecorView());
+            int[] loc=new int[2];
+            web.getLocationOnScreen(loc);
+            target[0]=loc[0]+(int)Math.round(fx*web.getWidth());
+            target[1]=loc[1]+(int)Math.round(fy*web.getHeight());
+        });
+        SystemClock.sleep(300);
+        dev.click(target[0],target[1]);
     }
 
     private static String jsString(String text) {

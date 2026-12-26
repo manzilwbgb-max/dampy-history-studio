@@ -96,6 +96,23 @@ if [[ -n "${UPGRADE_DATA_BASE_APK:-}" ]]; then
   adb uninstall com.dampy.history >/dev/null
   adb install "$debug"
 fi
+if [[ -n "${LEGACY_V110_APK:-}" ]]; then
+  # DAMPY 1.1.0 (the public APKs' code, debug build with this runner's key so the test can drive it)
+  # exports its work to Downloads; it is uninstalled, as it must be on a phone, and this version
+  # restores both files through Android's picker.
+  test -f "$LEGACY_V110_APK"
+  echo "=== DAMPY 1.1.0 RESTORE CHECK ($LEGACY_V110_APK exports, uninstall, $debug restores) ==="
+  adb shell rm -f /sdcard/Download/dampy-v110-qa.zip /sdcard/Download/dampy-v110-qa-spec.json
+  adb uninstall com.dampy.history >/dev/null
+  adb install "$LEGACY_V110_APK"
+  run_offline_phase legacy-export
+  adb uninstall com.dampy.history >/dev/null
+  adb install "$debug"
+  run_offline_phase legacy-restore
+  echo "PASS: Work exported by DAMPY 1.1.0 was restored after uninstalling it: manuscript, A+ copy and images, target, hardcover size and plan."
+  adb uninstall com.dampy.history >/dev/null
+  adb install "$debug"
+fi
 run_offline_phase native-export
 adb shell input keyevent KEYCODE_HOME
 sleep 2
