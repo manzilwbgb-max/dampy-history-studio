@@ -229,6 +229,16 @@ jobs:
           bash .github/scripts/verify-android-signer.sh "$RUNNER_TEMP/target-upgrade.apk" "$expected"
           echo "PASS: Disposable-signed upgrade base (main v4) and target APKs share the ephemeral test signer."
 
+      - name: Build DAMPY 1.1.0 for the restore check (0eb0b74, the public APKs' code)
+        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.run_upgrade_test)
+        run: |
+          set -Eeuo pipefail
+          git fetch --no-tags --depth=1 origin 0eb0b7464fa3767a775a66e102b50fd5e033a7c6
+          git worktree add --detach .legacy-v110 0eb0b7464fa3767a775a66e102b50fd5e033a7c6
+          trap 'git worktree remove --force .legacy-v110 >/dev/null 2>&1 || true' EXIT
+          (cd .legacy-v110/android && ./gradlew --no-daemon assembleDebug)
+          cp .legacy-v110/android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/dampy-v110-debug.apk"
+
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -241,6 +251,7 @@ jobs:
           UPGRADE_BASE_APK: ${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.run_upgrade_test)) && format('{0}/base-main-v4.apk', runner.temp) || '' }}
           UPGRADE_TARGET_APK: ${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.run_upgrade_test)) && format('{0}/target-upgrade.apk', runner.temp) || '' }}
           UPGRADE_DATA_BASE_APK: ${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.run_upgrade_test)) && format('{0}/base-main-v4-debug.apk', runner.temp) || '' }}
+          LEGACY_V110_APK: ${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.run_upgrade_test)) && format('{0}/dampy-v110-debug.apk', runner.temp) || '' }}
           RUN_UPLOAD_PICKER_PHASE: '1'
         with:
           api-level: 34
@@ -255,7 +266,7 @@ jobs:
 
       - name: Remove temporary upgrade artifacts
         if: always()
-        run: rm -rf .upgrade-base-main "$RUNNER_TEMP/base-main-v4.apk" "$RUNNER_TEMP/base-main-v4-debug.apk" "$RUNNER_TEMP/target-upgrade.apk" "$RUNNER_TEMP/dampy-upgrade-ci.p12"
+        run: rm -rf .upgrade-base-main .legacy-v110 "$RUNNER_TEMP/dampy-v110-debug.apk" "$RUNNER_TEMP/base-main-v4.apk" "$RUNNER_TEMP/base-main-v4-debug.apk" "$RUNNER_TEMP/target-upgrade.apk" "$RUNNER_TEMP/dampy-upgrade-ci.p12"
 
       - name: Print emulator QA summary (artifacts disabled)
         if: always() && !(github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.publish_internal_apk)
