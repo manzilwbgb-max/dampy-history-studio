@@ -33,8 +33,19 @@ if (!stableSet.isEmpty() && !stableAvailable) {
 if (stableAvailable && !file(stablePath).isFile()) {
     throw new GradleException('DAMPY_RELEASE_KEYSTORE does not point to an existing file.')
 }
+def allowDebugSignedRelease = System.getenv('DAMPY_ALLOW_DEBUG_SIGNED_RELEASE') == '1'
 if (!stableAvailable) {
     logger.warn('WARNING: DAMPY release signing env vars are unset; release APK will use debug signing (local/QA only, not for publication).')
+}
+// A debug-signed "release" APK cannot later be updated by the stable-signed app, so phones
+// that installed it would have to uninstall, which erases the editor's saved work. Release
+// packaging therefore needs the stable key, or an explicit QA-only opt-in.
+gradle.taskGraph.whenReady { graph ->
+    def packagesRelease = graph.allTasks.any { it.name ==~ /(assemble|bundle|package)Release/ }
+    if (packagesRelease && !stableAvailable && !allowDebugSignedRelease) {
+        throw new GradleException('Release signing is not configured. Set the DAMPY_RELEASE_* variables, ' +
+                'or set DAMPY_ALLOW_DEBUG_SIGNED_RELEASE=1 for a QA-only build that must never be shared.')
+    }
 }
 
 android {

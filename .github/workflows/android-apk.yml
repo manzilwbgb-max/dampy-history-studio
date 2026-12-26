@@ -20,6 +20,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # Only the explicit publish run must use the stable key; every other build is QA-only.
+  DAMPY_ALLOW_DEBUG_SIGNED_RELEASE: ${{ (github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.publish_internal_apk) && '0' || '1' }}
+
 concurrency:
   group: android-apk-${{ github.ref }}
   cancel-in-progress: true

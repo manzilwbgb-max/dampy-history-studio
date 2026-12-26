@@ -4,7 +4,8 @@
   "description": "DAMPY web app and Android app build helpers",
   "scripts": {
     "build:css": "tailwindcss -c tailwind.config.js -i tailwind.input.css -o vendor/tailwind.css --minify",
-    "build:apk": "cd android && ./gradlew assembleRelease"
+    "build:apk": "cd android && ./gradlew assembleRelease",
+    "build:apk:qa": "cd android && DAMPY_ALLOW_DEBUG_SIGNED_RELEASE=1 ./gradlew assembleRelease"
   },
   "devDependencies": {
     "tailwindcss": "3.4.17"

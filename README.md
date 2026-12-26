@@ -23,11 +23,11 @@ To build it yourself with Android Studio or the Android SDK installed:
 
 ```
 cd android
-./gradlew lint assembleRelease
+DAMPY_ALLOW_DEBUG_SIGNED_RELEASE=1 ./gradlew lint assembleRelease   # QA-only build; never share a debug-signed APK
 ```
 
 The APK is written to `android/app/build/outputs/apk/release/app-release.apk`.
 
-When all four `DAMPY_RELEASE_*` environment variables are unset, Gradle logs a warning and falls back to debug signing for local/QA testing only. If only some signing variables are set (or the keystore path is missing), the build fails loudly instead of silently falling back to debug signing. A production or Google Play release requires your own existing release key, which must never be stored in this repository.
+When all four `DAMPY_RELEASE_*` environment variables are unset, release packaging stops with an error unless `DAMPY_ALLOW_DEBUG_SIGNED_RELEASE=1` is set; that opt-in falls back to debug signing for local/QA testing only. A phone that installs a debug-signed APK cannot be updated by the stable-signed app without uninstalling, and uninstalling erases the editor's saved work. If only some signing variables are set (or the keystore path is missing), the build fails loudly instead of silently falling back to debug signing. A production or Google Play release requires your own existing release key, which must never be stored in this repository.
 
 Emulator QA tests use built-in synthetic fixtures (`The Test Harbour` / `Dampy Android Export QA`) only — separate from real book validation and Amazon Previewer checks.
