@@ -17,6 +17,7 @@ import android.content.res.ColorStateList;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -38,7 +39,7 @@ import static android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
 final class StudioLibrary {
     private final ReviewBook book;
     private static final int INK=0xff0a171b, PANEL=0xff14282c, GOLD=0xfff4ca82,
-            PAPER=0xfffff6df, SOFT=0xffb9c9c8, LINE=0xff304447;
+            PAPER=0xfffff6df, SOFT=0xffc9d7d7, LINE=0xff304447, FOIL=0x66f4ca82;
     private final MainActivity app;
     private final SharedPreferences prefs;
     private final JSONObject edition;
@@ -101,10 +102,13 @@ final class StudioLibrary {
         return text;
     }
     private GradientDrawable shape(int color,int stroke) {
+        return shape(color,stroke,13);
+    }
+    private GradientDrawable shape(int color,int stroke,int radiusDp) {
         GradientDrawable drawable=new GradientDrawable();
         drawable.setColor(color);
-        drawable.setCornerRadius(dp(13));
-        if(stroke!=0)drawable.setStroke(dp(1),stroke);
+        drawable.setCornerRadius(dp(radiusDp));
+        if(stroke!=0)drawable.setStroke(Math.max(1,dp(1)),stroke);
         return drawable;
     }
     private TextView button(String title, int icon, boolean primary, Runnable action) {
@@ -112,6 +116,7 @@ final class StudioLibrary {
         t.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
         t.setGravity(Gravity.CENTER);
         t.setMinHeight(dp(48));
+        t.setMinWidth(dp(48));
         inset(t,9,10);
         if(icon!=0) {
             t.setCompoundDrawablesRelativeWithIntrinsicBounds(drawable(icon,primary?INK:GOLD),null,null,null);
@@ -167,6 +172,7 @@ final class StudioLibrary {
             TextView more=button("Contents",0,false,this::contents);
             more.setTextSize(12);
             more.setMinHeight(dp(48));
+            more.setMinWidth(dp(48));
             bar.addView(more);
         }
         root.addView(bar);
@@ -226,7 +232,18 @@ final class StudioLibrary {
         LinearLayout content=page("Library");
         FrameLayout hero=new FrameLayout(app);
         int height=Math.max(236,Math.min(384,Math.round(app.getResources().getConfiguration().screenHeightDp*.43f)));
-        content.addView(hero,MATCH_PARENT,dp(height));
+        LinearLayout.LayoutParams heroParams=new LinearLayout.LayoutParams(MATCH_PARENT,dp(height));
+        heroParams.setMargins(dp(16),dp(12),dp(16),dp(4));
+        hero.setBackground(shape(PANEL,0,16));
+        hero.setClipToOutline(true);
+        hero.setElevation(dp(8));
+        if(Build.VERSION.SDK_INT>=28){
+            hero.setOutlineAmbientShadowColor(0x88000000);
+            hero.setOutlineSpotShadowColor(0xaa000000);
+        }
+        hero.setForeground(new RippleDrawable(ColorStateList.valueOf(0x33f4ca82),
+                null,shape(0xffffffff,0,16)));
+        content.addView(hero,heroParams);
         ImageView image=new ImageView(app);
         image.setScaleType(ImageView.ScaleType.CENTER_CROP);
         image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -234,11 +251,23 @@ final class StudioLibrary {
         image.setImageResource(R.drawable.qa_harbour);
         if(!book.sample)picture(image,ReviewBook.COVER,null);
         View shade=new View(app);
+        shade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0x080a171b,0x040a171b,0x290a171b,0xd90a171b,INK}));
+                new int[]{0x100a171b,0x060a171b,0x380a171b,0xdf0a171b,0xf20a171b}));
         hero.addView(shade,MATCH_PARENT,MATCH_PARENT);
+        // Subtle archival hardcover spine-fold crease along the leading edge.
+        View spine=new View(app);
+        spine.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        spine.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{0x66040b0d,0x22fff6df,0x3a040b0d,0x000a171b}));
+        hero.addView(spine,new FrameLayout.LayoutParams(dp(14),MATCH_PARENT,Gravity.START));
+        // Subtle gold foil edge hairline framing the tactile cover card.
+        View foilFrame=new View(app);
+        foilFrame.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        foilFrame.setBackground(shape(0x00000000,FOIL,16));
+        hero.addView(foilFrame,MATCH_PARENT,MATCH_PARENT);
         LinearLayout details=stack(false);
-        details.setPadding(dp(21),0,dp(16),0);
+        details.setPadding(dp(22),0,dp(18),dp(18));
         section(details,book.sample?"SYNTHETIC SAMPLE":"YOUR SAVED EDITION");
         space(details,7);
         TextView title=heading(edition.optString("title"),app.getResources().getConfiguration().screenWidthDp<360?29:34);
@@ -250,14 +279,16 @@ final class StudioLibrary {
         LinearLayout intro=stack(false);
         inset(intro,21,13);
         content.addView(intro);
-        TextView byline=label(edition.optString("author","DAMPY")+"    ·    "+chapters.length()+" sections    ·    "+book.pages+" pages",13,GOLD);
+        String author=edition.optString("author","DAMPY");
+        TextView byline=label(author+"    ·    "+chapters.length()+" sections    ·    "+book.pages+" pages",13,GOLD);
         intro.addView(byline);
         space(intro,16);
         LinearLayout actions=stack(true);
         int last=Math.min(chapters.length()-1,prefs.getInt("section",0));
         hero.setOnClickListener(v->read(last,true));
         hero.setFocusable(true);
-        hero.setContentDescription((last>0?"Continue ":"Read book: ")+edition.optString("title"));
+        hero.setContentDescription((last>0?"Continue reading: ":"Read book: ")
+                +edition.optString("title")+" by "+author);
         hero.setAccessibilityDelegate(new View.AccessibilityDelegate() {
             @Override public void onInitializeAccessibilityNodeInfo(View host,
                     android.view.accessibility.AccessibilityNodeInfo info) {
@@ -323,7 +354,9 @@ final class StudioLibrary {
         inset(content,20,20);
         section(content,"DISCOVER");
         space(content,12);
-        content.addView(heading("Book keywords",28));
+        TextView keywordsTitle=heading("Book keywords",28);
+        if(Build.VERSION.SDK_INT>=28)keywordsTitle.setAccessibilityHeading(true);
+        content.addView(keywordsTitle);
         space(content,12);
         content.addView(label(edition.optString("title"),16,GOLD));
         space(content,16);
@@ -427,7 +460,8 @@ final class StudioLibrary {
         if(fromCover && allowOpeningMotion() && (a11y==null || !a11y.isTouchExplorationEnabled())){
             content.setAlpha(.88f);
             content.setTranslationY(dp(8));
-            content.animate().alpha(1f).translationY(0f).setDuration(160).start();
+            content.animate().alpha(1f).translationY(0f).setDuration(160)
+                    .setInterpolator(new DecelerateInterpolator()).start();
         }
     }
     private void showPlate(ImageView view,TextView caption,JSONArray pictures,int delta) {
