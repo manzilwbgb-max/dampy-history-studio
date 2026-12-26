@@ -1,0 +1,9 @@
+{
+  "name": "dampy-sync-prototype-tests",
+  "private": true,
+  "description": "Test tools for the sync prototype page test. Run from the repository root: npm ci --prefix sync-prototype/test && node sync-prototype/test/two-devices.jsdom.cjs",
+  "devDependencies": {
+    "fake-indexeddb": "6.0.0",
+    "jsdom": "26.1.0"
+  }
+}
