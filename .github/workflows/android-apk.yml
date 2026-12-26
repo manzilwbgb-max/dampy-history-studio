@@ -12,7 +12,7 @@ on:
         type: boolean
         default: false
       run_upgrade_test:
-        description: Build main (versionCode 4) and current branch (versionCode 6) with a disposable test key and verify adb install -r versionCode upgrade & launch
+        description: Build main (versionCode 4) and current branch (versionCode 6) with a disposable test key, verify adb install -r upgrade & launch, and check that a draft saved by main survives the update
         required: false
         type: boolean
         default: false
@@ -214,9 +214,12 @@ jobs:
             -storepass:env DAMPY_RELEASE_STORE_PASSWORD -keypass:env DAMPY_RELEASE_KEY_PASSWORD \
             -alias "$DAMPY_RELEASE_KEY_ALIAS" -dname 'CN=DAMPY Upgrade CI Fixture' \
             -keyalg RSA -keysize 2048 -validity 2
-          (cd "$upgrade_dir/android" && ./gradlew --no-daemon assembleRelease)
+          (cd "$upgrade_dir/android" && ./gradlew --no-daemon assembleRelease assembleDebug)
           (cd android && ./gradlew --no-daemon assembleRelease)
           cp "$upgrade_dir/android/app/build/outputs/apk/release/app-release.apk" "$RUNNER_TEMP/base-main-v4.apk"
+          # Debug build of main, signed with this runner's debug key like this branch's debug build,
+          # so the instrumentation test can save a draft in it and check it after adb install -r.
+          cp "$upgrade_dir/android/app/build/outputs/apk/debug/app-debug.apk" "$RUNNER_TEMP/base-main-v4-debug.apk"
           cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/target-upgrade.apk"
 
       - name: Enable KVM
@@ -230,6 +233,7 @@ jobs:
         env:
           UPGRADE_BASE_APK: ${{ github.event_name == 'workflow_dispatch' && inputs.run_upgrade_test && format('{0}/base-main-v4.apk', runner.temp) || '' }}
           UPGRADE_TARGET_APK: ${{ github.event_name == 'workflow_dispatch' && inputs.run_upgrade_test && format('{0}/target-upgrade.apk', runner.temp) || '' }}
+          UPGRADE_DATA_BASE_APK: ${{ github.event_name == 'workflow_dispatch' && inputs.run_upgrade_test && format('{0}/base-main-v4-debug.apk', runner.temp) || '' }}
           RUN_UPLOAD_PICKER_PHASE: '1'
         with:
           api-level: 34
@@ -244,7 +248,7 @@ jobs:
 
       - name: Remove temporary upgrade artifacts
         if: always()
-        run: rm -rf .upgrade-base-main "$RUNNER_TEMP/base-main-v4.apk" "$RUNNER_TEMP/target-upgrade.apk" "$RUNNER_TEMP/dampy-upgrade-ci.p12"
+        run: rm -rf .upgrade-base-main "$RUNNER_TEMP/base-main-v4.apk" "$RUNNER_TEMP/base-main-v4-debug.apk" "$RUNNER_TEMP/target-upgrade.apk" "$RUNNER_TEMP/dampy-upgrade-ci.p12"
 
       - name: Print emulator QA summary (artifacts disabled)
         if: always() && !(github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.publish_internal_apk)

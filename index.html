@@ -1651,7 +1651,23 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
           completedWeeks: state.completedWeeks,
           mockupMode: state.mockupMode
         }));
-      } catch (e) { /* ignore storage restrictions */ }
+        stateSaveBlocked(false);
+      } catch (e) {
+        // Storage can be full (for example with an older saved draft and its images), so say so
+        // instead of losing plan changes without a word.
+        stateSaveBlocked(true);
+      }
+    }
+    function stateSaveBlocked(blocked) {
+      let note = document.getElementById('stateSaveWarning');
+      if (!blocked) { if (note) note.remove(); return; }
+      if (note || !document.body) return;
+      note = document.createElement('div');
+      note.id = 'stateSaveWarning';
+      note.setAttribute('role', 'alert');
+      note.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:9999;padding:12px 14px;border-radius:10px;background:#7f1d1d;color:#fff;font:600 14px/1.4 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.4)';
+      note.textContent = 'Plan changes are not being saved: storage on this device is full. Export a ZIP to keep your work, then free space.';
+      document.body.appendChild(note);
     }
 
     function loadState() {

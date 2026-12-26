@@ -49,6 +49,26 @@ public class NativeExportTest {
                 checkUpgradePersistence(screen, dev);
                 return;
             }
+            if ("autosave-edit".equals(phase) || "autosave-reopen".equals(phase)) {
+                checkAutosave(screen, dev, "autosave-reopen".equals(phase));
+                return;
+            }
+            if ("storage-full".equals(phase)) {
+                checkStorageFullWarning(screen, dev);
+                return;
+            }
+            if ("corrupt-save-arm".equals(phase) || "corrupt-save-check".equals(phase)) {
+                checkDamagedSavedEdition(dev, "corrupt-save-check".equals(phase));
+                return;
+            }
+            if ("upgrade-seed".equals(phase)) {
+                seedOlderVersionDraft(screen);
+                return;
+            }
+            if ("upgrade-data-verify".equals(phase)) {
+                checkUpgradedDraft(screen, dev);
+                return;
+            }
             if ("aplus-save".equals(phase) || "aplus-reopen".equals(phase)) {
                 checkAplusDraft(screen,dev,"aplus-reopen".equals(phase));
                 return;
@@ -483,6 +503,128 @@ public class NativeExportTest {
             """));
         waitForJs(screen,"window.__aplusQa==='verified'");
         exportRestoredBook(screen,dev);
+    }
+
+    private static final String AUTOSAVE_MARKER = "Typed and left unsaved before the app went to the background.";
+
+    /** D1: text typed without pressing Save survives the app being backgrounded and killed. */
+    private static void checkAutosave(ActivityScenario<MainActivity> screen, UiDevice dev,
+                                      boolean reopen) throws Exception {
+        assertTrue(tapFresh(dev,20_000,By.text("Studio")));
+        awaitEditor(screen);
+        if (reopen) {
+            assertEquals("Unsaved typing was lost after the app was backgrounded and stopped","true",eval(screen,
+                    "document.getElementById('pubManuscript').value.endsWith("+jsString(AUTOSAVE_MARKER)+")"));
+            return;
+        }
+        assertEquals("true",eval(screen,"(() => {"
+                +"const input=document.getElementById('pubManuscript');"
+                +"input.value=input.value+'\\n\\n'+"+jsString(AUTOSAVE_MARKER)+";"
+                +"input.dispatchEvent(new Event('input',{bubbles:true}));return true;})()"));
+        // Leave before the 2-second autosave timer can run, so only the onPause save can keep the text.
+        dev.pressHome();
+        SystemClock.sleep(1_200);
+    }
+
+    /** V2: when storage is full, the editor says plan changes are not being saved. */
+    private static void checkStorageFullWarning(ActivityScenario<MainActivity> screen, UiDevice dev) throws Exception {
+        assertTrue(tapFresh(dev,20_000,By.text("Studio")));
+        awaitEditor(screen);
+        String result=eval(screen,"(() => {"
+                +"const key='dampy_pub_inputs', keep=localStorage.getItem(key);"
+                +"let lo=0,hi=12000000;"
+                +"while(lo<hi){const mid=Math.ceil((lo+hi)/2);try{localStorage.setItem(key,'x'.repeat(mid));lo=mid;}catch(e){hi=mid-1;}}"
+                +"localStorage.setItem(key,'x'.repeat(lo));"
+                +"const title=state.pkg.title;state.pkg.title='A title that cannot be stored';saveState();"
+                +"const lost=!(localStorage.getItem('dampy_kdp_studio_v1')||'').includes('A title that cannot be stored');"
+                +"const shown=!!document.getElementById('stateSaveWarning');"
+                +"if(keep==null)localStorage.removeItem(key);else localStorage.setItem(key,keep);"
+                +"state.pkg.title=title;saveState();"
+                +"const cleared=!document.getElementById('stateSaveWarning');"
+                +"return 'quota='+lo+' lost='+lost+' shown='+shown+' cleared='+cleared;})()");
+        android.util.Log.i("DampyWeb","DAMPY_QA storage-full "+result);
+        assertTrue("Storage was not filled: "+result,result.contains("lost=true"));
+        assertTrue("A lost plan change showed no warning: "+result,result.contains("shown=true"));
+        assertTrue("The warning stayed after the save worked again: "+result,result.contains("cleared=true"));
+    }
+
+    /** D3: a damaged saved edition must not lock the library. */
+    private static void checkDamagedSavedEdition(UiDevice dev, boolean check) throws Exception {
+        android.content.Context app=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        java.io.File saved=new java.io.File(app.getNoBackupFilesDir(),"last-review.zip");
+        java.io.File aside=new java.io.File(app.getNoBackupFilesDir(),"last-review.unreadable.zip");
+        if (!check) {
+            assertTrue("Expected a saved edition from the earlier phases",saved.isFile());
+            // Simulate a save cut short: the first half of the archive, which no longer opens as a ZIP.
+            java.io.ByteArrayOutputStream copy=new java.io.ByteArrayOutputStream();
+            try (java.io.FileInputStream in=new java.io.FileInputStream(saved)) {
+                byte[] buf=new byte[64*1024];
+                for(int n;(n=in.read(buf))!=-1;)copy.write(buf,0,n);
+            }
+            byte[] whole=copy.toByteArray();
+            try (java.io.FileOutputStream out=new java.io.FileOutputStream(saved)) {
+                out.write(whole,0,whole.length/2);
+                out.getFD().sync();
+            }
+            return;
+        }
+        assertTrue("A damaged saved edition locked the library instead of showing the sample",
+                dev.wait(Until.hasObject(By.text("The Test Harbour")),30_000));
+        assertTrue("The damaged edition was not kept aside",aside.isFile());
+        assertTrue("The damaged edition was left in place",!saved.exists());
+        assertTrue("Studio must still open",tapFresh(dev,10_000,By.text("Studio")));
+    }
+
+    /** Runs in the previous release (versionCode 4): saves a draft the way that version does. */
+    private static void seedOlderVersionDraft(ActivityScenario<MainActivity> screen) throws Exception {
+        long deadline=SystemClock.elapsedRealtime()+60_000;
+        while (!"true".equals(eval(screen,"typeof pubSaveLocal==='function' && !!document.getElementById('pubManuscript')"))) {
+            assertTrue("The older version's editor did not load",SystemClock.elapsedRealtime()<deadline);
+            SystemClock.sleep(500);
+        }
+        assertEquals("true",eval(screen,"(() => {"
+                +"const c=document.createElement('canvas');c.width=64;c.height=96;const x=c.getContext('2d');"
+                +"x.fillStyle='#21435a';x.fillRect(0,0,64,96);x.fillStyle='#e9c46a';x.fillRect(8,8,20,30);"
+                +"const cover=c.toDataURL('image/png');x.fillStyle='#9b2226';x.fillRect(30,40,20,20);"
+                +"const art=c.toDataURL('image/png');"
+                +"const set=(id,v)=>{document.getElementById(id).value=v;};"
+                +"set('pubManuscript','Chapter 1: Written in version 4\\n\\nThis draft was saved before the update.');"
+                +"set('pubReferences','1 | Upgrade fixture reference | https://example.org/upgrade');"
+                +"set('pubStoryDescription','Upgrade fixture description.');"
+                +"set('pubAplusCopy','Upgrade fixture A+ copy.');"
+                +"set('pubPlateTarget','24');set('pubHcWidth','13.500');set('pubHcHeight','10.250');"
+                +"pubCoverDataUrl=cover;pubAplusAssets=[{name:'upgrade-art.png',data:art,layout:'three',module:'2',alt:'Upgrade fixture art'}];"
+                +"pubSaveLocal();"
+                +"localStorage.setItem('dampyUpgradeExpect',JSON.stringify({cover,art}));"
+                +"return JSON.parse(localStorage.getItem('dampy_pub_inputs')).manuscript.includes('version 4');})()"));
+    }
+
+    /** Runs in this version after adb install -r: the older version's draft must open intact. */
+    private static void checkUpgradedDraft(ActivityScenario<MainActivity> screen, UiDevice dev) throws Exception {
+        assertTrue("Expected the library after the update",tapFresh(dev,30_000,By.text("Studio")));
+        awaitEditor(screen);
+        String verdict=eval(screen,"(() => {"
+                +"const e=JSON.parse(localStorage.getItem('dampyUpgradeExpect')||'{}'),v=id=>document.getElementById(id).value,bad=[];"
+                +"if(!v('pubManuscript').includes('This draft was saved before the update.'))bad.push('manuscript');"
+                +"if(!v('pubReferences').includes('https://example.org/upgrade'))bad.push('references');"
+                +"if(v('pubStoryDescription')!=='Upgrade fixture description.')bad.push('description');"
+                +"if(v('pubAplusCopy')!=='Upgrade fixture A+ copy.')bad.push('A+ copy');"
+                +"if(v('pubPlateTarget')!=='24')bad.push('plate target');"
+                +"if(v('pubHcWidth')!=='13.500'||v('pubHcHeight')!=='10.250')bad.push('hardcover size');"
+                +"if(!e.cover||pubCoverDataUrl!==e.cover)bad.push('cover image');"
+                +"const a=pubAplusAssets[0]||{};"
+                +"if(pubAplusAssets.length!==1||a.data!==e.art||a.name!=='upgrade-art.png'||a.alt!=='Upgrade fixture art'||a.module!=='2')bad.push('A+ image');"
+                +"return bad.length?'lost: '+bad.join(', '):'ok';})()");
+        assertEquals("Draft from the older version after update","\"ok\"",verdict);
+        // The first save in this version must move the draft into the new storage.
+        eval(screen,"document.getElementById('pubSaveInputs').click(); true");
+        waitForJs(screen,"document.getElementById('toast').textContent==='Publishing inputs saved on this device.'");
+        eval(screen,"window.__upgradeQa='checking';pubDraftRequest('readonly').then(d=>{window.__upgradeQa=d&&d.manuscript.includes('saved before the update')&&d.cover?'stored':'missing';},e=>{window.__upgradeQa='error: '+e.message;});true");
+        waitForJs(screen,"window.__upgradeQa==='stored'");
+    }
+
+    private static String jsString(String text) {
+        return "'"+text.replace("\\","\\\\").replace("'","\\'")+"'";
     }
 
     private static void waitForJs(ActivityScenario<MainActivity> screen,String truth) throws Exception {

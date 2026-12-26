@@ -81,6 +81,21 @@ run_offline_phase() {
     return 1
   fi
 }
+if [[ -n "${UPGRADE_DATA_BASE_APK:-}" ]]; then
+  # Draft carried across an update: the previous release (debug build, same runner key as this
+  # debug build) saves a draft its own way, then this version is installed over it with adb install -r.
+  test -f "$UPGRADE_DATA_BASE_APK"
+  echo "=== UPGRADE DATA CHECK ($UPGRADE_DATA_BASE_APK -> $debug, same signer, adb install -r) ==="
+  adb uninstall com.dampy.history >/dev/null
+  adb install "$UPGRADE_DATA_BASE_APK"
+  run_offline_phase upgrade-seed
+  adb shell am force-stop com.dampy.history
+  adb install -r "$debug"
+  run_offline_phase upgrade-data-verify
+  echo "PASS: A draft saved by the previous release opened intact after adb install -r, and moved to the new storage on save."
+  adb uninstall com.dampy.history >/dev/null
+  adb install "$debug"
+fi
 run_offline_phase native-export
 adb shell input keyevent KEYCODE_HOME
 sleep 2
@@ -98,6 +113,19 @@ if [[ "${RUN_UPLOAD_PICKER_PHASE:-0}" == "1" ]]; then
 else
   echo "NOTICE: RUN_UPLOAD_PICKER_PHASE is not set to 1; real onShowFileChooser DocumentsUI upload-picker test was not run."
 fi
+# Regression phases for verified defects (D1 autosave, V2 full storage, D3 damaged saved edition).
+adb shell am force-stop com.dampy.history
+run_offline_phase autosave-edit
+adb shell am force-stop com.dampy.history
+run_offline_phase autosave-reopen
+adb shell am force-stop com.dampy.history
+run_offline_phase storage-full
+adb shell am force-stop com.dampy.history
+run_offline_phase corrupt-save-arm
+adb shell am force-stop com.dampy.history
+run_offline_phase corrupt-save-check
+grep -h 'storage-full' "$out/storage-full-instrumentation.txt" "$out/storage-full-logcat.txt" 2>/dev/null | head -n 3 || true
+echo "PASS: Unsaved typing survived backgrounding, full storage was reported, and a damaged saved edition did not lock the library."
 if [[ "${UPGRADE_VERIFY_PHASE:-0}" == "1" ]]; then
   echo "NOTICE: UPGRADE_VERIFY_PHASE expects a pre-populated same-signer dampy-reader install prior to adb install -r (distinct from the origin/main v4 -> v6 release-upgrade install/launch test)."
   adb shell am force-stop com.dampy.history

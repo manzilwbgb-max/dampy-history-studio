@@ -1,0 +1,71 @@
+name: Regression tests
+
+# Tests for verified defects. Each job runs the tests on this commit (all must pass) and on
+# the PR #21 commit they were found on, a585c2e (the named defects must make their tests
+# fail), so a test that would not catch its defect is reported. No APK, key or artifact is made.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: regression-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BASELINE: a585c2eae4b0caa5ba74c7df746cbb63647db7dd
+
+jobs:
+  web-storage:
+    name: Editor storage (autosave, saved settings, full storage)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install the test tools (pinned by lockfile)
+        working-directory: .github/regression
+        run: npm ci --no-audit --no-fund
+      - name: Run on this commit (every test must pass)
+        working-directory: .github/regression
+        run: node web-regressions.cjs ../../index.html
+      - name: Run on the baseline page (D1, D2 and V2 must be caught)
+        working-directory: .github/regression
+        run: |
+          git show "$BASELINE:index.html" > "$RUNNER_TEMP/baseline-index.html"
+          node web-regressions.cjs "$RUNNER_TEMP/baseline-index.html" --expect-fail=D1,D2,V2
+
+  signing-guard:
+    name: Release signing guard (dry run)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Run on this commit (every case must behave as expected)
+        run: bash .github/scripts/check-signing-guard.sh android
+      - name: Run on the baseline build file (D4 must be caught)
+        run: |
+          cp android/app/build.gradle "$RUNNER_TEMP/build.gradle.current"
+          git show "$BASELINE:android/app/build.gradle" > android/app/build.gradle
+          if bash .github/scripts/check-signing-guard.sh android; then
+            echo 'The baseline build file passed, so this check would not catch D4.' >&2
+            status=1
+          else
+            echo 'PASS: the baseline build file is refused by this check (D4 caught).'
+            status=0
+          fi
+          cp "$RUNNER_TEMP/build.gradle.current" android/app/build.gradle
+          exit $status
