@@ -82,8 +82,12 @@ run_offline_phase() {
   fi
 }
 run_offline_phase native-export
+adb shell input keyevent KEYCODE_HOME
+sleep 2
 adb shell am force-stop com.dampy.history
 run_offline_phase aplus-save
+adb shell input keyevent KEYCODE_HOME
+sleep 3
 adb shell am force-stop com.dampy.history
 run_offline_phase aplus-reopen
 adb shell am force-stop com.dampy.history

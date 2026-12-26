@@ -449,14 +449,18 @@ public class NativeExportTest {
             (() => {
               window.__aplusQa='checking';
               (async()=>{
+                const legacyRaw=localStorage.getItem('dampy_pub_inputs');
+                const originalRaw=localStorage.getItem('dampyAplusTestSignatures');
+                if(!legacyRaw||!originalRaw)
+                  throw Error('Missing localStorage fixture (keys='+Object.keys(localStorage).join(',')+')');
                 if(!pubReadInputs().manuscript.includes('Android bundle 6')||
                    !pubReadInputs().references.includes('https://example.org/native-fixture/5')||
                    !document.getElementById('pubStoryDescription').value.startsWith('A synthetic history story')||
                    document.getElementById('pubAplusCopy').value!=='Synthetic A+ editorial layout.'||
-                   JSON.parse(localStorage.getItem('dampy_pub_inputs')).manuscript!=='Legacy fixture untouched')
+                   JSON.parse(legacyRaw).manuscript!=='Legacy fixture untouched')
                   throw Error('Draft text or old backup changed');
                 if(!pubCoverDataUrl||pubAplusAssets.length!==12)throw Error('Cover/A+ artwork missing');
-                const original=JSON.parse(localStorage.getItem('dampyAplusTestSignatures'));
+                const original=JSON.parse(originalRaw);
                 const fp=async u=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',dataUriToBytes(u))));
                 const signature=await Promise.all([pubCoverDataUrl,...pubAplusAssets.map(a=>a.data)].map(fp));
                 if(JSON.stringify(signature)!==JSON.stringify(original.signature)||
