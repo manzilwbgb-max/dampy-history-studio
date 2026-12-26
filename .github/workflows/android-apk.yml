@@ -190,7 +190,7 @@ jobs:
           ln -sfn android/app/build/outputs/apk ../native-test-apks
 
       - name: Check out main baseline for upgrade test (versionCode 4)
-        if: github.event_name == 'workflow_dispatch' && inputs.run_upgrade_test
+        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.run_upgrade_test)
         uses: actions/checkout@v4
         with:
           ref: main
@@ -199,7 +199,7 @@ jobs:
           persist-credentials: false
 
       - name: Build disposable-signed upgrade APKs (main v4 -> current v6)
-        if: github.event_name == 'workflow_dispatch' && inputs.run_upgrade_test
+        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.run_upgrade_test)
         run: |
           set -Eeuo pipefail
           umask 077
@@ -214,6 +214,10 @@ jobs:
             -storepass:env DAMPY_RELEASE_STORE_PASSWORD -keypass:env DAMPY_RELEASE_KEY_PASSWORD \
             -alias "$DAMPY_RELEASE_KEY_ALIAS" -dname 'CN=DAMPY Upgrade CI Fixture' \
             -keyalg RSA -keysize 2048 -validity 2
+          expected="$(keytool -exportcert -keystore "$DAMPY_RELEASE_KEYSTORE" \
+            -storepass:env DAMPY_RELEASE_STORE_PASSWORD -alias "$DAMPY_RELEASE_KEY_ALIAS" | sha256sum | cut -d' ' -f1)"
+          # One build of main serves both checks: the release APK for the signed install/launch check,
+          # the debug APK for the draft-survives-update check (UPGRADE_DATA_BASE_APK).
           (cd "$upgrade_dir/android" && ./gradlew --no-daemon assembleRelease assembleDebug)
           (cd android && ./gradlew --no-daemon assembleRelease)
           cp "$upgrade_dir/android/app/build/outputs/apk/release/app-release.apk" "$RUNNER_TEMP/base-main-v4.apk"
@@ -221,6 +225,9 @@ jobs:
           # so the instrumentation test can save a draft in it and check it after adb install -r.
           cp "$upgrade_dir/android/app/build/outputs/apk/debug/app-debug.apk" "$RUNNER_TEMP/base-main-v4-debug.apk"
           cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/target-upgrade.apk"
+          bash .github/scripts/verify-android-signer.sh "$RUNNER_TEMP/base-main-v4.apk" "$expected"
+          bash .github/scripts/verify-android-signer.sh "$RUNNER_TEMP/target-upgrade.apk" "$expected"
+          echo "PASS: Disposable-signed upgrade base (main v4) and target APKs share the ephemeral test signer."
 
       - name: Enable KVM
         run: |
@@ -231,9 +238,9 @@ jobs:
       - name: Install, open and check the app
         uses: reactivecircus/android-emulator-runner@v2
         env:
-          UPGRADE_BASE_APK: ${{ github.event_name == 'workflow_dispatch' && inputs.run_upgrade_test && format('{0}/base-main-v4.apk', runner.temp) || '' }}
-          UPGRADE_TARGET_APK: ${{ github.event_name == 'workflow_dispatch' && inputs.run_upgrade_test && format('{0}/target-upgrade.apk', runner.temp) || '' }}
-          UPGRADE_DATA_BASE_APK: ${{ github.event_name == 'workflow_dispatch' && inputs.run_upgrade_test && format('{0}/base-main-v4-debug.apk', runner.temp) || '' }}
+          UPGRADE_BASE_APK: ${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.run_upgrade_test)) && format('{0}/base-main-v4.apk', runner.temp) || '' }}
+          UPGRADE_TARGET_APK: ${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.run_upgrade_test)) && format('{0}/target-upgrade.apk', runner.temp) || '' }}
+          UPGRADE_DATA_BASE_APK: ${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.run_upgrade_test)) && format('{0}/base-main-v4-debug.apk', runner.temp) || '' }}
           RUN_UPLOAD_PICKER_PHASE: '1'
         with:
           api-level: 34
