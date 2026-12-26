@@ -33,7 +33,8 @@ import org.junit.runner.RunWith;
 public class NativeExportTest {
     private static final long SAVE_TIMEOUT = 240_000;
     private static final Pattern DOCUMENTS = Pattern.compile(".*\\.documentsui");
-    private static final Pattern UPLOAD_PICKER = Pattern.compile(".*(\\.documentsui|\\.providers\\.media\\.module|\\.intentresolver|\\.gallery|\\.photos)$|^android$");
+    private static final Pattern UPLOAD_PICKER = Pattern.compile(
+            "^(com\\.(android|google\\.android)\\.(documentsui|providers\\.media\\.module|intentresolver)|android|com\\.google\\.android\\.apps\\.photos|com\\.android\\.gallery3d)$");
     private static final Pattern SAVE = Pattern.compile("^save$", Pattern.CASE_INSENSITIVE);
 
     @Test
@@ -218,6 +219,18 @@ public class NativeExportTest {
                 dev.wait(Until.hasObject(By.textContains("Android bundle 1")),15_000));
         assertTrue("Saved illustration did not decode",
                 dev.wait(Until.hasObject(By.desc("Test plate 1")),15_000));
+        assertTrue("Font increase control missing after reopen",
+                tapFresh(dev,10_000,By.desc("Increase reading text size")));
+        assertTrue("Font decrease control missing after reopen",
+                tapFresh(dev,10_000,By.desc("Decrease reading text size")));
+        assertTrue("Contents button missing after reopen",
+                tapFresh(dev,10_000,By.text("Contents")));
+        assertTrue("Contents dialog did not open after reopen",
+                dev.wait(Until.hasObject(By.text("Chapters & sources")),10_000));
+        assertTrue("Close button missing on Contents dialog",
+                tapFresh(dev,10_000,By.text(Pattern.compile("^close$", Pattern.CASE_INSENSITIVE))));
+        assertTrue("Contents dialog did not close",
+                dev.wait(Until.gone(By.text("Chapters & sources")),10_000));
         assertTrue(tapFresh(dev,10_000,By.text("‹  Library")));
         assertTrue(tapFresh(dev,10_000,By.text("Book ZIP")));
         saveInDownloads(dev,"cold-start copy of the saved book","dampy-cold-copy.zip");
@@ -306,6 +319,9 @@ public class NativeExportTest {
                     + " (currentPkg=" + dev.getCurrentPackageName()
                     + ", tap=" + target[0] + "," + target[1] + ", bounds=" + obj + ")", opened);
             dev.pressBack();
+            assertTrue("System picker did not close after cancel on attempt " + attempt
+                    + " (currentPkg=" + dev.getCurrentPackageName() + ")",
+                    dev.wait(Until.gone(By.pkg(UPLOAD_PICKER)), 15_000));
             assertTrue("App did not return to foreground after cancel on attempt " + attempt
                     + " (currentPkg=" + dev.getCurrentPackageName() + ")",
                     dev.wait(Until.hasObject(By.pkg("com.dampy.history")), 15_000));
@@ -384,20 +400,51 @@ public class NativeExportTest {
                     const cover=new DataTransfer();cover.items.add(new File([coverJpg],'cover.jpg',{type:'image/jpeg'}));
                     choose('pubCoverUpload',cover);
                     let weight=0;
-                    const imports=new DataTransfer();
+                    const batch1=new DataTransfer(), batch2=new DataTransfer();
+                    const tinyCanvas=document.createElement('canvas');
+                    tinyCanvas.width=320;tinyCanvas.height=320;
+                    const tinyCtx=tinyCanvas.getContext('2d');
+                    tinyCtx.fillStyle='#14282c';tinyCtx.fillRect(0,0,320,320);
+                    const dropImage=await new Promise(r=>tinyCanvas.toBlob(r,'image/jpeg',.7));
                     for(let i=0;i<12;i++){
                       ctx.fillStyle='rgb('+(i*20)+',0,0)';ctx.fillRect(0,0,20,20);
                       const image=await jpg();weight+=image.size;
-                      imports.items.add(new File([image],'fixture-'+i+'.jpg',{type:'image/jpeg'}));
+                      const file=new File([image],'fixture-'+i+'.jpg',{type:'image/jpeg'});
+                      if(i<6){
+                        batch1.items.add(file);
+                        if(i===5)batch1.items.add(new File([dropImage],'fixture-drop.jpg',{type:'image/jpeg'}));
+                      }else{
+                        batch2.items.add(file);
+                      }
                     }
                     if(weight<4*1024*1024)throw Error('A+ fixture is too small to exercise old quota limit');
-                    choose('pubAplusUpload',imports);
+                    // Dispatch both overlapping batches immediately to verify queued selection ordering.
+                    choose('pubAplusUpload',batch1);
+                    choose('pubAplusUpload',batch2);
                     window.__aplusQa='imported';
                   })().catch(e=>{window.__aplusQa='error: '+e.message;});
                   return true;
                 })()
                 """));
-            waitForJs(screen,"window.__aplusQa==='imported' && pubPendingDraftImages===0 && pubAplusAssets.length===12 && !!pubCoverDataUrl");
+            waitForJs(screen,"window.__aplusQa==='imported' && pubPendingDraftImages===0 && pubAplusAssets.length===13 && !!pubCoverDataUrl");
+            assertEquals("true",eval(screen, """
+                (() => {
+                  const expectedOrder=['fixture-0.jpg','fixture-1.jpg','fixture-2.jpg','fixture-3.jpg','fixture-4.jpg','fixture-5.jpg','fixture-drop.jpg','fixture-6.jpg','fixture-7.jpg','fixture-8.jpg','fixture-9.jpg','fixture-10.jpg','fixture-11.jpg'];
+                  if(JSON.stringify(pubAplusAssets.map(a=>a.name))!==JSON.stringify(expectedOrder))return false;
+                  const removeMid=document.querySelector('#pubAplusList [data-remove-aplus="6"]');
+                  if(!removeMid)return false;
+                  removeMid.click();
+                  const remaining=['fixture-0.jpg','fixture-1.jpg','fixture-2.jpg','fixture-3.jpg','fixture-4.jpg','fixture-5.jpg','fixture-6.jpg','fixture-7.jpg','fixture-8.jpg','fixture-9.jpg','fixture-10.jpg','fixture-11.jpg'];
+                  if(pubAplusAssets.length!==12||document.querySelectorAll('#pubAplusList [data-remove-aplus]').length!==12)return false;
+                  if(JSON.stringify(pubAplusAssets.map(a=>a.name))!==JSON.stringify(remaining))return false;
+                  const modInput=document.querySelector('#pubAplusList input[data-aplus="module"][data-id="0"]');
+                  if(!modInput)return false;
+                  modInput.value='5';modInput.dispatchEvent(new Event('input',{bubbles:true}));
+                  if(pubAplusAssets[0].module!=='5')return false;
+                  modInput.value='1';modInput.dispatchEvent(new Event('input',{bubbles:true}));
+                  return pubAplusAssets[0].module==='1';
+                })()
+                """));
             assertEquals("true",eval(screen, """
                 (() => {
                   localStorage.setItem('dampy_pub_inputs',JSON.stringify({manuscript:'Legacy fixture untouched'}));
