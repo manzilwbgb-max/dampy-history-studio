@@ -15,15 +15,19 @@ npm run build:css
 ## Android app (APK)
 The `android/` folder wraps the same `index.html` in an Android app. The web files are copied into the APK when it is built, so there is only one copy of the app to edit.
 
-Every push to `main` (and to the `android-apk` branch) builds the APK on GitHub Actions, opens it on an Android emulator to check it starts, and puts the file on the repository's **Releases** page as `dampy-history.apk`.
+Pushes to `main` (and `android-apk` / `revamp/dampy-studio-v2`), pull requests, and non-publish `workflow_dispatch` runs execute security, web-script, Android lint, APK build, and emulator smoke QA checks **without uploading GitHub artifacts** (no APKs, private manuscripts, images, or keys; artifact uploads run only on `workflow_dispatch` from `main` with `publish_internal_apk=true`).
+
+Publishing `dampy-history.apk` to the repository's **Releases** page happens **only** when triggered manually via `workflow_dispatch` on `main` with `publish_internal_apk=true`, after `build`, `smoke-test`, and `package-qa` all pass and stable release signing is configured via repository secrets (`DAMPY_RELEASE_KEYSTORE_B64`, `DAMPY_RELEASE_STORE_PASSWORD`, `DAMPY_RELEASE_KEY_ALIAS`, `DAMPY_RELEASE_KEY_PASSWORD`) and variable (`DAMPY_RELEASE_CERT_SHA256`).
 
 To build it yourself with Android Studio or the Android SDK installed:
 
 ```
 cd android
-./gradlew assembleRelease
+./gradlew lint assembleRelease
 ```
 
 The APK is written to `android/app/build/outputs/apk/release/app-release.apk`.
 
-The APK is signed with a temporary debug key, which is fine for installing on your own phone. A Google Play upload needs your own release key, which should never be stored in this repository.
+When all four `DAMPY_RELEASE_*` environment variables are unset, Gradle logs a warning and falls back to debug signing for local/QA testing only. If only some signing variables are set (or the keystore path is missing), the build fails loudly instead of silently falling back to debug signing. A production or Google Play release requires your own existing release key, which must never be stored in this repository.
+
+Emulator QA tests use built-in synthetic fixtures (`The Test Harbour` / `Dampy Android Export QA`) only — separate from real book validation and Amazon Previewer checks.

@@ -1,12 +1,15 @@
 package com.dampy.history;
 
+import android.annotation.TargetApi;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -26,6 +29,12 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.webkit.RenderProcessGoneDetail;
+import android.widget.Button;
+import android.widget.ProgressBar;
+import android.widget.LinearLayout;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
@@ -35,9 +44,14 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Shows the DAMPY web app, which is bundled inside the APK under assets/www.
@@ -55,14 +69,28 @@ public class MainActivity extends Activity {
     private static final int MAX_EXPORT_BYTES = 128 * 1024 * 1024;
     private static final int REQUEST_SAVE_FILE = 4201;
     private static final int REQUEST_PICK_FILES = 4202;
+    private static final Pattern MIME_TYPE_PATTERN =
+            Pattern.compile("^[a-z0-9.+-]+/(\\*|[a-z0-9.+-]+)$");
     private static final String DEFAULT_BACKGROUND = "#0B0F17";
+    private static final int STUDIO_INK = 0xff0a171b;
+    private static final int STUDIO_PANEL = 0xff14282c;
+    private static final int STUDIO_GOLD = 0xfff4ca82;
+    private static final int STUDIO_PAPER = 0xfffff6df;
 
     private WebView webView;
+    private StudioLibrary library;
+    private boolean showingEditor;
+    private int screenGeneration;
     private static final String STAGED_EXPORT_PREFIX = "dampy-out-";
     private static final long STAGED_EXPORT_TTL = 24L * 60 * 60 * 1000;
     private File pendingFile;
     private String pendingFileName;
     private ValueCallback<Uri[]> pendingFilePicker;
+    private boolean awaitingFilePicker;
+    private boolean notifiedInterruptedPicker;
+    private AlertDialog unsavedEditsDialog;
+    private Object onBackInvokedCallback;
+    private volatile boolean hasUnsavedEdits;
     private boolean copyingExport;
     private boolean retainedForRecreation;
 
@@ -76,15 +104,81 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            onBackInvokedCallback = BackInvokedCompat.register(this);
+        }
         restorePendingExport(savedInstanceState);
         pruneStaleExports();
 
+        if (savedInstanceState != null && savedInstanceState.getBoolean("dampy_awaiting_file_picker")) {
+            notifiedInterruptedPicker = true;
+            Toast.makeText(this,
+                    "File selection was interrupted when Android restarted the app. Please select the file again.",
+                    Toast.LENGTH_LONG).show();
+        }
+        if (savedInstanceState != null && savedInstanceState.getBoolean("editor")) openEditor();
+        else showLibrary();
+    }
+
+    private void showLibrary() {
+        showingEditor=false;
+        int request=++screenGeneration;
+        LinearLayout loading=new LinearLayout(this);
+        loading.setOrientation(LinearLayout.VERTICAL);
+        loading.setGravity(android.view.Gravity.CENTER);
+        loading.setBackgroundColor(STUDIO_INK);
+        getWindow().setStatusBarColor(STUDIO_INK);
+        getWindow().setNavigationBarColor(STUDIO_INK);
+        ProgressBar spinner=new ProgressBar(this);
+        spinner.setIndeterminateTintList(ColorStateList.valueOf(STUDIO_GOLD));
+        loading.addView(spinner);
+        setContentView(loading);
+        applySystemBarPadding(loading);
+        new Thread(() -> {
+            try {
+                ReviewBook book=ReviewBook.load(this);
+                runOnUiThread(() -> {
+                    if(request==screenGeneration && !isFinishing() && !isDestroyed())
+                        library=new StudioLibrary(this,book);
+                });
+            } catch(Exception failure){
+                runOnUiThread(() -> {
+                    if(request!=screenGeneration || isDestroyed())return;
+                    loading.removeAllViews();
+                    Button retry=new Button(this);
+                    retry.setText("Library unavailable · Open editor");
+                    retry.setTextColor(STUDIO_PAPER);
+                    retry.setBackgroundColor(STUDIO_PANEL);
+                    int minHeight=Math.round(48*getResources().getDisplayMetrics().density);
+                    int pad=Math.round(16*getResources().getDisplayMetrics().density);
+                    retry.setMinimumHeight(minHeight);
+                    retry.setPadding(pad,pad/2,pad,pad/2);
+                    retry.setOnClickListener(v->openEditor());
+                    loading.addView(retry);
+                });
+            }
+        },"DampyReadIndex").start();
+    }
+
+    void openEditor() {
+        if (showingEditor) return;
+        showingEditor=true;
+        hasUnsavedEdits=false;
+        awaitingFilePicker=false;
+        screenGeneration++;
+        if(library!=null){library.release();library=null;}
         boolean debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
-        WebView.setWebContentsDebuggingEnabled(debuggable);
+        try {
+            WebView.setWebContentsDebuggingEnabled(debuggable);
+            webView=new WebView(this);
+        } catch(RuntimeException unavailable) {
+            showLongToast("Update Android System WebView to use the editor.");
+            showLibrary();
+            return;
+        }
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.parseColor(DEFAULT_BACKGROUND));
-        webView = new WebView(this);
         webView.setBackgroundColor(Color.parseColor(DEFAULT_BACKGROUND));
         root.addView(webView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -111,19 +205,42 @@ public class MainActivity extends Activity {
                                              FileChooserParams params) {
                 // Lets the page's "upload image" buttons open the phone's file picker.
                 if (pendingFilePicker != null) {
-                    pendingFilePicker.onReceiveValue(null);
+                    ValueCallback<Uri[]> previous = pendingFilePicker;
+                    pendingFilePicker = null;
+                    previous.onReceiveValue(null);
                 }
                 pendingFilePicker = callback;
-                Intent intent = params.createIntent();
-                if (params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) {
+                awaitingFilePicker = true;
+                notifiedInterruptedPicker = false;
+                Intent intent = params != null ? params.createIntent() : null;
+                if (intent == null) {
+                    intent = new Intent(Intent.ACTION_GET_CONTENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("*/*");
+                }
+                List<String> mimeTypes = normalizeAcceptMimeTypes(params == null ? null : params.getAcceptTypes());
+                if (mimeTypes.size() > 1) {
+                    intent.setType(commonMimeTypePrefix(mimeTypes));
+                    intent.putExtra(Intent.EXTRA_MIME_TYPES, mimeTypes.toArray(new String[0]));
+                } else if (mimeTypes.size() == 1) {
+                    String currentType = intent.getType();
+                    if (currentType == null || currentType.isEmpty() || "*/*".equals(currentType)) {
+                        intent.setType(mimeTypes.get(0));
+                    }
+                }
+                if (params != null && params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE) {
                     intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                 }
                 try {
                     startActivityForResult(intent, REQUEST_PICK_FILES);
-                } catch (ActivityNotFoundException e) {
+                } catch (ActivityNotFoundException | SecurityException e) {
                     pendingFilePicker = null;
+                    awaitingFilePicker = false;
+                    // Per WebChromeClient.onShowFileChooser contract, cancel by invoking
+                    // onReceiveValue(null) and returning true so future picker taps keep working.
+                    callback.onReceiveValue(null);
                     Toast.makeText(MainActivity.this, "No app available to choose files", Toast.LENGTH_LONG).show();
-                    return false;
+                    return true;
                 }
                 return true;
             }
@@ -145,13 +262,49 @@ public class MainActivity extends Activity {
             }
         });
 
-        if (savedInstanceState == null || webView.restoreState(savedInstanceState) == null) {
-            webView.loadUrl(START_URL);
+        // Start at a known local document. A saved WebView back stack may contain a dead renderer.
+        webView.loadUrl(START_URL);
+    }
+
+    private static List<String> normalizeAcceptMimeTypes(String[] acceptTypes) {
+        Set<String> resolved = new LinkedHashSet<>();
+        if (acceptTypes == null) return new ArrayList<>();
+        MimeTypeMap map = MimeTypeMap.getSingleton();
+        for (String raw : acceptTypes) {
+            if (raw == null) continue;
+            for (String token : raw.split(",")) {
+                String value = token.trim().toLowerCase(Locale.ROOT);
+                int paramStart = value.indexOf(';');
+                if (paramStart >= 0) value = value.substring(0, paramStart).trim();
+                if (value.isEmpty()) continue;
+                if (MIME_TYPE_PATTERN.matcher(value).matches()) {
+                    resolved.add(value);
+                } else if (value.startsWith(".") && value.length() > 1) {
+                    String mapped = map.getMimeTypeFromExtension(value.substring(1));
+                    if (mapped != null && !mapped.isEmpty()) {
+                        String normalized = mapped.toLowerCase(Locale.ROOT);
+                        if (MIME_TYPE_PATTERN.matcher(normalized).matches()) resolved.add(normalized);
+                    }
+                }
+            }
         }
+        return new ArrayList<>(resolved);
+    }
+
+    private static String commonMimeTypePrefix(List<String> mimeTypes) {
+        String prefix = null;
+        for (String mime : mimeTypes) {
+            int slash = mime.indexOf('/');
+            if (slash <= 0) return "*/*";
+            String current = mime.substring(0, slash);
+            if (prefix == null) prefix = current;
+            else if (!prefix.equals(current)) return "*/*";
+        }
+        return prefix == null ? "*/*" : prefix + "/*";
     }
 
     /** Keeps the page clear of the status bar and navigation bar (needed on Android 15+). */
-    private void applySystemBarPadding(View root) {
+    void applySystemBarPadding(View root) {
         root.setOnApplyWindowInsetsListener((view, insets) -> {
             int left;
             int top;
@@ -186,33 +339,107 @@ public class MainActivity extends Activity {
                 retainedForRecreation = true;
             }
         }
-        if (webView != null) {
-            webView.saveState(outState);
-        }
+        outState.putBoolean("dampy_awaiting_file_picker", awaitingFilePicker);
+        outState.putBoolean("editor", showingEditor);
     }
 
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
-        } else {
-            super.onBackPressed();
+        if (handleBackNavigation()) return;
+        super.onBackPressed();
+    }
+
+    private boolean handleBackNavigation() {
+        if (library!=null && library.back()) return true;
+        if (webView!=null) {
+            if(webView.canGoBack()){webView.goBack();return true;}
+            if (hasUnsavedEdits) {
+                if (unsavedEditsDialog != null && unsavedEditsDialog.isShowing()) return true;
+                final WebView current = webView;
+                unsavedEditsDialog = new AlertDialog.Builder(this)
+                        .setTitle("Discard unsaved edits?")
+                        .setMessage("You have unsaved changes in the editor. Leave without saving?")
+                        .setNegativeButton("Stay", null)
+                        .setPositiveButton("Discard & leave", (dialog, which) -> {
+                            if (webView == current) {
+                                closeEditor(current, false);
+                                showLibrary();
+                            }
+                        })
+                        .setOnDismissListener(dialog -> {
+                            if (unsavedEditsDialog == dialog) unsavedEditsDialog = null;
+                        })
+                        .show();
+                return true;
+            }
+            closeEditor(webView,false);
+            showLibrary();
+            return true;
+        }
+        return false;
+    }
+
+    private static final class BackInvokedCompat {
+        @TargetApi(Build.VERSION_CODES.TIRAMISU)
+        static Object register(MainActivity activity) {
+            android.window.OnBackInvokedCallback callback = () -> {
+                if (!activity.handleBackNavigation() && !activity.isFinishing() && !activity.isDestroyed()) {
+                    activity.finishAfterTransition();
+                }
+            };
+            activity.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
+            return callback;
+        }
+
+        @TargetApi(Build.VERSION_CODES.TIRAMISU)
+        static void unregister(MainActivity activity, Object callback) {
+            activity.getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(
+                    (android.window.OnBackInvokedCallback) callback);
+        }
+    }
+
+    private void closeEditor(WebView view,boolean gone) {
+        dismissUnsavedEditsDialog();
+        webView=null;
+        hasUnsavedEdits=false;
+        awaitingFilePicker=false;
+        if(pendingFilePicker!=null && !gone){
+            ValueCallback<Uri[]> pending=pendingFilePicker;
+            pendingFilePicker=null;
+            pending.onReceiveValue(null);
+        }
+        pendingFilePicker=null;
+        synchronized(this){discardIncoming();}
+        if(view.getParent() instanceof ViewGroup)((ViewGroup)view.getParent()).removeView(view);
+        if(!gone)view.removeJavascriptInterface("DampyAndroid");
+        view.destroy();
+    }
+
+    private void dismissUnsavedEditsDialog() {
+        if (unsavedEditsDialog != null) {
+            AlertDialog dialog = unsavedEditsDialog;
+            unsavedEditsDialog = null;
+            dialog.dismiss();
         }
     }
 
     @Override
     protected void onDestroy() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && onBackInvokedCallback != null) {
+            BackInvokedCompat.unregister(this, onBackInvokedCallback);
+            onBackInvokedCallback = null;
+        }
+        dismissUnsavedEditsDialog();
         synchronized (this) {
             discardIncoming();
             if (!retainedForRecreation || isFinishing()) deleteStaged(pendingFile);
             pendingFile = null;
         }
-        if (webView != null) {
-            webView.removeJavascriptInterface("DampyAndroid");
-            webView.destroy();
-            webView = null;
-        }
+        screenGeneration++;
+        if(library!=null)library.release();
+        if(webView!=null)closeEditor(webView,false);
         super.onDestroy();
     }
 
@@ -258,6 +485,8 @@ public class MainActivity extends Activity {
                 Log.e(TAG, "Could not write the selected export", e);
                 showLongToast("Could not finish saving the file. Check the destination and try again.");
             } finally {
+                if(complete && name != null && name.endsWith("-kdp-review.zip") && !ReviewBook.remember(this,staged))
+                    showLongToast("The file was saved. The offline library could not be refreshed.");
                 deleteStaged(staged);
                 synchronized (MainActivity.this) { copyingExport = false; }
             }
@@ -268,12 +497,54 @@ public class MainActivity extends Activity {
         }, "DampyExportCopy").start();
     }
 
+    void saveEdition(ReviewBook book,String entry,String filename,String mime) {
+        AndroidBridge bridge=new AndroidBridge();
+        if(!bridge.beginFile(filename,mime))return;
+        new Thread(() -> {
+            try(ZipFile zip=new ZipFile(book.archive)) {
+                InputStream opened;
+                if(entry==null){
+                    opened=new FileInputStream(book.archive);
+                } else {
+                    ZipEntry zipEntry=zip.getEntry(entry);
+                    if(zipEntry==null) throw new IOException("Missing archive entry: "+entry);
+                    opened=zip.getInputStream(zipEntry);
+                    if(opened==null) throw new IOException("Unreadable archive entry: "+entry);
+                }
+                try(InputStream input=opened){
+                    byte[] buffer=new byte[64*1024];
+                    int count;
+                    while((count=input.read(buffer))!=-1) {
+                        synchronized(MainActivity.this) {
+                            if(incomingFile==null)return;
+                            if(incomingBytes+count>MAX_EXPORT_BYTES)throw new IOException("Export too large");
+                            incomingFile.write(buffer,0,count);
+                            incomingBytes+=count;
+                        }
+                    }
+                }
+                bridge.finishFile();
+            } catch(IOException e) {
+                bridge.abortFile();
+                showLongToast("Could not prepare this edition. Check available storage.");
+            }
+        },"DampyReadEdition").start();
+    }
+
     private void deliverPickedFiles(int resultCode, Intent data) {
+        awaitingFilePicker = false;
         ValueCallback<Uri[]> callback = pendingFilePicker;
         pendingFilePicker = null;
         if (callback == null) {
+            if (resultCode == RESULT_OK && !notifiedInterruptedPicker) {
+                notifiedInterruptedPicker = true;
+                Toast.makeText(this,
+                        "File selection could not be delivered after the app restarted. Please select the file again.",
+                        Toast.LENGTH_LONG).show();
+            }
             return;
         }
+        notifiedInterruptedPicker = false;
         Uri[] result = null;
         if (resultCode == RESULT_OK && data != null) {
             ClipData clip = data.getClipData();
@@ -455,6 +726,11 @@ public class MainActivity extends Activity {
                 }
             });
         }
+
+        @JavascriptInterface
+        public void setUnsavedEdits(boolean dirty) {
+            hasUnsavedEdits = dirty;
+        }
     }
 
     static String sanitizeFileName(String name) {
@@ -475,24 +751,41 @@ public class MainActivity extends Activity {
         @Override
         public void onPageFinished(WebView view, String url) {
             super.onPageFinished(view, url);
-            if (!START_URL.equals(url)) return;
-            // Android's accessibility dump may omit visible WebView text. Report only
-            // a fixed readiness marker, never any manuscript or user data.
+            if (webView!=view || !START_URL.equals(url)) return;
+            // The actual editor must be visible, not just a page title or a library fallback.
             view.evaluateJavascript(
-                    "(function(){const title=document.getElementById('dampySectionTitle');"
-                            + "const brand=document.querySelector('.dampy-wordmark');"
-                            + "return !!(title && brand && title.getClientRects().length"
-                            + " && brand.getClientRects().length"
-                            + " && title.textContent.trim()==='Publishing dashboard'"
-                            + " && brand.textContent.trim()==='DAMPY STUDIO');})()",
+                    "(function(){if(typeof switchTab!=='function')return false; switchTab('production');"
+                    + "const field=document.getElementById('pubManuscript');"
+                    + "return !!(field && field.getClientRects().length && window.DampyAndroid"
+                    + " && window.DampyProductionPDF && typeof pubExportReviewBundle==='function');})()",
                     result -> {
-                        if (!"true".equals(result) || !START_URL.equals(view.getUrl())) return;
+                        if (!"true".equals(result) || webView!=view) return;
                         view.postVisualStateCallback(1L, new WebView.VisualStateCallback() {
                             @Override public void onComplete(long requestId) {
-                                if (START_URL.equals(view.getUrl())) Log.i(TAG, "DAMPY_DASHBOARD_READY");
+                                if (webView==view && START_URL.equals(view.getUrl())) Log.i(TAG,"DAMPY_EDITOR_READY");
                             }
                         });
                     });
+        }
+
+        @Override
+        @TargetApi(Build.VERSION_CODES.O)
+        public boolean onRenderProcessGone(WebView view,RenderProcessGoneDetail detail) {
+            if(view==webView){
+                // Record provider details only. Never log manuscript text or URLs.
+                android.content.pm.PackageInfo provider=Build.VERSION.SDK_INT>=Build.VERSION_CODES.O
+                        ? WebView.getCurrentWebViewPackage() : null;
+                boolean crashed=Build.VERSION.SDK_INT>=Build.VERSION_CODES.O && detail.didCrash();
+                Log.e(TAG,"DAMPY_RENDERER_GONE crashed="+crashed
+                        +" sdk="+Build.VERSION.SDK_INT+" provider="
+                        +(provider==null ? "unknown" : provider.packageName+" "+provider.versionName));
+                closeEditor(view,true);
+                if(!isFinishing() && !isDestroyed()){
+                    showLibrary();
+                    showLongToast("Editor closed. Update Android System WebView and reopen Studio.");
+                }
+            }
+            return true;
         }
 
         @Override

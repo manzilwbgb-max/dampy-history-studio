@@ -16,6 +16,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -37,8 +39,12 @@ jobs:
             curl -fsS http://127.0.0.1:8080/ >/dev/null && break
             sleep 1
           done
+      - name: Check revenue audit, manifest and unsafe ZIP paths
+        run: node .github/scripts/check-review-assembly.mjs
       - name: Generate a sample package in Chromium
         run: node .github/scripts/kdp-package-qa.mjs
+      - name: Check chapter source coverage and final references
+        run: node .github/scripts/check-sources-layout.mjs qa-output/qa-plate.jpg qa-output/sources-layout.epub
       - name: Validate ZIP, EPUB, PDFs and KDP requirements
         run: python3 .github/scripts/inspect-kdp-package.py
       - name: Verify the selectable-text print interior
@@ -55,7 +61,7 @@ jobs:
           awk 'NR>2 && $3=="image" { if ($13<300||$14<300) bad=1; n++ } END{exit(bad||n!=60)}' qa-output/print-interior-images.txt
           grep -q 'The Hidden City' qa-output/print-interior-text.txt
           grep -q 'The Evidence' qa-output/print-interior-text.txt
-          grep -q 'Illustration Credits' qa-output/print-interior-text.txt
+          grep -q 'Sources' qa-output/print-interior-text.txt
       # Independent PDF structure validator from qpdf/qpdf, not bundled in Android.
       - name: Cross-check final print PDFs with qpdf 12.4.3
         run: |
@@ -105,7 +111,7 @@ jobs:
               fonts = [row.split() for row in run("pdffonts", pdf).splitlines()[2:] if row.strip()]
               assert fonts and all(row[-5] == "yes" for row in fonts), f"{edition}: missing embedded fonts"
               body = run("pdftotext", pdf, "-")
-              for marker in ("The Hidden City", "The Evidence", "Illustration Credits"):
+              for marker in ("The Hidden City", "The Evidence", "Sources"):
                   assert marker in body, f"{edition}: absent selectable text: {marker}"
               images = [row.split() for row in run("pdfimages", "-list", pdf).splitlines()[2:] if row.strip()]
               plates = [row for row in images if len(row) >= 14 and row[2] == "image"]
@@ -154,14 +160,17 @@ jobs:
         run: |
           tool_dir="$(mktemp -d)"
           curl --fail --silent --show-error --location --retry 3 https://github.com/w3c/epubcheck/releases/download/v5.3.0/epubcheck-5.3.0.zip -o "$tool_dir/epubcheck.zip"
+          printf '%s  %s\n' '6c07e68584b2e2ce2f89fe06e1246dfead3eb36b46b340e7d93524f29dcff6c5' "$tool_dir/epubcheck.zip" | sha256sum -c -
           unzip -q "$tool_dir/epubcheck.zip" -d "$tool_dir"
           jar="$(find "$tool_dir" -name epubcheck.jar -print -quit)"
           test -n "$jar"
           java -jar "$jar" qa-output/standalone-kindle.epub --failonwarnings
           java -jar "$jar" qa-output/sample.epub --failonwarnings
           java -jar "$jar" qa-output/assembled-review.epub --failonwarnings
+          java -jar "$jar" qa-output/sources-layout.epub --failonwarnings
+
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && github.event_name != 'pull_request'
         with:
           name: kdp-package-qa-report
           path: qa-output/

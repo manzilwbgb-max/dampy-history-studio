@@ -11,6 +11,11 @@ on:
         required: false
         type: boolean
         default: false
+      run_upgrade_test:
+        description: Build main (versionCode 4) and current branch (versionCode 6) with a disposable test key and verify adb install -r versionCode upgrade & launch
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -31,6 +36,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Baseline security audit
         run: python3 .github/scripts/security-qa.py
@@ -58,6 +65,10 @@ jobs:
           umask 077
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/dampy-release.jks"
           test -s "$RUNNER_TEMP/dampy-release.jks"
+      - name: Run Android lint
+        working-directory: android
+        run: ./gradlew --no-daemon lint
+
       - name: Build release APK
         working-directory: android
         env:
@@ -116,16 +127,19 @@ jobs:
           rm -f "$signed"
 
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.publish_internal_apk
         with:
           name: dampy-history-apk
           path: dampy-history.apk
           if-no-files-found: error
 
       - name: Build Android-native export tests
+        if: github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.publish_internal_apk
         working-directory: android
         run: ./gradlew --no-daemon assembleDebug assembleDebugAndroidTest
 
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.publish_internal_apk
         with:
           name: android-native-export-test-apks
           path: |
@@ -133,21 +147,102 @@ jobs:
             android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           if-no-files-found: error
 
+      - name: Report artifact policy summary
+        if: always() && !(github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.publish_internal_apk)
+        run: echo "Artifacts disabled for non-publish run (event=${GITHUB_EVENT_NAME}, ref=${GITHUB_REF_NAME}); zero APKs uploaded."
+
   smoke-test:
     name: Launch and save files on an Android emulator
     needs: build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/download-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.publish_internal_apk
         with:
           name: dampy-history-apk
 
       - uses: actions/download-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.publish_internal_apk
         with:
           name: android-native-export-test-apks
           path: native-test-apks
+
+      # Non-publish runs build on their own runner. Never transfer an APK or saved book via artifacts.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build local emulator inputs on this runner
+        if: "!(github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.publish_internal_apk)"
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon assembleRelease assembleDebug assembleDebugAndroidTest
+          cp app/build/outputs/apk/release/app-release.apk ../dampy-history.apk
+          ln -sfn android/app/build/outputs/apk ../native-test-apks
+
+      - name: Check out main baseline for upgrade test (versionCode 4)
+        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.run_upgrade_test)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: .upgrade-base-main
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Build disposable-signed upgrade APKs (main v4 -> current v6)
+        if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.run_upgrade_test)
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          upgrade_dir=".upgrade-base-main"
+          export DAMPY_RELEASE_KEYSTORE="$RUNNER_TEMP/dampy-upgrade-ci.p12"
+          trap 'git worktree remove --force "$upgrade_dir" >/dev/null 2>&1 || true; git worktree prune >/dev/null 2>&1 || true; rm -rf "$upgrade_dir" "$DAMPY_RELEASE_KEYSTORE"' EXIT
+          test -f "$upgrade_dir/android/app/build.gradle"
+          export DAMPY_RELEASE_KEY_ALIAS=dampy-upgrade-ci
+          export DAMPY_RELEASE_STORE_PASSWORD="$(python3 -c 'import secrets;print(secrets.token_hex(24))')"
+          export DAMPY_RELEASE_KEY_PASSWORD="$DAMPY_RELEASE_STORE_PASSWORD"
+          keytool -genkeypair -noprompt -storetype PKCS12 -keystore "$DAMPY_RELEASE_KEYSTORE" \
+            -storepass:env DAMPY_RELEASE_STORE_PASSWORD -keypass:env DAMPY_RELEASE_KEY_PASSWORD \
+            -alias "$DAMPY_RELEASE_KEY_ALIAS" -dname 'CN=DAMPY Upgrade CI Fixture' \
+            -keyalg RSA -keysize 2048 -validity 2
+          expected="$(keytool -exportcert -keystore "$DAMPY_RELEASE_KEYSTORE" \
+            -storepass:env DAMPY_RELEASE_STORE_PASSWORD -alias "$DAMPY_RELEASE_KEY_ALIAS" | sha256sum | cut -d' ' -f1)"
+          (cd "$upgrade_dir/android" && ./gradlew --no-daemon assembleRelease)
+          (cd android && ./gradlew --no-daemon assembleRelease)
+          cp "$upgrade_dir/android/app/build/outputs/apk/release/app-release.apk" "$RUNNER_TEMP/base-main-v4.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/target-upgrade.apk"
+          bash .github/scripts/verify-android-signer.sh "$RUNNER_TEMP/base-main-v4.apk" "$expected"
+          bash .github/scripts/verify-android-signer.sh "$RUNNER_TEMP/target-upgrade.apk" "$expected"
+          echo "PASS: Disposable-signed upgrade base (main v4) and target APKs share the ephemeral test signer."
+
+      - name: Install pinned PDF and EPUB validators (poppler-utils, qpdf 12.4.3, epubcheck 5.3.0)
+        run: |
+          set -Eeuo pipefail
+          command -v pdffonts >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils)
+          tool_dir="$RUNNER_TEMP/dampy-export-qa-tools"
+          rm -rf "$tool_dir"
+          mkdir -p "$tool_dir/qpdf" "$tool_dir/epubcheck"
+          curl --fail --silent --show-error --location --retry 3 https://github.com/qpdf/qpdf/releases/download/v12.4.3/qpdf-12.4.3-bin-linux-x86_64.zip -o "$tool_dir/qpdf.zip"
+          printf '%s  %s\n' '03de273657212297dd27d1c7d827e30b181a96dac7f0ce8466f20b38455c1781' "$tool_dir/qpdf.zip" | sha256sum -c -
+          unzip -q "$tool_dir/qpdf.zip" -d "$tool_dir/qpdf"
+          rm -f "$tool_dir/qpdf.zip"
+          qpdf="$(find "$tool_dir/qpdf" -type f -name qpdf -print -quit)"
+          test -n "$qpdf"
+          chmod +x "$qpdf"
+          dirname "$qpdf" >> "$GITHUB_PATH"
+          "$qpdf" --version
+          curl --fail --silent --show-error --location --retry 3 https://github.com/w3c/epubcheck/releases/download/v5.3.0/epubcheck-5.3.0.zip -o "$tool_dir/epubcheck.zip"
+          printf '%s  %s\n' '6c07e68584b2e2ce2f89fe06e1246dfead3eb36b46b340e7d93524f29dcff6c5' "$tool_dir/epubcheck.zip" | sha256sum -c -
+          unzip -q "$tool_dir/epubcheck.zip" -d "$tool_dir/epubcheck"
+          rm -f "$tool_dir/epubcheck.zip"
+          jar="$(find "$tool_dir/epubcheck" -type f -name epubcheck.jar -print -quit)"
+          test -n "$jar"
+          printf 'EPUBCHECK_JAR=%s\n' "$jar" >> "$GITHUB_ENV"
+          echo "Configured pinned qpdf and epubcheck jar: $jar"
 
       - name: Enable KVM
         run: |
@@ -157,6 +252,10 @@ jobs:
 
       - name: Install, open and check the app
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          UPGRADE_BASE_APK: ${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.run_upgrade_test)) && format('{0}/base-main-v4.apk', runner.temp) || '' }}
+          UPGRADE_TARGET_APK: ${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.run_upgrade_test)) && format('{0}/target-upgrade.apk', runner.temp) || '' }}
+          RUN_UPLOAD_PICKER_PHASE: '1'
         with:
           api-level: 34
           arch: x86_64
@@ -168,8 +267,28 @@ jobs:
           emulator-options: -no-window -gpu swiftshader -noaudio -no-boot-anim -no-snapshot
           script: bash .github/scripts/run-android-native-export.sh dampy-history.apk native-test-apks/debug/app-debug.apk native-test-apks/androidTest/debug/app-debug-androidTest.apk
 
-      - uses: actions/upload-artifact@v4
+      - name: Remove temporary upgrade artifacts
         if: always()
+        run: rm -rf .upgrade-base-main "$RUNNER_TEMP/base-main-v4.apk" "$RUNNER_TEMP/target-upgrade.apk" "$RUNNER_TEMP/dampy-upgrade-ci.p12" "$RUNNER_TEMP/dampy-export-qa-tools"
+
+      - name: Print emulator QA summary (artifacts disabled)
+        if: always() && !(github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.publish_internal_apk)
+        run: |
+          echo "Artifacts disabled for non-publish run (event=${GITHUB_EVENT_NAME}, ref=${GITHUB_REF_NAME}); zero smoke-test artifacts uploaded."
+          for dir in smoke-test smoke-test-upgrade; do
+            if [[ -d "$dir" ]]; then
+              echo "=== $dir ==="
+              ls -la "$dir" | awk '{print $5, $9}'
+              for f in "$dir"/*-instrumentation.txt; do
+                [[ -f "$f" ]] || continue
+                echo "--- $f ---"
+                grep -E 'OK \(|FAILURES|AssertionError|Time:|INSTRUMENTATION_CODE' "$f" || true
+              done
+            fi
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always() && github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.publish_internal_apk
         with:
           name: emulator-smoke-test
           path: smoke-test/
