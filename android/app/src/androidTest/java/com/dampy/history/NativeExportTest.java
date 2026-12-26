@@ -495,6 +495,11 @@ public class NativeExportTest {
                 })()
                 """);
             waitForJs(screen,"document.getElementById('toast').textContent.includes('were not saved') && !document.getElementById('pubSaveInputs').disabled");
+            // Pause while WebView is still alive so Chromium flushes async localStorage
+            // writes (dampy_pub_inputs, dampyAplusTestSignatures) before teardown.
+            dev.pressHome();
+            dev.waitForIdle();
+            SystemClock.sleep(5_500);
             return;
         }
         assertEquals("true",eval(screen, """
