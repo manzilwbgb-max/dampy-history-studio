@@ -46,6 +46,28 @@ jobs:
           git show 0eb0b7464fa3767a775a66e102b50fd5e033a7c6:index.html > "$RUNNER_TEMP/v1.1.0-index.html"
           node legacy-restore.cjs "$RUNNER_TEMP/v1.1.0-index.html" ../../index.html
 
+  page-styles:
+    name: Page styles (prebuilt Tailwind CSS)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run on this commit (vendor/tailwind.css has every style the page uses)
+        run: bash .github/scripts/check-tailwind-css.sh
+      - name: Run on 6c46a27's CSS (the missing restore and warning styles must be caught)
+        run: |
+          git show 6c46a2724d354d4a36a1a46a8d9d8a236fc3f8b5:vendor/tailwind.css > "$RUNNER_TEMP/old-tailwind.css"
+          if bash .github/scripts/check-tailwind-css.sh "$RUNNER_TEMP/old-tailwind.css"; then
+            echo "6c46a27's CSS passed, so this check would not catch the missing styles." >&2
+            exit 1
+          fi
+          echo "PASS: 6c46a27's CSS is refused by this check."
+
   signing-guard:
     name: Release signing guard (dry run)
     runs-on: ubuntu-latest
