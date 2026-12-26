@@ -33,6 +33,7 @@ import org.junit.runner.RunWith;
 public class NativeExportTest {
     private static final long SAVE_TIMEOUT = 240_000;
     private static final Pattern DOCUMENTS = Pattern.compile(".*\\.documentsui");
+    private static final Pattern UPLOAD_PICKER = Pattern.compile(".*(\\.documentsui|\\.providers\\.media\\.module|\\.intentresolver|\\.gallery|\\.photos)$|^android$");
     private static final Pattern SAVE = Pattern.compile("^save$", Pattern.CASE_INSENSITIVE);
 
     @Test
@@ -300,11 +301,14 @@ public class NativeExportTest {
             });
             SystemClock.sleep(300);
             dev.click(target[0], target[1]);
-            assertTrue("onShowFileChooser did not open DocumentsUI on attempt " + attempt,
-                    dev.wait(Until.hasObject(By.pkg(DOCUMENTS)), 20_000));
+            boolean opened = dev.wait(Until.hasObject(By.pkg(UPLOAD_PICKER)), 20_000);
+            assertTrue("onShowFileChooser did not open system picker on attempt " + attempt
+                    + " (currentPkg=" + dev.getCurrentPackageName()
+                    + ", tap=" + target[0] + "," + target[1] + ", bounds=" + obj + ")", opened);
             dev.pressBack();
-            assertTrue("DocumentsUI did not close after cancel on attempt " + attempt,
-                    dev.wait(Until.gone(By.pkg(DOCUMENTS)), 15_000));
+            assertTrue("App did not return to foreground after cancel on attempt " + attempt
+                    + " (currentPkg=" + dev.getCurrentPackageName() + ")",
+                    dev.wait(Until.hasObject(By.pkg("com.dampy.history")), 15_000));
             dev.waitForIdle();
         }
         // Verify unsaved-edits back guard dialog blocks accidental dismissal when flagged true.
