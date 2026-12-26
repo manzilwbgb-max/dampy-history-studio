@@ -26,57 +26,71 @@
   <div class="card">
     <label>This device's name<input id="deviceName" type="text" maxlength="40"></label>
     <p class="muted" id="deviceInfo"></p>
+    <label>Sync passphrase (type the same one on both devices; it is never stored)<input id="passphrase" type="password" minlength="10" autocomplete="off"></label>
+    <p class="muted">Sync files are encrypted with this passphrase. At least 10 characters; a few unrelated words work well.</p>
   </div>
 
   <h2>1. Send changes</h2>
   <div class="card">
     <label>Send to<select id="peer" style="width:100%;padding:9px;border-radius:9px;background:#0b1417;color:#f4f1e9;border:1px solid #425357"><option value="">A new device (everything)</option></select></label>
     <button class="gold" id="exportBtn">Create sync file</button>
-    <p class="muted">The file holds your manuscript, sources, research list, cover and A+ images. Keep it private and delete it after importing.</p>
+    <p class="muted">The file holds your manuscript, sources, research list, cover and A+ images, encrypted with your passphrase. Delete it after importing.</p>
   </div>
 
   <h2>2. Receive changes</h2>
   <div class="card">
-    <label>Sync file from the other device<input id="importFile" type="file" accept=".json,application/json"></label>
+    <label>Sync file from the other device<input id="importFile" type="file" accept=".dampysync,.json,application/json"></label>
     <div id="planBox" class="hidden">
       <p id="planSummary"></p>
       <table><thead><tr><th>Item</th><th>What happens</th></tr></thead><tbody id="planRows"></tbody></table>
       <button class="gold" id="applyBtn">Apply changes</button><button class="outline" id="cancelBtn">Cancel</button>
     </div>
   </div>
+  <h2>3. Conflict copies</h2>
+  <div class="card">
+    <p class="muted">When the same thing was changed on both devices and the changes could not be combined, the newer change is used and the other one is kept here, on every device, until you remove it.</p>
+    <table><tbody id="conflictRows"></tbody></table>
+  </div>
   <p id="status" role="status"></p>
 </main>
 <script src="dampy-sync.js"></script>
+<script src="dampy-sync-seal.js"></script>
+<script src="dampy-sync-transfer.js"></script>
 <script src="adapter-browser.js"></script>
 <script>
-(function () {
-  const S = window.DampySync, B = window.DampySyncBrowser;
+(async function () {
+  const S = window.DampySync, Seal = window.DampySyncSeal, T = window.DampySyncTransfer, B = window.DampySyncBrowser;
   const $ = (id) => document.getElementById(id);
-  const journal = B.loadJournal(S, /Android/i.test(navigator.userAgent) ? 'Android phone' : 'Windows PC');
-  let pending = null;
+  let journal, pending = null;
+  try {
+    // An import cut short last time (app closed, phone switched off) is finished first.
+    if (await B.recoverPendingImport(Seal, T)) $('status').textContent = 'An import that was interrupted last time has been completed.';
+    journal = await B.loadJournal(S, Seal, /Android/i.test(navigator.userAgent) ? 'Android phone' : 'Windows PC');
+  } catch (e) { $('status').textContent = 'Sync cannot start here: ' + e.message; return; }
   const label = {
     add: 'New here: added', update: 'Newer there: replaced', delete: 'Deleted there: removed', same: 'Same on both: no change',
-    note: 'Already up to date', merge: 'Edited on both: paragraphs merged', conflict: 'Edited on both: newer kept, other saved as a conflict copy'
+    note: 'Already up to date', merge: 'Edited on both: paragraphs merged', conflict: 'Edited on both: newer kept, the other kept as a conflict copy'
   };
-  const nice = (id) => id.replace(/^draft\//, 'Text: ').replace(/^images\/aplus\/.*/, 'A+ image').replace(/^images\/cover$/, 'Cover image').replace(/^sources\//, 'Source: ').replace(/^plan\//, 'Book plan: ').replace(/^research\//, 'Research: ').replace(/^extra\//, 'Other: ');
+  const nice = (id) => id.replace(/^draft\//, 'Text: ').replace(/^images\/aplus\/.*/, 'A+ image').replace(/^images\/cover$/, 'Cover image').replace(/^sources\//, 'Source: ').replace(/^plan\//, 'Book plan: ').replace(/^research\//, 'Research: ').replace(/^extra\//, 'Other: ').replace(/^conflict\//, 'Conflict copy: ');
   function render() {
     $('deviceName').value = journal.deviceName;
     $('deviceInfo').textContent = 'Device code ' + journal.deviceId.slice(0, 6) + ' · ' + Object.keys(journal.peers).length + ' paired device(s)';
     const sel = $('peer'); sel.length = 1;
     for (const [id, p] of Object.entries(journal.peerNames || {})) { const o = document.createElement('option'); o.value = id; o.textContent = p + ' (only what changed)'; sel.append(o); }
   }
-  $('deviceName').addEventListener('change', () => { journal.deviceName = $('deviceName').value.trim() || 'Device'; B.saveJournal(journal); render(); });
+  $('deviceName').addEventListener('change', async () => { journal.deviceName = $('deviceName').value.trim() || 'Device'; await B.saveJournal(Seal, journal); render(); });
   $('exportBtn').addEventListener('click', async () => {
     try {
       const { workspace } = await B.readWorkspace(S);
       const bundle = await S.exportBundle(journal, workspace, { peerId: $('peer').value || undefined, full: !$('peer').value });
-      B.saveJournal(journal);
+      const sealed = await Seal.seal(JSON.stringify(bundle), $('passphrase').value, { label: 'dampy-sync-file' });
+      await B.saveJournal(Seal, journal);
       const n = Object.keys(bundle.records).length;
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(new Blob([JSON.stringify(bundle)], { type: 'application/json' }));
-      a.download = 'dampy-sync-' + journal.deviceName.replace(/[^A-Za-z0-9]+/g, '-') + '-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '') + '.json';
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(sealed)], { type: 'application/json' }));
+      a.download = 'dampy-sync-' + journal.deviceName.replace(/[^A-Za-z0-9]+/g, '-') + '-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '') + '.dampysync';
       document.body.append(a); a.click(); a.remove();
-      $('status').textContent = 'Sync file created with ' + n + ' item(s). Copy it to the other device and import it there.';
+      $('status').textContent = 'Encrypted sync file created with ' + n + ' item(s). Copy it to the other device and import it there.';
     } catch (e) { $('status').textContent = e.message; }
   });
   $('importFile').addEventListener('change', () => {
@@ -84,10 +98,13 @@
     const r = new FileReader();
     r.onload = async () => {
       try {
-        const bundle = JSON.parse(String(r.result));
+        let outer;
+        try { outer = JSON.parse(String(r.result)); } catch (e) { throw new Error('This file is incomplete or not a DAMPY sync file. Copy it again.'); }
+        const bundle = JSON.parse(Seal.text(await Seal.open(outer, $('passphrase').value)));
         const { workspace, draftFormat } = await B.readWorkspace(S);
-        const plan = await S.planImport(journal, workspace, bundle);
-        pending = { bundle, workspace, draftFormat, plan };
+        const draftJournal = JSON.parse(JSON.stringify(journal));
+        const plan = await S.planImport(draftJournal, workspace, bundle);
+        pending = { bundle, workspace, draftFormat, plan, draftJournal };
         const rows = plan.changes.filter((c) => c.kind !== 'note');
         $('planSummary').textContent = 'From ' + bundle.from.name + ': ' + (rows.length ? rows.length + ' change(s)' : 'nothing new') + (plan.sameWorkspace ? '.' : '. Warning: this file comes from a different workspace; applying merges the two.');
         $('planRows').innerHTML = '';
@@ -102,15 +119,33 @@
   $('applyBtn').addEventListener('click', async () => {
     if (!pending) return;
     try {
-      const next = await S.applyImport(journal, pending.workspace, pending.bundle, pending.plan);
-      await B.writeWorkspace(next, pending.draftFormat);
-      journal.peerNames = journal.peerNames || {}; journal.peerNames[pending.bundle.from.id] = pending.bundle.from.name;
-      B.saveJournal(journal);
+      const j = pending.draftJournal;
+      const next = await S.applyImport(j, pending.workspace, pending.bundle, pending.plan);
+      j.peerNames = j.peerNames || {}; j.peerNames[pending.bundle.from.id] = pending.bundle.from.name;
+      await B.applySafely(Seal, T, next, j, pending.draftFormat);
+      journal = j;
       $('status').textContent = 'Applied. Reopen the DAMPY studio to see the changes.';
-    } catch (e) { $('status').textContent = 'Not applied: ' + e.message; }
+    } catch (e) { $('status').textContent = 'Not applied: ' + e.message + ' If the app was closing, the import finishes next time this page opens.'; }
     pending = null; $('planBox').classList.add('hidden'); $('importFile').value = ''; render();
   });
+  async function renderConflicts() {
+    const { workspace, draftFormat } = await B.readWorkspace(S);
+    const rows = $('conflictRows'); rows.innerHTML = '';
+    const ids = Object.keys(workspace).filter((k) => k.startsWith('conflict/'));
+    if (!ids.length) { const tr = document.createElement('tr'); const td = document.createElement('td'); td.textContent = 'None.'; tr.append(td); rows.append(tr); return; }
+    for (const id of ids) {
+      const tr = document.createElement('tr'), what = document.createElement('td'), act = document.createElement('td');
+      what.textContent = nice(id.split('/')[1].replace(/\./g, '/')) + ' (version from ' + (workspace[id].from || 'the other device') + ')';
+      const save = document.createElement('button'); save.className = 'outline'; save.textContent = 'Save as file';
+      save.onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(workspace[id].value, null, 2)], { type: 'application/json' })); a.download = 'dampy-conflict-copy.json'; document.body.append(a); a.click(); a.remove(); };
+      const remove = document.createElement('button'); remove.className = 'outline'; remove.textContent = 'Remove';
+      remove.onclick = async () => { const fresh = await B.readWorkspace(S); delete fresh.workspace[id]; await B.writeWorkspace(fresh.workspace, fresh.draftFormat); $('status').textContent = 'Conflict copy removed. The other devices remove it at the next sync.'; renderConflicts(); };
+      act.append(save, remove); tr.append(what, act); rows.append(tr);
+    }
+  }
   render();
+  renderConflicts().catch((e) => { $('status').textContent = e.message; });
+  $('applyBtn').addEventListener('click', () => setTimeout(() => renderConflicts().catch(() => {}), 500));
 })();
 </script>
 </body>

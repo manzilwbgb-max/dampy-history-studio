@@ -207,7 +207,9 @@
         const m = merge3(base, local, r.value);
         if (m.ok) { changes.push({ id, kind: 'merge', value: m.text, remote: r }); continue; }
       }
-      const remoteWins = (r.time || 0) > (rec.time || 0);
+      // Newer edit wins; equal clocks fall back to the device id, so both devices pick the same winner
+      // even when they import each other's files at the same time.
+      const remoteWins = (r.time || 0) > (rec.time || 0) || ((r.time || 0) === (rec.time || 0) && String(bundle.from.id) > String(journal.deviceId));
       changes.push({ id, kind: 'conflict', value: remoteWins ? r.value : local, loser: remoteWins ? local : r.value, loserFrom: remoteWins ? journal.deviceName : bundle.from.name, remote: r });
     }
     return {
@@ -222,7 +224,6 @@
     if (Object.keys(journal.records).length === 0) journal.workspaceId = bundle.workspaceId;
     const known = journal.peers[bundle.from.id] = journal.peers[bundle.from.id] || {};
     for (const [id, vv] of Object.entries(bundle.state || {})) known[id] = maxVV(known[id], vv);
-    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     for (const c of plan.changes) {
       const r = c.remote;
       known[c.id] = maxVV(known[c.id], r.vv);
@@ -241,8 +242,10 @@
       } else if (c.kind === 'merge' || c.kind === 'conflict') {
         setValue(c.value);
         if (c.kind === 'conflict' && c.loser !== null && c.loser !== undefined) {
-          const copyId = 'conflict/' + c.id.replace(/\//g, '.') + '/' + stamp;
-          next[copyId] = { from: c.loserFrom, value: c.loser };
+          // Named after the content, so two devices that save the same losing version (files swapped
+          // at the same time) create one copy, not two.
+          const copyId = 'conflict/' + c.id.replace(/\//g, '.') + '/' + (await hashValue(c.loser)).slice(0, 16);
+          if (!Object.prototype.hasOwnProperty.call(next, copyId)) next[copyId] = { from: c.loserFrom, value: c.loser };
         }
         const vv = maxVV(rec.vv, r.vv);
         vv[journal.deviceId] = (vv[journal.deviceId] || 0) + 1; // the result is a new local version

@@ -89,6 +89,8 @@
       const k = root.localStorage.key(i);
       if (/^dampy_[a-z0-9_]+$/.test(k) && ![STUDIO_KEY, LEGACY_DRAFT_KEY, SHORTLIST_KEY, JOURNAL_KEY].includes(k)) ws['extra/' + k] = root.localStorage.getItem(k);
     }
+    // Conflict copies: the version that lost a conflict, kept (encrypted) until the person removes it.
+    for (const [id, value] of Object.entries(await readConflictCopies())) ws[id] = value;
     return { workspace: ws, draftFormat: format };
   }
 
@@ -117,13 +119,89 @@
     }
     if (ws['research/shortlist']) root.localStorage.setItem(SHORTLIST_KEY, JSON.stringify(ws['research/shortlist']));
     for (const [k, v] of Object.entries(ws)) if (k.startsWith('extra/') && typeof v === 'string') root.localStorage.setItem(k.slice(6), v);
+    await writeConflictCopies(ws);
   }
 
-  function loadJournal(sync, deviceName) {
-    try { const j = JSON.parse(root.localStorage.getItem(JOURNAL_KEY) || 'null'); if (j && j.deviceId) return j; } catch (e) { /* new journal */ }
-    return sync.newJournal(deviceName);
+  // ---------- private sync storage (encrypted at rest) ----------
+  // The journal holds the last synced text of the manuscript, so it is kept encrypted with a
+  // device key that page code cannot read out. Half-received transfers and a pending import
+  // live in the same store, also encrypted.
+  const PRIVATE_DB = 'dampy_sync_private', KV = 'kv';
+  function kv(mode, fn) {
+    return new Promise((resolve, reject) => {
+      if (!root.indexedDB) return reject(new Error('This browser has no IndexedDB, so sync data cannot be kept safely.'));
+      const open = root.indexedDB.open(PRIVATE_DB, 1);
+      open.onupgradeneeded = () => open.result.createObjectStore(KV);
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => {
+        const db = open.result;
+        try {
+          const tx = db.transaction(KV, mode), req = fn(tx.objectStore(KV));
+          tx.oncomplete = () => { db.close(); resolve(req && req.result); };
+          tx.onabort = tx.onerror = () => { db.close(); reject(tx.error); };
+        } catch (e) { db.close(); reject(e); }
+      };
+    });
   }
-  const saveJournal = (j) => root.localStorage.setItem(JOURNAL_KEY, JSON.stringify(j));
+  const privateStore = {
+    get: (k) => kv('readonly', (s) => s.get(k)).then((v) => (v === undefined ? null : v)),
+    put: (k, v) => kv('readwrite', (s) => s.put(v, k)),
+    del: (k) => kv('readwrite', (s) => s.delete(k)),
+    keys: (p) => kv('readonly', (s) => s.getAllKeys()).then((all) => all.filter((k) => String(k).startsWith(p))),
+  };
+  const sealLib = () => {
+    if (!root.DampySyncSeal) throw new Error('dampy-sync-seal.js must be loaded before adapter-browser.js is used.');
+    return root.DampySyncSeal;
+  };
+  async function readConflictCopies() {
+    if (!root.indexedDB) return {};
+    const seal = sealLib(), key = await deviceKey(seal), out = {};
+    for (const id of await privateStore.keys('conflict/')) out[id] = JSON.parse(seal.text(await seal.openWithKey(await privateStore.get(id), key, id)));
+    return out;
+  }
+  async function writeConflictCopies(ws) {
+    if (!root.indexedDB) return;
+    const seal = sealLib(), key = await deviceKey(seal);
+    const wanted = Object.keys(ws).filter((k) => k.startsWith('conflict/'));
+    for (const id of await privateStore.keys('conflict/')) if (!wanted.includes(id)) await privateStore.del(id);
+    for (const id of wanted) await privateStore.put(id, await seal.sealWithKey(JSON.stringify(ws[id]), key, id));
+  }
+  async function deviceKey(seal) {
+    let key = await privateStore.get('device-key');
+    if (!key) { key = await seal.deviceKey(); await privateStore.put('device-key', key); }
+    return key;
+  }
+  async function loadJournal(sync, seal, deviceName) {
+    const key = await deviceKey(seal);
+    const sealed = await privateStore.get('journal');
+    if (sealed) return JSON.parse(seal.text(await seal.openWithKey(sealed, key, 'journal')));
+    // A journal from the first prototype was kept as plain text: move it, then remove the plain copy.
+    let plain = null;
+    try { plain = JSON.parse(root.localStorage.getItem(JOURNAL_KEY) || 'null'); } catch (e) { plain = null; }
+    const journal = plain && plain.deviceId ? plain : sync.newJournal(deviceName);
+    await saveJournal(seal, journal);
+    root.localStorage.removeItem(JOURNAL_KEY);
+    return journal;
+  }
+  async function saveJournal(seal, journal) {
+    const key = await deviceKey(seal);
+    await privateStore.put('journal', await seal.sealWithKey(JSON.stringify(journal), key, 'journal'));
+  }
+  // Writes an import so that an app stopped half way finishes it on the next start (see dampy-sync-transfer.js).
+  async function applySafely(seal, transfer, next, journal, draftFormat) {
+    const key = await deviceKey(seal);
+    const writes = { workspace: (ws) => writeWorkspace(ws, draftFormat), journal: (j) => saveJournal(seal, j) };
+    await transfer.applyWithRecovery({ store: privateStore, key }, writes, { workspace: next, journal });
+  }
+  async function recoverPendingImport(seal, transfer) {
+    const key = await deviceKey(seal);
+    const { draftFormat } = await readDraft();
+    const writes = { workspace: (ws) => writeWorkspace(ws, draftFormat), journal: (j) => saveJournal(seal, j) };
+    return transfer.recoverPendingImport({ store: privateStore, key }, writes);
+  }
+  async function transferReceiver(seal, transfer) {
+    return new transfer.Receiver({ store: privateStore, key: await deviceKey(seal) });
+  }
 
-  root.DampySyncBrowser = { readWorkspace, writeWorkspace, loadJournal, saveJournal, JOURNAL_KEY };
+  root.DampySyncBrowser = { readWorkspace, writeWorkspace, loadJournal, saveJournal, applySafely, recoverPendingImport, transferReceiver, privateStore, JOURNAL_KEY };
 })(typeof self !== 'undefined' ? self : this);

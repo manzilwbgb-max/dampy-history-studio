@@ -1,0 +1,47 @@
+name: Sync prototype tests
+
+# The offline sync prototype in sync-prototype/ is not loaded by the app or the APK.
+# These tests run only when it changes. No network service, key or artifact is used.
+on:
+  pull_request:
+    paths:
+      - 'sync-prototype/**'
+      - '.github/workflows/sync-prototype-tests.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    name: Merge, encryption, interrupted transfer and two-device page tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Core tests (merge and conflicts)
+        run: node --test sync-prototype/test/sync.test.mjs
+      - name: Offline reconciliation (random histories on 2 and 3 devices)
+        run: node --test sync-prototype/test/reconcile.test.mjs
+      - name: Encryption, interrupted transfers and interrupted imports
+        run: node --test sync-prototype/test/secure-transfer.test.mjs
+      - name: Two devices through the demo page (jsdom)
+        run: |
+          npm ci --prefix sync-prototype/test --no-audit --no-fund
+          node sync-prototype/test/two-devices.jsdom.cjs
+      - name: The reconciliation test catches the first prototype's duplicate conflict copies
+        run: |
+          old="$RUNNER_TEMP/old-sync"
+          mkdir -p "$old/test"
+          git show d41b3081345bea55b957594688ea694a0aea0ffa:sync-prototype/dampy-sync.js > "$old/dampy-sync.js"
+          cp sync-prototype/test/reconcile.test.mjs "$old/test/"
+          if node --test "$old/test/reconcile.test.mjs" > "$old/out.txt" 2>&1; then
+            cat "$old/out.txt"; echo 'The first prototype passed, so this test would not catch the defect.' >&2; exit 1
+          fi
+          grep -E '^not ok|more than once|conflict copy' "$old/out.txt" | head -n 8
+          echo 'PASS: the first prototype (d41b308) fails the reconciliation test, as expected.'
