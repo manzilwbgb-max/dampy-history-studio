@@ -9,6 +9,11 @@ import android.os.Build;
 import android.os.SystemClock;
 import android.os.ParcelFileDescriptor;
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.io.InputStreamReader;
 import android.view.View;
 import android.view.ViewGroup;
@@ -644,6 +649,44 @@ public class NativeExportTest {
                 +"pubSaveLocal();"
                 +"localStorage.setItem('dampyUpgradeExpect',JSON.stringify({cover,art}));"
                 +"return JSON.parse(localStorage.getItem('dampy_pub_inputs')).manuscript.includes('version 4');})()"));
+        // localStorage reaches the disk a moment after setItem returns. The shell script kills the
+        // process next, so wait until both values are in WebView's storage files on disk; otherwise
+        // the check after the update would test a kill during the write, not the update.
+        File webview=new File(InstrumentationRegistry.getInstrumentation().getTargetContext().getDataDir(),"app_webview");
+        long written=SystemClock.elapsedRealtime()+20_000;
+        while (!(onDisk(webview,"saved before the update") && onDisk(webview,"dampyUpgradeExpect"))) {
+            assertTrue("The older version's saved draft did not reach the disk within 20 s",
+                    SystemClock.elapsedRealtime()<written);
+            SystemClock.sleep(250);
+        }
+    }
+
+    /** True when a file under dir holds text as Latin-1 or UTF-16LE bytes (Chromium stores both). */
+    private static boolean onDisk(File dir,String text) throws Exception {
+        File[] files=dir.listFiles();
+        if (files==null) return false;
+        byte[] latin=text.getBytes(StandardCharsets.ISO_8859_1), wide=text.getBytes(StandardCharsets.UTF_16LE);
+        for (File f:files) {
+            if (f.isDirectory()) { if (onDisk(f,text)) return true; continue; }
+            if (f.length()>64L*1024*1024) continue;
+            ByteArrayOutputStream out=new ByteArrayOutputStream();
+            try (InputStream in=new FileInputStream(f)) {
+                byte[] buf=new byte[65536]; int n;
+                while ((n=in.read(buf))>0) out.write(buf,0,n);
+            } catch (java.io.IOException ignored) { continue; }
+            byte[] data=out.toByteArray();
+            if (contains(data,latin)||contains(data,wide)) return true;
+        }
+        return false;
+    }
+
+    private static boolean contains(byte[] data,byte[] needle) {
+        outer:
+        for (int i=0;i+needle.length<=data.length;i++) {
+            for (int j=0;j<needle.length;j++) if (data[i+j]!=needle[j]) continue outer;
+            return true;
+        }
+        return false;
     }
 
     /** Runs in this version after adb install -r: the older version's draft must open intact. */
