@@ -244,7 +244,14 @@ public class NativeExportTest {
         assertTrue(tapFresh(dev,10_000,By.text("Studio")));
         awaitEditor(screen);
         assertEquals("Saved book draft missing on second restart","true",eval(screen,
-                "pubReadInputs().manuscript.includes('Android bundle 6') && pubAplusAssets.length===12 && !!pubCoverDataUrl"));
+                "pubReadInputs().manuscript.includes('Android bundle 6') && pubAplusAssets.length===12 && !!pubCoverDataUrl"
+                + " && document.getElementById('pubPlateTarget').value==='48'"
+                + " && document.getElementById('pubPageCount').value==='140'"
+                + " && document.getElementById('pubInteriorType').value==='cream'"
+                + " && document.getElementById('pubHcWidth').value==='13.800'"
+                + " && document.getElementById('pubHcHeight').value==='10.400'"
+                + " && document.getElementById('pubStoryKeywords').value.includes('archaeology sources')"));
+        android.util.Log.i("DampyQA", "PASS: Second cold reopen verified saved book draft and non-default publishing fields (plateTarget=48, pageCount=140, interior=cream, hcWidth=13.800, hcHeight=10.400).");
     }
 
     private static void checkUploadPickerAndBackGuard(ActivityScenario<MainActivity> screen, UiDevice dev) throws Exception {
@@ -254,70 +261,11 @@ public class NativeExportTest {
         // Verify two real user-gesture taps on <input type="file"> open Android DocumentsUI via onShowFileChooser
         // and that cancelling DocumentsUI never locks up subsequent file-picker attempts.
         for (int attempt = 1; attempt <= 2; attempt++) {
-            eval(screen, """
-                (() => {
-                  const el = document.getElementById('pubAplusUpload');
-                  if (!el) return false;
-                  el.scrollIntoView({behavior:'instant', block:'center'});
-                  return true;
-                })()
-                """);
-            long settleUntil = SystemClock.elapsedRealtime() + 5_000;
-            org.json.JSONObject obj = null;
-            do {
-                String coords = eval(screen, """
-                    (() => {
-                      const el = document.getElementById('pubAplusUpload');
-                      if (!el) return '';
-                      const r = el.getBoundingClientRect();
-                      const vw = window.innerWidth || 1, vh = window.innerHeight || 1;
-                      const tapX = r.left + Math.min(r.width * 0.15, 48);
-                      const tapY = r.top + r.height * 0.5;
-                      const hit = document.elementFromPoint(tapX, tapY);
-                      const inView = r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= vh && tapX >= 0 && tapX <= vw;
-                      const hitMatch = !!(hit && (hit === el || el.contains(hit)));
-                      return JSON.stringify({
-                        inView,
-                        hitMatch,
-                        top: r.top,
-                        bottom: r.bottom,
-                        vh,
-                        hitTag: hit ? (hit.tagName + (hit.id ? '#' + hit.id : '')) : 'null',
-                        fx: tapX / vw,
-                        fy: tapY / vh
-                      });
-                    })()
-                    """);
-                if (coords != null && coords.contains("fx")) {
-                    String clean = coords.replaceAll("^\"|\"$", "").replace("\\\"", "\"");
-                    org.json.JSONObject candidate = new org.json.JSONObject(clean);
-                    obj = candidate;
-                    if (candidate.optBoolean("inView") && candidate.optBoolean("hitMatch")) {
-                        break;
-                    }
-                }
-                SystemClock.sleep(150);
-            } while (SystemClock.elapsedRealtime() < settleUntil);
-            assertNotNull("Missing #pubAplusUpload bounds", obj);
-            assertTrue("#pubAplusUpload not in viewport before tap: " + obj, obj.optBoolean("inView"));
-            assertTrue("Tap point did not hit #pubAplusUpload: " + obj, obj.optBoolean("hitMatch"));
-            final double fx = obj.getDouble("fx");
-            final double fy = obj.getDouble("fy");
-            final int[] target = new int[2];
-            screen.onActivity(activity -> {
-                WebView web = findWeb(activity.getWindow().getDecorView());
-                assertNotNull("WebView missing", web);
-                int[] loc = new int[2];
-                web.getLocationOnScreen(loc);
-                target[0] = loc[0] + (int) Math.round(fx * web.getWidth());
-                target[1] = loc[1] + (int) Math.round(fy * web.getHeight());
-            });
-            SystemClock.sleep(300);
-            dev.click(target[0], target[1]);
+            String tapInfo = tapWebElementById(screen, dev, "pubAplusUpload");
             boolean opened = dev.wait(Until.hasObject(By.pkg(UPLOAD_PICKER)), 20_000);
             assertTrue("onShowFileChooser did not open system picker on attempt " + attempt
-                    + " (currentPkg=" + dev.getCurrentPackageName()
-                    + ", tap=" + target[0] + "," + target[1] + ", bounds=" + obj + ")", opened);
+                    + " (currentPkg=" + dev.getCurrentPackageName() + ", " + tapInfo + ")", opened);
+            android.util.Log.i("DampyQA", "UPLOAD_PICKER cancel check attempt " + attempt + " opened pkg=" + dev.getCurrentPackageName());
             dev.pressBack();
             assertTrue("System picker did not close after cancel on attempt " + attempt
                     + " (currentPkg=" + dev.getCurrentPackageName() + ")",
@@ -327,6 +275,7 @@ public class NativeExportTest {
                     dev.wait(Until.hasObject(By.pkg("com.dampy.history")), 15_000));
             dev.waitForIdle();
         }
+        android.util.Log.i("DampyQA", "PASS: Two upload-picker open+cancel attempts closed cleanly without locking up.");
         // Verify unsaved-edits back guard dialog blocks accidental dismissal when flagged true.
         eval(screen, "window.DampyAndroid.setUnsavedEdits(true); true");
         dev.pressBack();
@@ -337,9 +286,184 @@ public class NativeExportTest {
         assertEquals("Editor closed after choosing Stay", "true",
                 eval(screen, "Boolean(document.getElementById('pubManuscript'))"));
         eval(screen, "window.DampyAndroid.setUnsavedEdits(false); true");
+        selectCoverImageViaSystemPicker(screen, dev);
         dev.pressBack();
         assertTrue("Back did not return to library after clearing unsaved flag",
                 dev.wait(Until.hasObject(By.text("Studio")), 15_000));
+    }
+
+    private static String tapWebElementById(ActivityScenario<MainActivity> screen, UiDevice dev, String elementId) throws Exception {
+        eval(screen, "(() => { const el = document.getElementById('" + elementId + "'); if (!el) return false; el.scrollIntoView({behavior:'instant', block:'center'}); return true; })()");
+        long settleUntil = SystemClock.elapsedRealtime() + 5_000;
+        org.json.JSONObject obj = null;
+        do {
+            String coords = eval(screen, "(() => {"
+                    + "const el = document.getElementById('" + elementId + "');"
+                    + "if (!el) return '';"
+                    + "const r = el.getBoundingClientRect();"
+                    + "const vw = window.innerWidth || 1, vh = window.innerHeight || 1;"
+                    + "const tapX = r.left + Math.min(r.width * 0.15, 48);"
+                    + "const tapY = r.top + r.height * 0.5;"
+                    + "const hit = document.elementFromPoint(tapX, tapY);"
+                    + "const inView = r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= vh && tapX >= 0 && tapX <= vw;"
+                    + "const hitMatch = !!(hit && (hit === el || el.contains(hit)));"
+                    + "return JSON.stringify({inView, hitMatch, top: r.top, bottom: r.bottom, vh,"
+                    + " hitTag: hit ? (hit.tagName + (hit.id ? '#' + hit.id : '')) : 'null',"
+                    + " fx: tapX / vw, fy: tapY / vh});"
+                    + "})()");
+            if (coords != null && coords.contains("fx")) {
+                String clean = coords.replaceAll("^\"|\"$", "").replace("\\\"", "\"");
+                org.json.JSONObject candidate = new org.json.JSONObject(clean);
+                obj = candidate;
+                if (candidate.optBoolean("inView") && candidate.optBoolean("hitMatch")) {
+                    break;
+                }
+            }
+            SystemClock.sleep(150);
+        } while (SystemClock.elapsedRealtime() < settleUntil);
+        assertNotNull("Missing #" + elementId + " bounds", obj);
+        assertTrue("#" + elementId + " not in viewport before tap: " + obj, obj.optBoolean("inView"));
+        assertTrue("Tap point did not hit #" + elementId + ": " + obj, obj.optBoolean("hitMatch"));
+        final double fx = obj.getDouble("fx");
+        final double fy = obj.getDouble("fy");
+        final int[] target = new int[2];
+        screen.onActivity(activity -> {
+            WebView web = findWeb(activity.getWindow().getDecorView());
+            assertNotNull("WebView missing", web);
+            int[] loc = new int[2];
+            web.getLocationOnScreen(loc);
+            target[0] = loc[0] + (int) Math.round(fx * web.getWidth());
+            target[1] = loc[1] + (int) Math.round(fy * web.getHeight());
+        });
+        SystemClock.sleep(300);
+        dev.click(target[0], target[1]);
+        return "tap=" + target[0] + "," + target[1] + ", bounds=" + obj;
+    }
+
+    private static String dumpPickerHierarchy(UiDevice dev) {
+        try {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            dev.dumpWindowHierarchy(out);
+            String xml = out.toString("UTF-8");
+            return xml.length() > 3500 ? xml.substring(0, 3500) + "...(truncated)" : xml;
+        } catch (Exception e) {
+            return "<dump failed: " + e.getMessage() + ">";
+        }
+    }
+
+    private static void selectCoverImageViaSystemPicker(ActivityScenario<MainActivity> screen, UiDevice dev) throws Exception {
+        String expectedFile = InstrumentationRegistry.getArguments().getString("dampyPickerFile", "dampy-qa-picker.jpg");
+        String expectedSha256 = InstrumentationRegistry.getArguments().getString("dampyPickerSha256", "");
+        String baseStem = expectedFile.contains(".") ? expectedFile.substring(0, expectedFile.lastIndexOf('.')) : expectedFile;
+        assertEquals("true", eval(screen, "(() => {"
+                + "if (pubPendingDraftImages !== 0) return false;"
+                + "pubCoverDataUrl = '';"
+                + "const im = document.getElementById('pubCoverPreview');"
+                + "if (im) { im.removeAttribute('src'); im.classList.add('hidden'); }"
+                + "const ack = document.getElementById('pubStoryReady');"
+                + "if (ack) { ack.checked = true; ack.dataset.title = String(state.pkg.title || '').trim(); }"
+                + "window.DampyAndroid.setUnsavedEdits(false);"
+                + "return pubCoverDataUrl === '';"
+                + "})()"));
+        String tapInfo = tapWebElementById(screen, dev, "pubCoverUpload");
+        assertTrue("onShowFileChooser did not open system picker for #pubCoverUpload"
+                + " (currentPkg=" + dev.getCurrentPackageName() + ", " + tapInfo + ")",
+                dev.wait(Until.hasObject(By.pkg(UPLOAD_PICKER)), 20_000));
+        String pickerPkg = dev.getCurrentPackageName();
+        android.util.Log.i("DampyQA", "UPLOAD_PICKER selection opened pkg=" + pickerPkg + " expecting " + expectedFile);
+        if (pickerPkg != null && (pickerPkg.equals("android") || pickerPkg.endsWith(".intentresolver"))) {
+            boolean choseApp = tapFresh(dev, 5_000,
+                    By.text(Pattern.compile("^(Files|Documents|Photos & videos|Photos|Media picker)$", Pattern.CASE_INSENSITIVE)));
+            if (choseApp) {
+                tapFresh(dev, 2_000, By.text(Pattern.compile("^just once$", Pattern.CASE_INSENSITIVE)));
+                dev.wait(Until.hasObject(By.pkg(UPLOAD_PICKER)), 10_000);
+                pickerPkg = dev.getCurrentPackageName();
+                android.util.Log.i("DampyQA", "UPLOAD_PICKER chooser resolved to pkg=" + pickerPkg);
+            }
+        }
+        boolean selected = false;
+        BySelector fileText = By.textContains(baseStem);
+        BySelector fileDesc = By.descContains(baseStem);
+        if (dev.wait(Until.hasObject(fileText), 3_000) || dev.hasObject(fileDesc)) {
+            selected = tapFresh(dev, 8_000, fileText, fileDesc);
+        } else if (pickerPkg != null && pickerPkg.endsWith(".documentsui")) {
+            BySelector roots = By.desc(Pattern.compile("show roots|open navigation drawer", Pattern.CASE_INSENSITIVE));
+            if (dev.hasObject(roots)) {
+                tapFresh(dev, 5_000, roots);
+                if (!tapFresh(dev, 8_000, By.text("Downloads"))) {
+                    tapFresh(dev, 6_000, By.text("Images"));
+                }
+            }
+            selected = tapFresh(dev, 15_000, fileText, fileDesc);
+        } else {
+            // Android 14 PhotoPicker (com.android.providers.media.module) displays MediaStore thumbnails without filename text.
+            SystemClock.sleep(1_500);
+            selected = tapFresh(dev, 12_000,
+                    fileText,
+                    fileDesc,
+                    By.res(Pattern.compile(".*:id/(icon_thumbnail|media_thumbnail|image_view)")),
+                    By.desc(Pattern.compile("^(Photo|Image|Picture)\\b.*", Pattern.CASE_INSENSITIVE)));
+        }
+        assertTrue("Could not select " + expectedFile + " in system picker (pkg=" + pickerPkg
+                + ", ui=" + dumpPickerHierarchy(dev) + ")", selected);
+        if (!dev.wait(Until.gone(By.pkg(UPLOAD_PICKER)), 5_000)) {
+            tapFresh(dev, 5_000,
+                    By.res(Pattern.compile(".*:id/(button_add|action_done|button_select|button1)")),
+                    By.text(Pattern.compile("^(add|done|select|open)(\\s*\\(\\d+\\))?$", Pattern.CASE_INSENSITIVE)));
+        }
+        assertTrue("System picker did not close after selecting " + expectedFile
+                + " (pkg=" + dev.getCurrentPackageName() + ", ui=" + dumpPickerHierarchy(dev) + ")",
+                dev.wait(Until.gone(By.pkg(UPLOAD_PICKER)), 15_000));
+        assertTrue("App did not return to foreground after selecting " + expectedFile
+                + " (currentPkg=" + dev.getCurrentPackageName() + ")",
+                dev.wait(Until.hasObject(By.pkg("com.dampy.history")), 15_000));
+        dev.waitForIdle();
+
+        waitForJs(screen, "pubPendingDraftImages===0 && typeof pubCoverDataUrl==='string' && pubCoverDataUrl.startsWith('data:image/jpeg;base64,')");
+        waitForJs(screen, "(() => { const im=document.getElementById('pubCoverPreview'); return Boolean(im && !im.classList.contains('hidden') && im.complete && im.naturalWidth>=100 && im.naturalHeight>=100); })()");
+        eval(screen, "(() => {"
+                + "window.__pickerQaResult='pending';"
+                + "(async () => {"
+                + "const im=document.getElementById('pubCoverPreview');"
+                + "const ack=document.getElementById('pubStoryReady');"
+                + "const bytes=dataUriToBytes(pubCoverDataUrl);"
+                + "const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))).map(b=>b.toString(16).padStart(2,'0')).join('');"
+                + "window.__pickerQaResult=JSON.stringify({"
+                + "  prefix: pubCoverDataUrl.slice(0,23),"
+                + "  len: pubCoverDataUrl.length,"
+                + "  bytes: bytes.length,"
+                + "  width: im.naturalWidth,"
+                + "  height: im.naturalHeight,"
+                + "  storyReadyCleared: !ack.checked && !ack.dataset.title,"
+                + "  sha256: digest"
+                + "});"
+                + "})().catch(e => { window.__pickerQaResult='error: '+e.message; });"
+                + "return true;"
+                + "})()");
+        waitForJs(screen, "window.__pickerQaResult && window.__pickerQaResult!=='pending'");
+        String rawResult = eval(screen, "window.__pickerQaResult");
+        assertTrue("Picker image verification failed: " + rawResult, rawResult != null && !rawResult.startsWith("\"error:"));
+        String cleanJson = rawResult.replaceAll("^\"|\"$", "").replace("\\\"", "\"");
+        org.json.JSONObject res = new org.json.JSONObject(cleanJson);
+        assertEquals("Unexpected data URL prefix", "data:image/jpeg;base64,", res.getString("prefix"));
+        assertTrue("Picked cover image decoded too small: " + res, res.getInt("width") >= 100 && res.getInt("height") >= 100);
+        assertTrue("pubCoverUpload selection did not clear pubStoryReady: " + res, res.getBoolean("storyReadyCleared"));
+        if (expectedSha256 != null && !expectedSha256.isEmpty()) {
+            assertEquals("Picked JPEG SHA-256 did not match pushed fixture " + expectedFile, expectedSha256, res.getString("sha256"));
+        }
+        dev.pressBack();
+        assertTrue("Real pubCoverUpload selection did not set native unsaved-edits guard",
+                dev.wait(Until.hasObject(By.text("Discard unsaved edits?")), 10_000));
+        assertTrue("Stay button not found after real cover selection back press",
+                tapFresh(dev, 10_000, By.text(Pattern.compile("^stay$", Pattern.CASE_INSENSITIVE))));
+        assertTrue("Unsaved-edits dialog did not dismiss after Stay",
+                dev.wait(Until.gone(By.text("Discard unsaved edits?")), 10_000));
+        assertEquals("Editor closed after choosing Stay", "true",
+                eval(screen, "Boolean(document.getElementById('pubManuscript'))"));
+        eval(screen, "window.DampyAndroid.setUnsavedEdits(false); true");
+        android.util.Log.i("DampyQA", "PASS: Real picker selection (" + pickerPkg + ") decoded "
+                + res.getInt("width") + "x" + res.getInt("height") + " JPEG (" + res.getInt("bytes")
+                + " bytes, sha256=" + res.getString("sha256") + ") into WebView and armed unsaved-edits back guard.");
     }
 
     /**
@@ -531,7 +655,9 @@ public class NativeExportTest {
                   const chapterBody=Array.from({length:12},()=>sentence.repeat(24)).join('\\n\\n');
                   set('pubManuscript',Array.from({length:6},(_,i)=>'Chapter '+(i+1)+': Android bundle '+(i+1)+'\\n\\n'+chapterBody).join('\\n\\n'));
                   set('pubReferences',pubSplitChapters(pubReadInputs().manuscript).map((c,i)=>(i+1)+' | Synthetic bibliography '+i+' | https://example.org/native-fixture/'+i).join('\\n'));
-                  set('pubPlateTarget','60');
+                  set('pubPlateTarget','48');
+                  set('pubPageCount','140');
+                  set('pubInteriorType','cream');
                   set('pubHcWidth','13.800');set('pubHcHeight','10.400');
                   set('pubStoryDescription','A synthetic history story used to test a single KDP review package on Android.');
                   set('pubStoryKeywords','ancient history\\narchaeology sources\\nhistory illustration');
@@ -591,9 +717,15 @@ public class NativeExportTest {
                 if(!pubReadInputs().manuscript.includes('Android bundle 6')||
                    !pubReadInputs().references.includes('https://example.org/native-fixture/5')||
                    !document.getElementById('pubStoryDescription').value.startsWith('A synthetic history story')||
+                   !document.getElementById('pubStoryKeywords').value.includes('archaeology sources')||
                    document.getElementById('pubAplusCopy').value!=='Synthetic A+ editorial layout.'||
+                   document.getElementById('pubPlateTarget').value!=='48'||
+                   document.getElementById('pubPageCount').value!=='140'||
+                   document.getElementById('pubInteriorType').value!=='cream'||
+                   document.getElementById('pubHcWidth').value!=='13.800'||
+                   document.getElementById('pubHcHeight').value!=='10.400'||
                    JSON.parse(legacyRaw).manuscript!=='Legacy fixture untouched')
-                  throw Error('Draft text or old backup changed');
+                  throw Error('Draft text, publishing fields, or old backup changed');
                 if(!pubCoverDataUrl||pubAplusAssets.length!==12)throw Error('Cover/A+ artwork missing');
                 const original=JSON.parse(originalRaw);
                 const fp=async u=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',dataUriToBytes(u))));
@@ -612,6 +744,14 @@ public class NativeExportTest {
             })()
             """));
         waitForJs(screen,"window.__aplusQa==='verified'");
+        android.util.Log.i("DampyQA", "PASS: aplus-reopen verified explicit Save inputs draft (manuscript, references, description, keywords, A+ copy, cover, 12 A+ images, plateTarget=48, pageCount=140, interior=cream, hcWidth=13.800, hcHeight=10.400).");
+        // Restore combined PB+HC review bundle inputs in memory without saving so IndexedDB retains 48/140/cream for reopen.
+        assertEquals("true", eval(screen, "(() => {"
+                + "document.getElementById('pubPlateTarget').value='60';"
+                + "document.getElementById('pubPageCount').value='128';"
+                + "document.getElementById('pubInteriorType').value='premium';"
+                + "return pubReadInputs().plateTarget===60 && pubReadInputs().pages===128 && pubReadInputs().interior==='premium';"
+                + "})()"));
         exportRestoredBook(screen,dev);
     }
 

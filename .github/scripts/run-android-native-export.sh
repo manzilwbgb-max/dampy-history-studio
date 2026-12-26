@@ -60,9 +60,16 @@ if [[ -n "${UPGRADE_BASE_APK:-}" ]]; then
   new_vc="$(adb shell dumpsys package com.dampy.history | awk -F= '/versionCode=/{print $2; exit}' | awk '{print $1}' | tr -d '\r')"
   echo "Upgrade versionCode: $base_vc -> $new_vc"
   test "$new_vc" -gt "$base_vc"
+  echo "PASS: Upgrade v4 -> v6 installed and launched (versionCode $base_vc -> $new_vc)."
   adb uninstall com.dampy.history >/dev/null
 fi
+if adb shell pm list packages com.dampy.history | tr -d '\r' | grep -Fxq "package:com.dampy.history"; then
+  adb uninstall com.dampy.history >/dev/null
+fi
+test -z "$(adb shell pm list packages com.dampy.history | tr -d '\r')"
+echo "=== CLEAN INSTALL CHECK (com.dampy.history absent before fresh install) ==="
 bash .github/scripts/smoke-test.sh "$release"
+echo "PASS: Clean install launched fresh library (DAMPY_LIBRARY_READY) and editor with zero pre-existing state."
 
 # The instrumentation APK targets the debug-signed build, not the production APK.
 adb uninstall com.dampy.history >/dev/null
@@ -70,16 +77,23 @@ adb install "$debug"
 adb install "$tests"
 run_offline_phase() {
   local phase="$1" report="$out/$1-instrumentation.txt" log="$out/$1-logcat.txt"
-  test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
+  shift
+  local apm wifi_on data_on
+  apm="$(adb shell settings get global airplane_mode_on | tr -d '\r')"
+  test "$apm" = 1
+  wifi_on="$(adb shell settings get global wifi_on 2>/dev/null | tr -d '\r' || echo unknown)"
+  data_on="$(adb shell settings get global mobile_data 2>/dev/null | tr -d '\r' || echo unknown)"
+  echo "OFFLINE CHECK [$phase]: airplane_mode_on=$apm wifi_on=$wifi_on mobile_data=$data_on"
   adb logcat -c
-  adb shell am instrument -w -r -e dampyPhase "$phase" com.dampy.history.test/androidx.test.runner.AndroidJUnitRunner \
+  adb shell am instrument -w -r -e dampyPhase "$phase" "$@" com.dampy.history.test/androidx.test.runner.AndroidJUnitRunner \
     | tr -d '\r' | tee "$report"
   grep -Eq 'OK \(1 test\)' "$report"
-  adb logcat -d -s DampyWeb:V chromium:E libc:F > "$log"
+  adb logcat -d -s DampyWeb:V chromium:E libc:F DampyQA:I > "$log"
   if grep -Eq 'DAMPY_RENDERER_GONE|DAMPY_UNCAUGHT_SCRIPT_ERROR|SIGTRAP' "$log"; then
     echo "WebView failed during $phase"
     return 1
   fi
+  grep 'DampyQA' "$log" || true
 }
 run_offline_phase native-export
 adb shell input keyevent KEYCODE_HOME
@@ -90,11 +104,103 @@ adb shell input keyevent KEYCODE_HOME
 sleep 3
 adb shell am force-stop com.dampy.history
 run_offline_phase aplus-reopen
+echo "PASS: Offline airplane-mode cold reopen verified explicit Save inputs draft persistence (manuscript, references, description, keywords, A+ copy, cover, 12 A+ images, plateTarget=48, pageCount=140, interior=cream, hcWidth=13.800, hcHeight=10.400)."
 adb shell am force-stop com.dampy.history
 run_offline_phase reopen
+echo "PASS: Offline airplane-mode cold reopen verified saved book ZIP, reader, offline re-exports, and explicit draft persistence across second restart."
 if [[ "${RUN_UPLOAD_PICKER_PHASE:-0}" == "1" ]]; then
+  picker_name="dampy-qa-picker.jpg"
+  picker_local="$out/$picker_name"
+  python3 - "$picker_local" <<'PY'
+import base64, hashlib, sys
+from io import BytesIO
+from pathlib import Path
+
+FALLBACK_JPEG_B64 = """
+/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAUDBAQEAwUEBAQFBQUGBwwIBwcHBw8LCwkMEQ8SEhEP
+ERETFhwXExQaFRERGCEYGh0dHx8fExciJCIeJBweHx7/2wBDAQUFBQcGBw4ICA4eFBEUHh4eHh4e
+Hh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh4eHh7/wAARCAB4AKADASIA
+AhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQA
+AAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3
+ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWm
+p6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEA
+AwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSEx
+BhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElK
+U1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3
+uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDwWiii
+vWPnwooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooA774RfDn/hP/wC1P+Jz
+/Zv2Dyv+Xbzd+/f/ALa4xs9+td9/wzn/ANTj/wCUz/7bR+yL/wAzP/26f+1q97r4zNs2xeHxc6dO
+dkrdF2XkfVZbluGrYaM5xu3fq+78zwT/AIZz/wCpx/8AKZ/9to/4Zz/6nH/ymf8A22ve6K87+3cf
+/wA/PwX+R3f2Pg/5Pxf+Z4J/wzn/ANTj/wCUz/7bR/wzn/1OP/lM/wDtte90Uf27j/8An5+C/wAg
+/sfB/wAn4v8AzPBP+Gc/+px/8pn/ANto/wCGc/8Aqcf/ACmf/ba97oo/t3H/APPz8F/kH9j4P+T8
+X/meCf8ADOf/AFOP/lM/+20f8M5/9Tj/AOUz/wC2173RR/buP/5+fgv8g/sfB/yfi/8AM8E/4Zz/
+AOpx/wDKZ/8AbaP+Gc/+px/8pn/22ve6KP7dx/8Az8/Bf5B/Y+D/AJPxf+Z4J/wzn/1OP/lM/wDt
+tH/DOf8A1OP/AJTP/tte90Uf27j/APn5+C/yD+x8H/J+L/zPBP8AhnP/AKnH/wApn/22uQ+K3wo/
+4QXw7b6v/b/9oeddrbeV9j8rGUdt2d7f3MYx3r6qryL9qz/knlh/2Fo//RM1duXZxjK2KhTnO6b7
+L/I5cdleFpYec4Rs0u7/AMz5looor7c+RCiiigD3z9kX/mZ/+3T/ANrV73Xgn7Iv/Mz/APbp/wC1
+q97r87z3/f6ny/JH3GT/AO5w+f5sKKKK8g9MKKKKACiiigAooooAKKKKACiiigAryL9qz/knlh/2
+Fo//AETNXrteRftWf8k8sP8AsLR/+iZq9HKf99p+pw5n/uk/Q+ZaKKK/Sj4IKKKKAPfP2Rf+Zn/7
+dP8A2tXvdeCfsi/8zP8A9un/ALWr3uvzvPf9/qfL8kfcZP8A7nD5/mwoooryD0wooooAKKKKACii
+igAooooAKKKKACvIv2rP+SeWH/YWj/8ARM1eu15F+1Z/yTyw/wCwtH/6Jmr0cp/32n6nDmf+6T9D
+5looor9KPggooooA98/ZF/5mf/t0/wDa1e914J+yL/zM/wD26f8Atave6/O89/3+p8vyR9xk/wDu
+cPn+bCiiivIPTCiiigAooooAKKKKACiiigAooooAK8i/as/5J5Yf9haP/wBEzV67XkX7Vn/JPLD/
+ALC0f/omavRyn/fafqcOZ/7pP0PmWiiiv0o+CCiiigD3z9kX/mZ/+3T/ANrV73Xgn7Iv/Mz/APbp
+/wC1q97r87z3/f6ny/JH3GT/AO5w+f5sKKKK8g9MKKKKACiiigAooooAKKKKACiiigAryL9qz/kn
+lh/2Fo//AETNXrteRftWf8k8sP8AsLR/+iZq9HKf99p+pw5n/uk/Q+ZaKKK/Sj4IKKKKAPTfgX8Q
+NG8C/wBs/wBr21/P9u8jyvssaNjZ5mc7mX++Ome9em/8NA+Df+gZr/8A34h/+O18y0V5WJybC4mq
+6tRO78/kelh81xFCmqcGrLyPpr/hoHwb/wBAzX/+/EP/AMdo/wCGgfBv/QM1/wD78Q//AB2vmWis
+P9XcF2f3mv8AbmL7r7j6a/4aB8G/9AzX/wDvxD/8do/4aB8G/wDQM1//AL8Q/wDx2vmWij/V3Bdn
+94f25i+6+4+mv+GgfBv/AEDNf/78Q/8Ax2j/AIaB8G/9AzX/APvxD/8AHa+ZaKP9XcF2f3h/bmL7
+r7j6a/4aB8G/9AzX/wDvxD/8do/4aB8G/wDQM1//AL8Q/wDx2vmWij/V3Bdn94f25i+6+4+mv+Gg
+fBv/AEDNf/78Q/8Ax2j/AIaB8G/9AzX/APvxD/8AHa+ZaKP9XcF2f3h/bmL7r7j6a/4aB8G/9AzX
+/wDvxD/8do/4aB8G/wDQM1//AL8Q/wDx2vmWij/V3Bdn94f25i+6+4+mv+GgfBv/AEDNf/78Q/8A
+x2uG+NfxR0Dxt4VttK0qz1OGeK+S4ZrmNFUqEkXA2uxzlx29a8eorWhkmFoVFUgndeZnWzfE1oOE
+mrPyCiiivXPMCiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigD//2Q==
+"""
+
+out = Path(sys.argv[1])
+try:
+    from PIL import Image, ImageDraw
+    img = Image.new("RGB", (160, 120), (24, 62, 78))
+    ImageDraw.Draw(img).rectangle((20, 20, 140, 100), fill=(244, 202, 130))
+    buf = BytesIO()
+    img.save(buf, format="JPEG", quality=85, subsampling=2)
+    raw = buf.getvalue()
+    source = "PIL"
+except Exception:
+    raw = base64.b64decode(FALLBACK_JPEG_B64)
+    source = "base64-fallback"
+
+assert raw.startswith(b"\xff\xd8\xff") and raw.endswith(b"\xff\xd9"), "Invalid synthetic JPEG bytes"
+out.write_bytes(raw)
+print(f"Prepared synthetic picker JPEG ({source}, {len(raw)} bytes, sha256={hashlib.sha256(raw).hexdigest()})")
+PY
+  picker_sha256="$(sha256sum "$picker_local" | awk '{print $1}')"
+  adb shell rm -f "/sdcard/Download/$picker_name" "/sdcard/Pictures/$picker_name" >/dev/null 2>&1 || true
+  adb push "$picker_local" "/sdcard/Download/$picker_name"
+  adb push "$picker_local" "/sdcard/Pictures/$picker_name"
+  for picker_remote in "/storage/emulated/0/Download/$picker_name" "/storage/emulated/0/Pictures/$picker_name"; do
+    adb shell content call --uri content://media --method scan_file --arg "$picker_remote" >/dev/null 2>&1 || true
+    adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file://$picker_remote" >/dev/null 2>&1 || true
+  done
+  media_indexed=0
+  for ((i=0; i<15; i++)); do
+    media_rows="$(adb shell content query --uri content://media/external/images/media --projection '_id:_display_name:relative_path:mime_type:width:height' 2>/dev/null | tr -d '\r' || true)"
+    if grep -q "$picker_name" <<< "$media_rows"; then
+      echo "MediaStore indexed $picker_name:"
+      grep "$picker_name" <<< "$media_rows"
+      media_indexed=1
+      break
+    fi
+    sleep 1
+  done
+  if (( media_indexed != 1 )); then
+    echo "NOTICE: MediaStore query did not yet list $picker_name; DocumentsUI Downloads copy remains available."
+  fi
   adb shell am force-stop com.dampy.history
-  run_offline_phase upload-picker
+  run_offline_phase upload-picker -e dampyPickerFile "$picker_name" -e dampyPickerSha256 "$picker_sha256"
+  adb shell rm -f "/sdcard/Download/$picker_name" "/sdcard/Pictures/$picker_name" >/dev/null 2>&1 || true
+  echo "PASS: Real onShowFileChooser picker cancel guard and real image selection verified."
 else
   echo "NOTICE: RUN_UPLOAD_PICKER_PHASE is not set to 1; real onShowFileChooser DocumentsUI upload-picker test was not run."
 fi
