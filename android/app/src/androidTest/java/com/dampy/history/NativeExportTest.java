@@ -431,16 +431,35 @@ public class NativeExportTest {
                 (() => {
                   const expectedOrder=['fixture-0.jpg','fixture-1.jpg','fixture-2.jpg','fixture-3.jpg','fixture-4.jpg','fixture-5.jpg','fixture-drop.jpg','fixture-6.jpg','fixture-7.jpg','fixture-8.jpg','fixture-9.jpg','fixture-10.jpg','fixture-11.jpg'];
                   if(JSON.stringify(pubAplusAssets.map(a=>a.name))!==JSON.stringify(expectedOrder))return false;
+                  const aplusAck=document.getElementById('pubAplusReviewed');
+                  const storyAck=document.getElementById('pubStoryReady');
+                  aplusAck.checked=true;storyAck.checked=true;storyAck.dataset.title=String(state.pkg.title||'').trim();
+                  window.DampyAndroid.setUnsavedEdits(false);
                   const removeMid=document.querySelector('#pubAplusList [data-remove-aplus="6"]');
                   if(!removeMid)return false;
                   removeMid.click();
                   const remaining=['fixture-0.jpg','fixture-1.jpg','fixture-2.jpg','fixture-3.jpg','fixture-4.jpg','fixture-5.jpg','fixture-6.jpg','fixture-7.jpg','fixture-8.jpg','fixture-9.jpg','fixture-10.jpg','fixture-11.jpg'];
                   if(pubAplusAssets.length!==12||document.querySelectorAll('#pubAplusList [data-remove-aplus]').length!==12)return false;
                   if(JSON.stringify(pubAplusAssets.map(a=>a.name))!==JSON.stringify(remaining))return false;
+                  return !aplusAck.checked&&!storyAck.checked&&!storyAck.dataset.title;
+                })()
+                """));
+            dev.pressBack();
+            assertTrue("A+ Remove did not set native unsaved-edits guard",
+                    dev.wait(Until.hasObject(By.text("Discard unsaved edits?")), 10_000));
+            assertTrue("Stay button not found after A+ Remove back press",
+                    tapFresh(dev, 10_000, By.text(Pattern.compile("^stay$", Pattern.CASE_INSENSITIVE))));
+            assertTrue("Unsaved-edits dialog did not dismiss after Stay",
+                    dev.wait(Until.gone(By.text("Discard unsaved edits?")), 10_000));
+            assertEquals("true",eval(screen, """
+                (() => {
+                  const aplusAck=document.getElementById('pubAplusReviewed');
+                  const storyAck=document.getElementById('pubStoryReady');
+                  aplusAck.checked=true;storyAck.checked=true;storyAck.dataset.title=String(state.pkg.title||'').trim();
                   const modInput=document.querySelector('#pubAplusList input[data-aplus="module"][data-id="0"]');
-                  if(!modInput)return false;
+                  if(!modInput||pubAplusAssets.length!==12)return false;
                   modInput.value='5';modInput.dispatchEvent(new Event('input',{bubbles:true}));
-                  if(pubAplusAssets[0].module!=='5')return false;
+                  if(pubAplusAssets[0].module!=='5'||aplusAck.checked||storyAck.checked||storyAck.dataset.title)return false;
                   modInput.value='1';modInput.dispatchEvent(new Event('input',{bubbles:true}));
                   return pubAplusAssets[0].module==='1';
                 })()

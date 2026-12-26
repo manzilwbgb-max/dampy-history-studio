@@ -173,7 +173,6 @@ jobs:
 
       # Non-publish runs build on their own runner. Never transfer an APK or saved book via artifacts.
       - uses: actions/setup-java@v4
-        if: "!(github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.publish_internal_apk) || (github.event_name == 'workflow_dispatch' && inputs.run_upgrade_test)"
         with:
           distribution: temurin
           java-version: '17'
@@ -220,6 +219,31 @@ jobs:
           bash .github/scripts/verify-android-signer.sh "$RUNNER_TEMP/target-upgrade.apk" "$expected"
           echo "PASS: Disposable-signed upgrade base (main v4) and target APKs share the ephemeral test signer."
 
+      - name: Install pinned PDF and EPUB validators (poppler-utils, qpdf 12.4.3, epubcheck 5.3.0)
+        run: |
+          set -Eeuo pipefail
+          command -v pdffonts >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils)
+          tool_dir="$RUNNER_TEMP/dampy-export-qa-tools"
+          rm -rf "$tool_dir"
+          mkdir -p "$tool_dir/qpdf" "$tool_dir/epubcheck"
+          curl --fail --silent --show-error --location --retry 3 https://github.com/qpdf/qpdf/releases/download/v12.4.3/qpdf-12.4.3-bin-linux-x86_64.zip -o "$tool_dir/qpdf.zip"
+          printf '%s  %s\n' '03de273657212297dd27d1c7d827e30b181a96dac7f0ce8466f20b38455c1781' "$tool_dir/qpdf.zip" | sha256sum -c -
+          unzip -q "$tool_dir/qpdf.zip" -d "$tool_dir/qpdf"
+          rm -f "$tool_dir/qpdf.zip"
+          qpdf="$(find "$tool_dir/qpdf" -type f -name qpdf -print -quit)"
+          test -n "$qpdf"
+          chmod +x "$qpdf"
+          dirname "$qpdf" >> "$GITHUB_PATH"
+          "$qpdf" --version
+          curl --fail --silent --show-error --location --retry 3 https://github.com/w3c/epubcheck/releases/download/v5.3.0/epubcheck-5.3.0.zip -o "$tool_dir/epubcheck.zip"
+          printf '%s  %s\n' '6c07e68584b2e2ce2f89fe06e1246dfead3eb36b46b340e7d93524f29dcff6c5' "$tool_dir/epubcheck.zip" | sha256sum -c -
+          unzip -q "$tool_dir/epubcheck.zip" -d "$tool_dir/epubcheck"
+          rm -f "$tool_dir/epubcheck.zip"
+          jar="$(find "$tool_dir/epubcheck" -type f -name epubcheck.jar -print -quit)"
+          test -n "$jar"
+          printf 'EPUBCHECK_JAR=%s\n' "$jar" >> "$GITHUB_ENV"
+          echo "Configured pinned qpdf and epubcheck jar: $jar"
+
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -245,7 +269,7 @@ jobs:
 
       - name: Remove temporary upgrade artifacts
         if: always()
-        run: rm -rf .upgrade-base-main "$RUNNER_TEMP/base-main-v4.apk" "$RUNNER_TEMP/target-upgrade.apk" "$RUNNER_TEMP/dampy-upgrade-ci.p12"
+        run: rm -rf .upgrade-base-main "$RUNNER_TEMP/base-main-v4.apk" "$RUNNER_TEMP/target-upgrade.apk" "$RUNNER_TEMP/dampy-upgrade-ci.p12" "$RUNNER_TEMP/dampy-export-qa-tools"
 
       - name: Print emulator QA summary (artifacts disabled)
         if: always() && !(github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.publish_internal_apk)
