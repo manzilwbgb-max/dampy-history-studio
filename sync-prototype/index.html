@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none';">
+<title>DAMPY offline sync (prototype)</title>
+<style>
+  body{margin:0;background:#0b1417;color:#dce6e4;font:14px/1.55 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;}
+  main{max-width:760px;margin:0 auto;padding:22px 16px 60px;}
+  h1{font-size:22px;margin:0 0 4px;color:#f4f1e9;} h2{font-size:15px;color:#f0cb8b;margin:24px 0 8px;}
+  p.lead{color:#b5c4c4;margin:0 0 16px;} .card{border:1px solid #35474a;border-radius:14px;background:#152125;padding:16px;margin:12px 0;}
+  label{display:block;font-size:12px;color:#c8d5d3;margin:8px 0;} input[type=text]{width:100%;box-sizing:border-box;padding:9px 10px;border-radius:9px;border:1px solid #425357;background:#0b1417;color:#f4f1e9;}
+  button{padding:10px 14px;border-radius:10px;border:0;font-weight:650;cursor:pointer;margin:4px 6px 4px 0;}
+  .gold{background:#e6bc79;color:#152023;} .outline{background:#1c292d;color:#dce6e4;border:1px solid #3a4b4e;}
+  table{width:100%;border-collapse:collapse;font-size:13px;} td,th{padding:6px 8px;border-bottom:1px solid #2f3f43;text-align:left;vertical-align:top;}
+  .k-conflict{color:#f08a7e;font-weight:700;} .k-merge{color:#7fd5c3;font-weight:700;} .muted{color:#9fb0b1;font-size:12px;} .hidden{display:none;}
+  #status{min-height:1.5em;color:#f0cb8b;}
+</style>
+</head>
+<body>
+<main>
+  <h1>DAMPY offline sync</h1>
+  <p class="lead">Prototype. Moves your workspace between this device and another (for example a Windows PC and the Android app) with a file you carry over by USB, Quick Share or a memory card. Nothing is uploaded. Open this page on the same address as your DAMPY studio, so it can see that studio's saved work.</p>
+
+  <div class="card">
+    <label>This device's name<input id="deviceName" type="text" maxlength="40"></label>
+    <p class="muted" id="deviceInfo"></p>
+  </div>
+
+  <h2>1. Send changes</h2>
+  <div class="card">
+    <label>Send to<select id="peer" style="width:100%;padding:9px;border-radius:9px;background:#0b1417;color:#f4f1e9;border:1px solid #425357"><option value="">A new device (everything)</option></select></label>
+    <button class="gold" id="exportBtn">Create sync file</button>
+    <p class="muted">The file holds your manuscript, sources, research list, cover and A+ images. Keep it private and delete it after importing.</p>
+  </div>
+
+  <h2>2. Receive changes</h2>
+  <div class="card">
+    <label>Sync file from the other device<input id="importFile" type="file" accept=".json,application/json"></label>
+    <div id="planBox" class="hidden">
+      <p id="planSummary"></p>
+      <table><thead><tr><th>Item</th><th>What happens</th></tr></thead><tbody id="planRows"></tbody></table>
+      <button class="gold" id="applyBtn">Apply changes</button><button class="outline" id="cancelBtn">Cancel</button>
+    </div>
+  </div>
+  <p id="status" role="status"></p>
+</main>
+<script src="dampy-sync.js"></script>
+<script src="adapter-browser.js"></script>
+<script>
+(function () {
+  const S = window.DampySync, B = window.DampySyncBrowser;
+  const $ = (id) => document.getElementById(id);
+  const journal = B.loadJournal(S, /Android/i.test(navigator.userAgent) ? 'Android phone' : 'Windows PC');
+  let pending = null;
+  const label = {
+    add: 'New here: added', update: 'Newer there: replaced', delete: 'Deleted there: removed', same: 'Same on both: no change',
+    note: 'Already up to date', merge: 'Edited on both: paragraphs merged', conflict: 'Edited on both: newer kept, other saved as a conflict copy'
+  };
+  const nice = (id) => id.replace(/^draft\//, 'Text: ').replace(/^images\/aplus\/.*/, 'A+ image').replace(/^images\/cover$/, 'Cover image').replace(/^sources\//, 'Source: ').replace(/^plan\//, 'Book plan: ').replace(/^research\//, 'Research: ').replace(/^extra\//, 'Other: ');
+  function render() {
+    $('deviceName').value = journal.deviceName;
+    $('deviceInfo').textContent = 'Device code ' + journal.deviceId.slice(0, 6) + ' · ' + Object.keys(journal.peers).length + ' paired device(s)';
+    const sel = $('peer'); sel.length = 1;
+    for (const [id, p] of Object.entries(journal.peerNames || {})) { const o = document.createElement('option'); o.value = id; o.textContent = p + ' (only what changed)'; sel.append(o); }
+  }
+  $('deviceName').addEventListener('change', () => { journal.deviceName = $('deviceName').value.trim() || 'Device'; B.saveJournal(journal); render(); });
+  $('exportBtn').addEventListener('click', async () => {
+    try {
+      const { workspace } = await B.readWorkspace(S);
+      const bundle = await S.exportBundle(journal, workspace, { peerId: $('peer').value || undefined, full: !$('peer').value });
+      B.saveJournal(journal);
+      const n = Object.keys(bundle.records).length;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(bundle)], { type: 'application/json' }));
+      a.download = 'dampy-sync-' + journal.deviceName.replace(/[^A-Za-z0-9]+/g, '-') + '-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '') + '.json';
+      document.body.append(a); a.click(); a.remove();
+      $('status').textContent = 'Sync file created with ' + n + ' item(s). Copy it to the other device and import it there.';
+    } catch (e) { $('status').textContent = e.message; }
+  });
+  $('importFile').addEventListener('change', () => {
+    const file = $('importFile').files[0]; if (!file) return;
+    const r = new FileReader();
+    r.onload = async () => {
+      try {
+        const bundle = JSON.parse(String(r.result));
+        const { workspace, draftFormat } = await B.readWorkspace(S);
+        const plan = await S.planImport(journal, workspace, bundle);
+        pending = { bundle, workspace, draftFormat, plan };
+        const rows = plan.changes.filter((c) => c.kind !== 'note');
+        $('planSummary').textContent = 'From ' + bundle.from.name + ': ' + (rows.length ? rows.length + ' change(s)' : 'nothing new') + (plan.sameWorkspace ? '.' : '. Warning: this file comes from a different workspace; applying merges the two.');
+        $('planRows').innerHTML = '';
+        for (const c of rows) { const tr = document.createElement('tr'); const a = document.createElement('td'); a.textContent = nice(c.id); const b = document.createElement('td'); b.textContent = label[c.kind]; b.className = 'k-' + c.kind; tr.append(a, b); $('planRows').append(tr); }
+        $('planBox').classList.remove('hidden');
+        $('status').textContent = '';
+      } catch (e) { pending = null; $('planBox').classList.add('hidden'); $('status').textContent = e.message || 'This file could not be read.'; }
+    };
+    r.readAsText(file);
+  });
+  $('cancelBtn').addEventListener('click', () => { pending = null; $('planBox').classList.add('hidden'); $('importFile').value = ''; $('status').textContent = 'Nothing changed.'; });
+  $('applyBtn').addEventListener('click', async () => {
+    if (!pending) return;
+    try {
+      const next = await S.applyImport(journal, pending.workspace, pending.bundle, pending.plan);
+      await B.writeWorkspace(next, pending.draftFormat);
+      journal.peerNames = journal.peerNames || {}; journal.peerNames[pending.bundle.from.id] = pending.bundle.from.name;
+      B.saveJournal(journal);
+      $('status').textContent = 'Applied. Reopen the DAMPY studio to see the changes.';
+    } catch (e) { $('status').textContent = 'Not applied: ' + e.message; }
+    pending = null; $('planBox').classList.add('hidden'); $('importFile').value = ''; render();
+  });
+  render();
+})();
+</script>
+</body>
+</html>
