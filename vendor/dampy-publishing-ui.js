@@ -127,10 +127,10 @@
         top('Your income tax (%)', 'otherTax', 'Optional. Your own assumption, taken off profit.', {max:'100'}),
         h('label', {class:'dpub-tick'}, h('input', {type:'checkbox', id:'roy-publicDomain', checked:s.publicDomain, on:{change:e => editRoyalty(r => { r.publicDomain = e.target.checked; })}}), ' Mostly public domain content (35% only)'))),
       h('div', {class:'surface-card dpub-card'}, h('h3', {}, 'Prices and sales, store by store'),
-        h('div', {class:'dpub-grid'}, field('Amazon store', select(Object.entries(R.STORES).map(([c, v]) => [c, v.name + ' (' + v.currency + ')' + (s.stores[c] ? ' ·' : '')]), s.market, e => editRoyalty(r => { r.market = e.target.value; }, true), {id:'roy-market'}))),
+        h('div', {class:'dpub-grid'}, field('Amazon store', select(Object.entries(R.STORES).map(([c, v]) => [c, v.name + ' (' + v.currency + ')' + (s.stores[c] ? ', entered' : '')]), s.market, e => editRoyalty(r => { r.market = e.target.value; }, true), {id:'roy-market'}))),
         h('h4', {}, 'List prices in ' + cur), h('div', {class:'dpub-grid'},
           mine('Kindle eBook', 'ebook'), mine('VAT or GST inside that price (%)', 'vat', 'Leave blank if none is included.'), mine('Paperback', 'pb'), mine('Hardcover', 'hc')),
-        h('h4', {}, 'Rates Amazon doesn’t publish in the pages read'), h('div', {class:'dpub-grid'},
+        h('h4', {}, 'Rates to look up yourself'), h('div', {class:'dpub-grid'},
           mine('Paperback: 60% starts at (' + cur + ')', 'pbCut', 'From KDP’s print royalty page for this store.'), mine('Hardcover: 60% starts at (' + cur + ')', 'hcCut'), date('Date you checked it', 'cutDate'),
           mine('Payout per page read (' + cur + ')', 'kenpRate', 'From your own KDP report. It changes every month.'), date('Month it is from', 'kenpDate')),
         h('h4', {}, 'Tax and currency'), h('div', {class:'dpub-grid'},
@@ -180,10 +180,10 @@
       h('div', {class:'dpub-actions'}, button('Download as a spreadsheet (CSV)', () => saveBlob(new Blob(['\ufeff' + royaltyCsv()], {type:'text/csv'}), 'dampy-royalty-scenarios.csv', () => showToast('Royalty scenarios saved.'))))];
   }
   function renderRoyalty(rebuild){
-    const r = royaltyResult(), money = v => R.money(v, r.planning), host = $('royaltyPanel');
+    const r = royaltyResult(), money = v => R.money(v, r.planning), host = $('royaltyPanel'), any = R.SCENARIOS.some(k => r.totals[k].entered);
     for(const [id, k] of [['profitLow', 'low'], ['profitBase', 'base'], ['profitHigh', 'high']]){
       const t = r.totals[k];
-      say(id, !t.entered && !r.monthly ? 'No sales entered' : money(t.after) + ' / month' + (t.partial ? ' *' : ''));
+      say(id, !t.entered && (any || !r.monthly) ? 'No sales entered' : money(t.after) + ' / month' + (t.partial ? ' *' : ''));
     }
     document.querySelectorAll('[data-roy-currency]').forEach(el => { el.textContent = r.planning; });
     const b = r.totals.base, star = R.SCENARIOS.some(k => r.totals[k].partial) ? ' * Some sales are left out, see the list below.' : '';

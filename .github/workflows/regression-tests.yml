@@ -46,6 +46,43 @@ jobs:
           git show 0eb0b7464fa3767a775a66e102b50fd5e033a7c6:index.html > "$RUNNER_TEMP/v1.1.0-index.html"
           node legacy-restore.cjs "$RUNNER_TEMP/v1.1.0-index.html" ../../index.html
 
+  publishing-core:
+    name: Royalties, KDP Select and research (missing stays missing, lock, quota)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install the test tools (pinned by lockfile)
+        working-directory: .github/regression
+        run: npm ci --no-audit --no-fund
+      - name: Run on this commit (every test must pass)
+        working-directory: .github/regression
+        run: node publishing-core.cjs
+      - name: Break the code one place at a time (every break must be caught)
+        working-directory: .github/regression
+        run: node publishing-core.cjs --prove
+
+  free-sources:
+    name: Free research sources still answer a browser (information only)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Check the answer and the cross-site permission of each source
+        run: |
+          check() {
+            curl -sS -m 20 -o body.json -D head.txt -H 'Origin: https://example.com' "$2"
+            grep -qi '^access-control-allow-origin: *\*' head.txt && jq -e "$3" body.json > /dev/null && echo "PASS: $1" || { echo "FAIL: $1"; head -c 300 body.json; return 1; }
+          }
+          from="$(date -u -d "$(date -u +%Y-%m-15) -3 months" +%Y%m01)"; to="$(date -u -d "$(date -u +%Y-%m-15) -1 month" +%Y%m28)"; bad=0
+          check Wikipedia 'https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&origin=*&generator=search&gsrsearch=ferry&gsrlimit=2&prop=langlinks%7Cpageprops&ppprop=disambiguation&lllimit=max' '.query.pages[0].title' || bad=1
+          check 'Wikimedia page views' "https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia/all-access/user/Ferry/monthly/$from/$to" '.items | length == 3' || bad=1
+          check 'Open Library' 'https://openlibrary.org/search.json?q=ferry&limit=2&fields=key,title,want_to_read_count' '.numFound > 0' || bad=1
+          exit $bad
+
   page-styles:
     name: Page styles (prebuilt Tailwind CSS)
     runs-on: ubuntu-latest
