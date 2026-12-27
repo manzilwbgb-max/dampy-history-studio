@@ -95,6 +95,38 @@ run_offline_phase() {
   fi
   grep 'DampyQA' "$log" || true
 }
+if [[ -n "${UPGRADE_DATA_BASE_APK:-}" ]]; then
+  # Draft carried across an update: the previous release (debug build, same runner key as this
+  # debug build) saves a draft its own way, then this version is installed over it with adb install -r.
+  test -f "$UPGRADE_DATA_BASE_APK"
+  echo "=== UPGRADE DATA CHECK ($UPGRADE_DATA_BASE_APK -> $debug, same signer, adb install -r) ==="
+  adb uninstall com.dampy.history >/dev/null
+  adb install "$UPGRADE_DATA_BASE_APK"
+  run_offline_phase upgrade-seed
+  adb shell am force-stop com.dampy.history
+  adb install -r "$debug"
+  run_offline_phase upgrade-data-verify
+  echo "PASS: A draft saved by the previous release opened intact after adb install -r, and moved to the new storage on save."
+  adb uninstall com.dampy.history >/dev/null
+  adb install "$debug"
+fi
+if [[ -n "${LEGACY_V110_APK:-}" ]]; then
+  # DAMPY 1.1.0 (the public APKs' code, debug build with this runner's key so the test can drive it)
+  # exports its work to Downloads; it is uninstalled, as it must be on a phone, and this version
+  # restores both files through Android's picker.
+  test -f "$LEGACY_V110_APK"
+  echo "=== DAMPY 1.1.0 RESTORE CHECK ($LEGACY_V110_APK exports, uninstall, $debug restores) ==="
+  adb shell rm -f /sdcard/Download/dampy-v110-qa.zip /sdcard/Download/dampy-v110-qa-spec.json
+  adb uninstall com.dampy.history >/dev/null
+  adb install "$LEGACY_V110_APK"
+  run_offline_phase legacy-export
+  adb uninstall com.dampy.history >/dev/null
+  adb install "$debug"
+  run_offline_phase legacy-restore
+  echo "PASS: Work exported by DAMPY 1.1.0 was restored after uninstalling it: manuscript, A+ copy and images, target, hardcover size and plan."
+  adb uninstall com.dampy.history >/dev/null
+  adb install "$debug"
+fi
 run_offline_phase native-export
 adb shell input keyevent KEYCODE_HOME
 sleep 2
@@ -204,6 +236,19 @@ PY
 else
   echo "NOTICE: RUN_UPLOAD_PICKER_PHASE is not set to 1; real onShowFileChooser DocumentsUI upload-picker test was not run."
 fi
+# Regression phases for verified defects (D1 autosave, V2 full storage, D3 damaged saved edition).
+adb shell am force-stop com.dampy.history
+run_offline_phase autosave-edit
+adb shell am force-stop com.dampy.history
+run_offline_phase autosave-reopen
+adb shell am force-stop com.dampy.history
+run_offline_phase storage-full
+adb shell am force-stop com.dampy.history
+run_offline_phase corrupt-save-arm
+adb shell am force-stop com.dampy.history
+run_offline_phase corrupt-save-check
+grep -h 'storage-full' "$out/storage-full-instrumentation.txt" "$out/storage-full-logcat.txt" 2>/dev/null | head -n 3 || true
+echo "PASS: Unsaved typing survived backgrounding, full storage was reported, and a damaged saved edition did not lock the library."
 if [[ "${UPGRADE_VERIFY_PHASE:-0}" == "1" ]]; then
   echo "NOTICE: UPGRADE_VERIFY_PHASE expects a pre-populated same-signer dampy-reader install prior to adb install -r (distinct from the origin/main v4 -> v6 release-upgrade install/launch test)."
   adb shell am force-stop com.dampy.history

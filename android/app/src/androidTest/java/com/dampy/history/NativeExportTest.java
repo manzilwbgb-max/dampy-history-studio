@@ -7,8 +7,14 @@ import static org.junit.Assert.assertNotNull;
 import android.content.pm.PackageInfo;
 import android.os.Build;
 import android.os.SystemClock;
+import android.util.Log;
 import android.os.ParcelFileDescriptor;
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.io.InputStreamReader;
 import android.view.View;
 import android.view.ViewGroup;
@@ -48,6 +54,34 @@ public class NativeExportTest {
             }
             if ("upgrade-verify".equals(phase)) {
                 checkUpgradePersistence(screen, dev);
+                return;
+            }
+            if ("autosave-edit".equals(phase) || "autosave-reopen".equals(phase)) {
+                checkAutosave(screen, dev, "autosave-reopen".equals(phase));
+                return;
+            }
+            if ("storage-full".equals(phase)) {
+                checkStorageFullWarning(screen, dev);
+                return;
+            }
+            if ("corrupt-save-arm".equals(phase) || "corrupt-save-check".equals(phase)) {
+                checkDamagedSavedEdition(dev, "corrupt-save-check".equals(phase));
+                return;
+            }
+            if ("upgrade-seed".equals(phase)) {
+                seedOlderVersionDraft(screen);
+                return;
+            }
+            if ("upgrade-data-verify".equals(phase)) {
+                checkUpgradedDraft(screen, dev);
+                return;
+            }
+            if ("legacy-export".equals(phase)) {
+                exportFromVersion110(screen, dev);
+                return;
+            }
+            if ("legacy-restore".equals(phase)) {
+                restoreVersion110Exports(screen, dev);
                 return;
             }
             if ("aplus-save".equals(phase) || "aplus-reopen".equals(phase)) {
@@ -753,6 +787,274 @@ public class NativeExportTest {
                 + "return pubReadInputs().plateTarget===60 && pubReadInputs().pages===128 && pubReadInputs().interior==='premium';"
                 + "})()"));
         exportRestoredBook(screen,dev);
+    }
+
+    private static final String AUTOSAVE_MARKER = "Typed and left unsaved before the app went to the background.";
+
+    /** D1: text typed without pressing Save survives the app being backgrounded and killed. */
+    private static void checkAutosave(ActivityScenario<MainActivity> screen, UiDevice dev,
+                                      boolean reopen) throws Exception {
+        assertTrue(tapFresh(dev,20_000,By.text("Studio")));
+        awaitEditor(screen);
+        if (reopen) {
+            assertEquals("Unsaved typing was lost after the app was backgrounded and stopped","true",eval(screen,
+                    "document.getElementById('pubManuscript').value.endsWith("+jsString(AUTOSAVE_MARKER)+")"));
+            return;
+        }
+        assertEquals("true",eval(screen,"(() => {"
+                +"const input=document.getElementById('pubManuscript');"
+                +"input.value=input.value+'\\n\\n'+"+jsString(AUTOSAVE_MARKER)+";"
+                +"input.dispatchEvent(new Event('input',{bubbles:true}));return true;})()"));
+        // Leave before the 2-second autosave timer can run, so only the onPause save can keep the text.
+        dev.pressHome();
+        SystemClock.sleep(1_200);
+    }
+
+    /** V2: when storage is full, the editor says plan changes are not being saved. */
+    private static void checkStorageFullWarning(ActivityScenario<MainActivity> screen, UiDevice dev) throws Exception {
+        assertTrue(tapFresh(dev,20_000,By.text("Studio")));
+        awaitEditor(screen);
+        String result=eval(screen,"(() => {"
+                +"const key='dampy_pub_inputs', keep=localStorage.getItem(key);"
+                +"let lo=0,hi=12000000;"
+                +"while(lo<hi){const mid=Math.ceil((lo+hi)/2);try{localStorage.setItem(key,'x'.repeat(mid));lo=mid;}catch(e){hi=mid-1;}}"
+                +"localStorage.setItem(key,'x'.repeat(lo));"
+                +"const title=state.pkg.title;state.pkg.title='A title that cannot be stored';saveState();"
+                +"const lost=!(localStorage.getItem('dampy_kdp_studio_v1')||'').includes('A title that cannot be stored');"
+                +"const shown=!!document.getElementById('stateSaveWarning');"
+                +"if(keep==null)localStorage.removeItem(key);else localStorage.setItem(key,keep);"
+                +"state.pkg.title=title;saveState();"
+                +"const cleared=!document.getElementById('stateSaveWarning');"
+                +"return 'quota='+lo+' lost='+lost+' shown='+shown+' cleared='+cleared;})()");
+        android.util.Log.i("DampyWeb","DAMPY_QA storage-full "+result);
+        assertTrue("Storage was not filled: "+result,result.contains("lost=true"));
+        assertTrue("A lost plan change showed no warning: "+result,result.contains("shown=true"));
+        assertTrue("The warning stayed after the save worked again: "+result,result.contains("cleared=true"));
+    }
+
+    /** D3: a damaged saved edition must not lock the library. */
+    private static void checkDamagedSavedEdition(UiDevice dev, boolean check) throws Exception {
+        android.content.Context app=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        java.io.File saved=new java.io.File(app.getNoBackupFilesDir(),"last-review.zip");
+        java.io.File aside=new java.io.File(app.getNoBackupFilesDir(),"last-review.unreadable.zip");
+        if (!check) {
+            assertTrue("Expected a saved edition from the earlier phases",saved.isFile());
+            // Simulate a save cut short: the first half of the archive, which no longer opens as a ZIP.
+            java.io.ByteArrayOutputStream copy=new java.io.ByteArrayOutputStream();
+            try (java.io.FileInputStream in=new java.io.FileInputStream(saved)) {
+                byte[] buf=new byte[64*1024];
+                for(int n;(n=in.read(buf))!=-1;)copy.write(buf,0,n);
+            }
+            byte[] whole=copy.toByteArray();
+            try (java.io.FileOutputStream out=new java.io.FileOutputStream(saved)) {
+                out.write(whole,0,whole.length/2);
+                out.getFD().sync();
+            }
+            return;
+        }
+        assertTrue("A damaged saved edition locked the library instead of showing the sample",
+                dev.wait(Until.hasObject(By.text("The Test Harbour")),30_000));
+        assertTrue("The damaged edition was not kept aside",aside.isFile());
+        assertTrue("The damaged edition was left in place",!saved.exists());
+        assertTrue("Studio must still open",tapFresh(dev,10_000,By.text("Studio")));
+    }
+
+    /** Runs in the previous release (versionCode 4): saves a draft the way that version does. */
+    private static void seedOlderVersionDraft(ActivityScenario<MainActivity> screen) throws Exception {
+        long deadline=SystemClock.elapsedRealtime()+60_000;
+        while (!"true".equals(eval(screen,"typeof pubSaveLocal==='function' && !!document.getElementById('pubManuscript')"))) {
+            assertTrue("The older version's editor did not load",SystemClock.elapsedRealtime()<deadline);
+            SystemClock.sleep(500);
+        }
+        assertEquals("true",eval(screen,"(() => {"
+                +"const c=document.createElement('canvas');c.width=64;c.height=96;const x=c.getContext('2d');"
+                +"x.fillStyle='#21435a';x.fillRect(0,0,64,96);x.fillStyle='#e9c46a';x.fillRect(8,8,20,30);"
+                +"const cover=c.toDataURL('image/png');x.fillStyle='#9b2226';x.fillRect(30,40,20,20);"
+                +"const art=c.toDataURL('image/png');"
+                +"const set=(id,v)=>{document.getElementById(id).value=v;};"
+                +"set('pubManuscript','Chapter 1: Written in version 4\\n\\nThis draft was saved before the update.');"
+                +"set('pubReferences','1 | Upgrade fixture reference | https://example.org/upgrade');"
+                +"set('pubStoryDescription','Upgrade fixture description.');"
+                +"set('pubAplusCopy','Upgrade fixture A+ copy.');"
+                +"set('pubPlateTarget','24');set('pubHcWidth','13.500');set('pubHcHeight','10.250');"
+                +"pubCoverDataUrl=cover;pubAplusAssets=[{name:'upgrade-art.png',data:art,layout:'three',module:'2',alt:'Upgrade fixture art'}];"
+                +"pubSaveLocal();"
+                +"localStorage.setItem('dampyUpgradeExpect',JSON.stringify({cover,art}));"
+                +"return JSON.parse(localStorage.getItem('dampy_pub_inputs')).manuscript.includes('version 4');})()"));
+        // localStorage reaches the disk a moment after setItem returns. The shell script kills the
+        // process next, so wait until both values are in WebView's storage files on disk; otherwise
+        // the check after the update would test a kill during the write, not the update.
+        File webview=new File(InstrumentationRegistry.getInstrumentation().getTargetContext().getDataDir(),"app_webview");
+        long written=SystemClock.elapsedRealtime()+20_000;
+        while (!(onDisk(webview,"saved before the update") && onDisk(webview,"dampyUpgradeExpect"))) {
+            assertTrue("The older version's saved draft did not reach the disk within 20 s",
+                    SystemClock.elapsedRealtime()<written);
+            SystemClock.sleep(250);
+        }
+    }
+
+    /** True when a file under dir holds text as Latin-1 or UTF-16LE bytes (Chromium stores both). */
+    private static boolean onDisk(File dir,String text) throws Exception {
+        File[] files=dir.listFiles();
+        if (files==null) return false;
+        byte[] latin=text.getBytes(StandardCharsets.ISO_8859_1), wide=text.getBytes(StandardCharsets.UTF_16LE);
+        for (File f:files) {
+            if (f.isDirectory()) { if (onDisk(f,text)) return true; continue; }
+            if (f.length()>64L*1024*1024) continue;
+            ByteArrayOutputStream out=new ByteArrayOutputStream();
+            try (InputStream in=new FileInputStream(f)) {
+                byte[] buf=new byte[65536]; int n;
+                while ((n=in.read(buf))>0) out.write(buf,0,n);
+            } catch (java.io.IOException ignored) { continue; }
+            byte[] data=out.toByteArray();
+            if (contains(data,latin)||contains(data,wide)) return true;
+        }
+        return false;
+    }
+
+    private static boolean contains(byte[] data,byte[] needle) {
+        outer:
+        for (int i=0;i+needle.length<=data.length;i++) {
+            for (int j=0;j<needle.length;j++) if (data[i+j]!=needle[j]) continue outer;
+            return true;
+        }
+        return false;
+    }
+
+    /** Runs in this version after adb install -r: the older version's draft must open intact. */
+    private static void checkUpgradedDraft(ActivityScenario<MainActivity> screen, UiDevice dev) throws Exception {
+        assertTrue("Expected the library after the update",tapFresh(dev,30_000,By.text("Studio")));
+        awaitEditor(screen);
+        String verdict=eval(screen,"(() => {"
+                +"const e=JSON.parse(localStorage.getItem('dampyUpgradeExpect')||'{}'),v=id=>document.getElementById(id).value,bad=[];"
+                +"if(!v('pubManuscript').includes('This draft was saved before the update.'))bad.push('manuscript');"
+                +"if(!v('pubReferences').includes('https://example.org/upgrade'))bad.push('references');"
+                +"if(v('pubStoryDescription')!=='Upgrade fixture description.')bad.push('description');"
+                +"if(v('pubAplusCopy')!=='Upgrade fixture A+ copy.')bad.push('A+ copy');"
+                +"if(v('pubPlateTarget')!=='24')bad.push('plate target');"
+                +"if(v('pubHcWidth')!=='13.500'||v('pubHcHeight')!=='10.250')bad.push('hardcover size');"
+                +"if(!e.cover||pubCoverDataUrl!==e.cover)bad.push('cover image');"
+                +"const a=pubAplusAssets[0]||{};"
+                +"if(pubAplusAssets.length!==1||a.data!==e.art||a.name!=='upgrade-art.png'||a.alt!=='Upgrade fixture art'||a.module!=='2')bad.push('A+ image');"
+                +"return bad.length?'lost: '+bad.join(', '):'ok';})()");
+        assertEquals("Draft from the older version after update","\"ok\"",verdict);
+        // The first save in this version must move the draft into the new storage.
+        eval(screen,"document.getElementById('pubSaveInputs').click(); true");
+        waitForJs(screen,"document.getElementById('toast').textContent==='Publishing inputs saved on this device.'");
+        eval(screen,"window.__upgradeQa='checking';pubDraftRequest('readonly').then(d=>{window.__upgradeQa=d&&d.manuscript.includes('saved before the update')&&d.cover?'stored':'missing';},e=>{window.__upgradeQa='error: '+e.message;});true");
+        waitForJs(screen,"window.__upgradeQa==='stored'");
+    }
+
+    // Invented content for the 1.1.0 export and restore check (no real book).
+    private static final String V110_MANUSCRIPT = "Chapter 1: The Lantern Ferry\n\nThe ferry left at dawn & the river was \"quiet\" <for once>.\nA second line in the same paragraph.\n\n\u09A8\u09A6\u09C0\u09B0 \u09A7\u09BE\u09B0\u09C7\n\nChapter 2: Salt Roads\n\nTraders crossed the marsh at low tide.";
+    private static final String V110_APLUS = "Module 1: The ferry route.";
+    private static final String V110_ZIP = "dampy-v110-qa.zip", V110_SPEC = "dampy-v110-qa-spec.json";
+
+    /** Runs in DAMPY 1.1.0 (versionCode 2): saves a draft and plan, then exports both files to Downloads. */
+    private static void exportFromVersion110(ActivityScenario<MainActivity> screen, UiDevice dev) throws Exception {
+        long deadline=SystemClock.elapsedRealtime()+60_000;
+        while (!"true".equals(eval(screen,"typeof pubGeneratePackage==='function' && typeof state==='object' && !!document.getElementById('pubManuscript')"))) {
+            assertTrue("DAMPY 1.1.0's page did not load",SystemClock.elapsedRealtime()<deadline);
+            SystemClock.sleep(500);
+        }
+        assertEquals("true",eval(screen,"(() => {"
+                +"const c=document.createElement('canvas');c.width=40;c.height=40;const x=c.getContext('2d');"
+                +"x.fillStyle='#1d3557';x.fillRect(0,0,40,40);const a=c.toDataURL('image/png');"
+                +"x.fillStyle='#e63946';x.fillRect(10,10,20,20);const b=c.toDataURL('image/jpeg',0.9);"
+                +"const set=(id,v)=>{document.getElementById(id).value=v;};"
+                +"set('pubManuscript',"+org.json.JSONObject.quote(V110_MANUSCRIPT)+");set('pubAplusCopy',"+org.json.JSONObject.quote(V110_APLUS)+");"
+                +"set('pubPageCount','180');set('pubPlateTarget','48');set('pubHcWidth','13.250');set('pubHcHeight','10.125');"
+                +"pubAplusAssets=[{name:'ferry route.png',data:a},{name:'salt-map.jpg',data:b}];"
+                +"state.pkg.title='The Lantern Ferry (QA)';state.pkg.chapters=[['The Lantern Ferry','Dawn crossing'],['Salt Roads','Marsh trade']];"
+                +"saveState();pubSaveLocal();"
+                +"localStorage.setItem('dampyV110Expect',JSON.stringify({a,b}));"
+                +"document.getElementById('pubGenerateZip').click();return true;})()"));
+        saveInDownloads(dev,"DAMPY 1.1.0 Complete KDP ZIP",V110_ZIP);
+        eval(screen,"document.getElementById('downloadJsonBtn').click(); true");
+        saveInDownloads(dev,"DAMPY 1.1.0 .JSON Spec",V110_SPEC);
+        long written=SystemClock.elapsedRealtime()+30_000;
+        while (!(downloadSize(V110_ZIP)>1000 && downloadSize(V110_SPEC)>100)) {
+            assertTrue("DAMPY 1.1.0's exports did not appear in Downloads",SystemClock.elapsedRealtime()<written);
+            SystemClock.sleep(500);
+        }
+        Log.i("DampyQA","DAMPY_QA v110-export zip="+downloadSize(V110_ZIP)+" spec="+downloadSize(V110_SPEC));
+    }
+
+    private static long downloadSize(String name) throws Exception {
+        ParcelFileDescriptor fd=InstrumentationRegistry.getInstrumentation().getUiAutomation()
+            .executeShellCommand("stat -c %s /sdcard/Download/"+name);
+        try(BufferedReader in=new BufferedReader(new InputStreamReader(new ParcelFileDescriptor.AutoCloseInputStream(fd)))){
+            String line=in.readLine();
+            try { return line==null?-1:Long.parseLong(line.trim()); } catch(NumberFormatException e){ return -1; }
+        }
+    }
+
+    /** Runs in this version after 1.1.0 was uninstalled: picks each exported file in Android's picker and restores it. */
+    private static void restoreVersion110Exports(ActivityScenario<MainActivity> screen, UiDevice dev) throws Exception {
+        assertTrue(tapFresh(dev,30_000,By.text("Studio")));
+        awaitEditor(screen);
+        eval(screen,"document.querySelector('[data-tab=\"production\"]')?.click(); true");
+        for (String file : new String[]{V110_ZIP, V110_SPEC}) {
+            tapPageElement(screen,dev,"pubLegacyFiles");
+            assertTrue("Android's picker did not open for "+file,dev.wait(Until.hasObject(By.pkg(DOCUMENTS)),20_000));
+            BySelector roots=By.desc(Pattern.compile("show roots|open navigation drawer",Pattern.CASE_INSENSITIVE));
+            if(!dev.hasObject(By.text(file)) && dev.hasObject(roots)){
+                assertTrue("Could not open the Android storage locations",tapFresh(dev,5_000,roots));
+                assertTrue("Could not select Downloads",tapFresh(dev,12_000,By.text("Downloads")));
+            }
+            assertTrue(file+" is not listed in Downloads",tapFresh(dev,20_000,By.text(file)));
+            assertTrue("The picker did not close after choosing "+file,dev.wait(Until.gone(By.pkg(DOCUMENTS)),20_000));
+            waitForJs(screen,"!document.getElementById('pubLegacyActions').classList.contains('hidden')");
+            eval(screen,"document.getElementById('pubLegacyApply').click(); true");
+            waitForJs(screen,"/Restored and saved/.test(document.getElementById('pubLegacySummary').textContent)");
+        }
+        String verdict=eval(screen,"(() => {"
+                +"const e=JSON.parse(localStorage.getItem('dampyV110Expect')||'null'),v=id=>document.getElementById(id).value,bad=[];"
+                +"if(v('pubManuscript')!=="+org.json.JSONObject.quote(V110_MANUSCRIPT)+")bad.push('manuscript');"
+                +"if(v('pubAplusCopy')!=="+org.json.JSONObject.quote(V110_APLUS)+")bad.push('A+ copy');"
+                +"if(v('pubPlateTarget')!=='48'||v('pubHcWidth')!=='13.250'||v('pubHcHeight')!=='10.125')bad.push('target or hardcover size');"
+                +"if(pubAplusAssets.length!==2||pubAplusAssets[0].name!=='ferry_route.png'||pubAplusAssets[1].name!=='salt-map.jpg')bad.push('A+ images');"
+                +"if(state.pkg.title!=='The Lantern Ferry (QA)'||state.pkg.chapters.length!==2)bad.push('plan');"
+                +"if(e)bad.push('1.1.0 storage still present');"
+                +"return bad.length?'lost: '+bad.join(', '):'ok';})()");
+        assertEquals("DAMPY 1.1.0 work after restore","\"ok\"",verdict);
+        eval(screen,"window.__v110='checking';pubDraftRequest('readonly').then(d=>{window.__v110=d&&d.manuscript==="+org.json.JSONObject.quote(V110_MANUSCRIPT)+"&&d.aplusAssets.length===2?'stored':'missing';},e=>{window.__v110='error: '+e.message;});true");
+        waitForJs(screen,"window.__v110==='stored'");
+    }
+
+    /** Taps a page element with a real touch (file inputs need a user gesture), after scrolling it into view. */
+    private static void tapPageElement(ActivityScenario<MainActivity> screen, UiDevice dev, String id) throws Exception {
+        org.json.JSONObject obj=null;
+        long until=SystemClock.elapsedRealtime()+8_000;
+        do {
+            String coords=eval(screen,"(() => {const el=document.getElementById('"+id+"');if(!el)return '';"
+                    +"el.scrollIntoView({behavior:'instant',block:'center'});const r=el.getBoundingClientRect();"
+                    +"const vw=window.innerWidth||1,vh=window.innerHeight||1,x=r.left+Math.min(r.width*0.15,48),y=r.top+r.height*0.5;"
+                    +"const hit=document.elementFromPoint(x,y);"
+                    +"return JSON.stringify({ok:r.width>0&&r.top>=0&&r.bottom<=vh&&!!hit&&(hit===el||el.contains(hit)),fx:x/vw,fy:y/vh});})()");
+            if(coords!=null && coords.contains("fx")){
+                obj=new org.json.JSONObject(coords.replaceAll("^\"|\"$","").replace("\\\"","\""));
+                if(obj.optBoolean("ok"))break;
+            }
+            SystemClock.sleep(200);
+        } while(SystemClock.elapsedRealtime()<until);
+        assertNotNull("#"+id+" not found",obj);
+        assertTrue("#"+id+" could not be tapped: "+obj,obj.optBoolean("ok"));
+        final double fx=obj.getDouble("fx"), fy=obj.getDouble("fy");
+        final int[] target=new int[2];
+        screen.onActivity(activity -> {
+            WebView web=findWeb(activity.getWindow().getDecorView());
+            int[] loc=new int[2];
+            web.getLocationOnScreen(loc);
+            target[0]=loc[0]+(int)Math.round(fx*web.getWidth());
+            target[1]=loc[1]+(int)Math.round(fy*web.getHeight());
+        });
+        SystemClock.sleep(300);
+        dev.click(target[0],target[1]);
+    }
+
+    private static String jsString(String text) {
+        return "'"+text.replace("\\","\\\\").replace("'","\\'")+"'";
     }
 
     private static void waitForJs(ActivityScenario<MainActivity> screen,String truth) throws Exception {

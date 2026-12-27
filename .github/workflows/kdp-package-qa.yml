@@ -169,9 +169,10 @@ jobs:
           java -jar "$jar" qa-output/assembled-review.epub --failonwarnings
           java -jar "$jar" qa-output/sources-layout.epub --failonwarnings
 
-      - uses: actions/upload-artifact@v4
-        if: always() && github.event_name != 'pull_request'
-        with:
-          name: kdp-package-qa-report
-          path: qa-output/
-          if-no-files-found: warn
+      # No artifact is uploaded on any trigger: the results stay in this log, and qa-output/ is
+      # left on the runner, which GitHub discards. Nothing downloads a QA report.
+      - name: Summary (no artifacts uploaded)
+        if: always()
+        run: |
+          echo "KDP package QA finished for ${GITHUB_SHA} (event=${GITHUB_EVENT_NAME}). Zero artifacts uploaded."
+          ls -la qa-output 2>/dev/null | head -40 || true

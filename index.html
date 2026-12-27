@@ -22,6 +22,7 @@
   <script src="vendor/fontkit.umd.min.js" defer></script>
   <script src="vendor/dampy-print-font.js" defer></script>
   <script src="vendor/dampy-production-pdf.js" defer></script>
+  <script src="vendor/dampy-legacy-restore.js" defer></script>
   <style>
     :root {
       --bg-base: #0b0f17;
@@ -1009,6 +1010,18 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         <h2 class="text-xl sm:text-2xl font-extrabold text-white mt-1">Book production workspace</h2>
         <p class="text-sm text-slate-300 mt-2">Prepare a Kindle EPUB, front-cover JPG, paperback wrap PDF, hardcover wrap PDF and A+ content assets in one ZIP. Add your real manuscript and artwork before exporting.</p>
       </div>
+      <div id="pubLegacyRestore" class="surface-card rounded-xl p-4 space-y-2">
+        <h3 class="font-bold text-amber-200">Bring in work from DAMPY 1.1.0</h3>
+        <p class="text-xs text-slate-300">Choose the files the older app exported: the ZIP from “Generate Complete KDP ZIP” and the file from “Export .JSON Spec”. You can pick both at once. Nothing changes until you confirm.</p>
+        <label for="pubLegacyFiles" class="block text-xs text-slate-400">DAMPY 1.1.0 files (.zip, .json)</label>
+        <input id="pubLegacyFiles" type="file" multiple class="w-full text-xs text-slate-300"/>
+        <div id="pubLegacySummary" role="status" aria-live="polite" class="hidden text-xs text-slate-200 space-y-1"></div>
+        <div id="pubLegacyActions" class="hidden flex flex-col sm:flex-row gap-2">
+          <button type="button" id="pubLegacyApply" class="gold-btn rounded-xl px-4 py-2 text-sm font-bold">Restore</button>
+          <button type="button" id="pubLegacyCancel" class="dampy-outline rounded-xl px-4 py-2 text-sm font-bold">Cancel</button>
+        </div>
+        <button type="button" id="pubLegacyUndo" class="hidden dampy-outline rounded-xl px-4 py-2 text-sm font-bold">Undo restore</button>
+      </div>
       <div class="dampy-checks" aria-live="polite"><div class="dampy-check"><b>Manuscript</b><span id="dampyManuscriptStatus">Not added</span></div><div class="dampy-check"><b>Illustrations</b><span id="dampyPlateStatus">0 / 60 imported</span></div><div class="dampy-check"><b>Publication status</b><span>Manual validation required</span></div></div><div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div class="surface-card rounded-xl p-4 space-y-3">
           <h3 class="font-bold text-amber-200">1. Manuscript for Kindle EPUB</h3>
@@ -1651,7 +1664,23 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
           completedWeeks: state.completedWeeks,
           mockupMode: state.mockupMode
         }));
-      } catch (e) { /* ignore storage restrictions */ }
+        stateSaveBlocked(false);
+      } catch (e) {
+        // Storage can be full (for example with an older saved draft and its images), so say so
+        // instead of losing plan changes without a word.
+        stateSaveBlocked(true);
+      }
+    }
+    function stateSaveBlocked(blocked) {
+      let note = document.getElementById('stateSaveWarning');
+      if (!blocked) { if (note) note.remove(); return; }
+      if (note || !document.body) return;
+      note = document.createElement('div');
+      note.id = 'stateSaveWarning';
+      note.setAttribute('role', 'alert');
+      note.style.cssText = 'position:fixed;left:12px;right:12px;bottom:12px;z-index:9999;padding:12px 14px;border-radius:10px;background:#7f1d1d;color:#fff;font:600 14px/1.4 system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.4)';
+      note.textContent = 'Plan changes are not being saved: storage on this device is full. Export a ZIP to keep your work, then free space.';
+      document.body.appendChild(note);
     }
 
     function loadState() {
@@ -3149,6 +3178,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       loadState();
       wireEvents();
       pubInit();
+      pubLegacyInit();
       dampyKeywordInit();
       dampyProfitInit();
       dampyLaunchAdvisorInit();
@@ -3175,9 +3205,27 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
     let pubAplusAssets = [];
     let pubPlateAssets = [];
     const pubEsc = value => String(value || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    let pubDirty=false, pubAutosaveTimer=0, pubDraftWrite=Promise.resolve(), pubAutosaveWarned=false;
     function pubSetUnsaved(dirty) {
-      try { window.DampyAndroid?.setUnsavedEdits?.(Boolean(dirty)); } catch (e) {}
+      pubDirty=Boolean(dirty);
+      try { window.DampyAndroid?.setUnsavedEdits?.(pubDirty); } catch (e) {}
+      clearTimeout(pubAutosaveTimer);
+      if(pubDirty)pubAutosaveTimer=setTimeout(()=>{void pubAutosave();},2000);
     }
+    // Saves unsaved editor inputs without a toast, so a crash, a killed app or a back press
+    // loses at most the last couple of seconds. Never runs before a stored draft was read.
+    function pubAutosave() {
+      clearTimeout(pubAutosaveTimer);
+      if(!pubDirty || !pubDraftReadable)return Promise.resolve(false);
+      if(pubPendingDraftImages){pubAutosaveTimer=setTimeout(()=>{void pubAutosave();},1500);return Promise.resolve(false);}
+      return pubWriteDraft().then(()=>true,()=>{
+        if(!pubAutosaveWarned){pubAutosaveWarned=true;showToast('Autosave failed. Tap Save inputs or export a ZIP before closing.');}
+        return false;
+      });
+    }
+    window.dampyFlushDraft=()=>{void pubAutosave();};
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')void pubAutosave();});
+    window.addEventListener('pagehide',()=>{void pubAutosave();});
     function pubClearStoryReady() {
       const ack = document.getElementById('pubStoryReady');
       if (ack) { ack.checked = false; ack.dataset.title = ''; }
@@ -3436,7 +3484,8 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       ['pubManuscript','manuscript'], ['pubReferences','references'],
       ['pubStoryDescription','storyDescription'], ['pubStoryKeywords','storyKeywords'],
       ['pubAplusCopy','aplus'], ['pubPageCount','pages'], ['pubInteriorType','interior'],
-      ['pubPlateTarget','plateTarget'], ['pubHcWidth','hcW'], ['pubHcHeight','hcH']
+      ['pubPlateTarget','plateTarget'], ['pubHcWidth','hcW'], ['pubHcHeight','hcH'],
+      ['pubPlacementMap','placementMap'], ['pubEditionLayout','editionLayout'], ['pubEditionScope','editionScope']
     ];
     let pubDraftReadable=false, pubPendingDraftImages=0;
     function pubDraftRequest(mode,value) {
@@ -3477,14 +3526,26 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       if(pubPendingDraftImages){showToast('Wait for cover and A+ images to finish loading, then save again.');return;}
       button.disabled=true;
       try {
-        const draft=Object.fromEntries(pubDraftFields.map(([id,key])=>[key,document.getElementById(id).value]));
-        draft.cover=pubCoverDataUrl?pubDraftImageBlob(pubCoverDataUrl):null;
-        draft.aplusAssets=(Array.isArray(pubAplusAssets)?pubAplusAssets:[]).map(({data,...fields})=>({...fields,blob:pubDraftImageBlob(data)}));
-        await pubDraftRequest('readwrite',draft);
-        pubSetUnsaved(false);
+        await pubWriteDraft();
         showToast('Publishing inputs saved on this device.');
       } catch(error){showToast('Publishing inputs were not saved. Keep this page open and export your ZIP.');}
       finally{button.disabled=false;}
+    }
+    function pubWriteDraft() {
+      const run=async()=>{
+        if(!pubDraftReadable)throw Error('Stored draft was not readable.');
+        const draft=Object.fromEntries(pubDraftFields.map(([id,key])=>[key,document.getElementById(id).value]));
+        draft.coverPassthrough=Boolean(document.getElementById('pubCoverPassthrough')?.checked);
+        draft.cover=pubCoverDataUrl?pubDraftImageBlob(pubCoverDataUrl):null;
+        draft.aplusAssets=(Array.isArray(pubAplusAssets)?pubAplusAssets:[]).map(({data,...fields})=>({...fields,blob:pubDraftImageBlob(data)}));
+        const dirtyAtStart=pubDirty;
+        pubDirty=false;
+        try { await pubDraftRequest('readwrite',draft); }
+        catch(error){ if(dirtyAtStart)pubDirty=true; throw error; }
+        if(!pubDirty)pubSetUnsaved(false);
+      };
+      pubDraftWrite=pubDraftWrite.then(run,run);
+      return pubDraftWrite;
     }
     async function pubRestoreLocal() {
       const legacy=()=>JSON.parse(localStorage.getItem('dampy_pub_inputs')||'{}');
@@ -3507,6 +3568,8 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         showToast('Saved inputs could not be opened. Some older inputs may be shown.');
       }
       for(const [id,key] of pubDraftFields)if(v[key]!=null)document.getElementById(id).value=v[key];
+      const passthrough=document.getElementById('pubCoverPassthrough');
+      if(passthrough && typeof v.coverPassthrough==='boolean')passthrough.checked=v.coverPassthrough;
       pubCoverDataUrl=v.cover||'';
       pubAplusAssets=Array.isArray(v.aplusAssets)?v.aplusAssets:[];
       if(pubCoverDataUrl){const im=document.getElementById('pubCoverPreview');im.src=pubCoverDataUrl;im.classList.remove('hidden');}
@@ -3585,6 +3648,151 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         document.getElementById('publishing-production-studio').inert=false;
         document.getElementById('pubSaveInputs').disabled=false;
       });
+    }
+    // ==================== RESTORE FROM DAMPY 1.1.0 ====================
+    // 1.1.0 (the public debug-signed APKs) cannot be updated in place, so its work comes over as
+    // the files it exported. Nothing is applied until the person confirms, the editor's current
+    // draft and plan are kept first under 'before-restore', and Undo restore brings them back.
+    // The file input has no accept filter on purpose: a ZIP or JSON copied through another app or a
+    // cloud drive can carry a generic type, and Android's picker would hide it. Each file is checked.
+    let pubLegacyPending=null;
+    function pubDraftStash(mode,value) {
+      return new Promise((resolve,reject)=>{
+        const opening=indexedDB.open('dampy_publishing_draft',1);
+        opening.onupgradeneeded=()=>opening.result.createObjectStore('drafts');
+        opening.onerror=()=>reject(opening.error);
+        opening.onsuccess=()=>{
+          const db=opening.result;
+          db.onversionchange=()=>db.close();
+          try {
+            const tx=db.transaction('drafts',mode),store=tx.objectStore('drafts');
+            const result=mode==='readonly'?store.get('before-restore'):value===null?store.delete('before-restore'):store.put(value,'before-restore');
+            tx.oncomplete=()=>{db.close();resolve(result.result);};
+            tx.onabort=()=>{db.close();reject(tx.error||Error('Restore copy transaction aborted.'));};
+          } catch(error){db.close();reject(error);}
+        };
+      });
+    }
+    function pubEditorHasWork() {
+      return pubDraftFields.some(([id,key])=>['manuscript','references','aplus','storyDescription','storyKeywords','placementMap'].includes(key)&&document.getElementById(id).value.trim())
+        || Boolean(pubCoverDataUrl) || pubAplusAssets.length>0;
+    }
+    function pubPlanSnapshot() {
+      return JSON.stringify({pkg:state.pkg,sim:state.sim,sources:state.sources,checklist:state.checklist,
+        selectedTrendId:state.selectedTrendId,activeWeekNumber:state.activeWeekNumber,completedWeeks:state.completedWeeks,mockupMode:state.mockupMode});
+    }
+    function pubRenderPlan() {
+      for(const fn of [renderHeaderAndBanner,renderTrends,renderSources,renderBuilder,renderHypeKit,renderRevenueSimulator,renderWeeklyPipeline]){
+        try{fn();}catch(e){}
+      }
+    }
+    function pubLegacyShow(lines,canApply) {
+      const box=document.getElementById('pubLegacySummary');
+      box.replaceChildren(...lines.map(([cls,txt])=>{const p=document.createElement('p');if(cls)p.className=cls;p.textContent=txt;return p;}));
+      box.classList.remove('hidden');
+      document.getElementById('pubLegacyActions').classList.toggle('hidden',!canApply);
+    }
+    async function pubLegacyChoose(files) {
+      pubLegacyPending=null;
+      const R=window.DampyLegacyRestore;
+      if(!R){pubLegacyShow([['text-rose-200','The restore tool did not load. Reload the page and try again.']],false);return;}
+      const found={};
+      try {
+        for(const file of files){
+          if(/\.json$/i.test(file.name)||file.type==='application/json'){if(found.spec)throw new R.RestoreError('Choose only one .JSON Spec file.');found.spec=R.readLegacySpec(await file.text());}
+          else {if(found.pkg)throw new R.RestoreError('Choose only one Complete KDP ZIP.');found.pkg=await R.readLegacyPackage(new Uint8Array(await file.arrayBuffer()));}
+        }
+      } catch(error){
+        pubLegacyShow([['text-rose-200',(error instanceof R.RestoreError?error.message:'Could not read this file: '+error.message)+' Nothing was changed.']],false);
+        return;
+      }
+      if(!found.spec&&!found.pkg){document.getElementById('pubLegacySummary').classList.add('hidden');return;}
+      const lines=[['font-bold','Found in the older app’s files:']];
+      if(found.pkg){
+        const f=found.pkg.fields,words=(f.manuscript.match(/\S+/g)||[]).length;
+        lines.push(['', 'Manuscript: '+words.toLocaleString()+' words'+(found.pkg.title?' (“'+found.pkg.title+'”)':'')]);
+        lines.push(['', 'A+ copy: '+(f.aplus?'yes':'none')+' · A+ images: '+found.pkg.aplusAssets.length]);
+        if(f.plateTarget)lines.push(['', 'Illustration target: '+f.plateTarget]);
+        if(f.hcW)lines.push(['', 'Hardcover size: '+f.hcW+' × '+f.hcH+' in']);
+      }
+      if(found.spec)lines.push(['', 'Book plan: “'+found.spec.pkg.title+'”, '+(found.spec.pkg.chapters||[]).length+' chapters, '+found.spec.sources.length+' sources']);
+      for(const n of [...(found.pkg?.notes||[]),...(found.spec?.notes||[])])lines.push(['text-amber-200',n]);
+      const replacing=[];
+      if(found.pkg&&pubEditorHasWork())replacing.push('the manuscript, A+ copy and A+ images in the editor now');
+      if(found.spec)replacing.push('the book plan (title, chapters, sources and revenue figures)');
+      if(replacing.length)lines.push(['text-amber-100 font-bold','Restoring replaces '+replacing.join(' and ')+'. A copy is kept first, and Undo restore brings it back.']);
+      document.getElementById('pubLegacyApply').textContent=found.pkg&&pubEditorHasWork()?'Replace current draft and restore':'Restore';
+      pubLegacyPending=found;
+      pubLegacyShow(lines,true);
+    }
+    async function pubLegacyApply() {
+      const found=pubLegacyPending;
+      if(!found)return;
+      const button=document.getElementById('pubLegacyApply');
+      if(!pubDraftReadable){showToast('Saved inputs could not be opened, so restoring is paused to protect them.');return;}
+      if(pubPendingDraftImages){showToast('Wait for images to finish loading, then restore again.');return;}
+      button.disabled=true;
+      try {
+        const before={fields:Object.fromEntries(pubDraftFields.map(([id,key])=>[key,document.getElementById(id).value])),
+          coverPassthrough:Boolean(document.getElementById('pubCoverPassthrough')?.checked),
+          cover:pubCoverDataUrl?pubDraftImageBlob(pubCoverDataUrl):null,
+          aplusAssets:pubAplusAssets.map(({data,...fields})=>({...fields,blob:pubDraftImageBlob(data)})),
+          plan:pubPlanSnapshot(),savedAt:new Date().toISOString()};
+        await pubDraftStash('readwrite',before);
+        if(found.pkg){
+          for(const [id,key] of pubDraftFields)if(found.pkg.fields[key]!=null)document.getElementById(id).value=found.pkg.fields[key];
+          pubAplusAssets=found.pkg.aplusAssets.map(a=>({...a}));
+          pubRenderAplus();
+        }
+        if(found.spec){
+          Object.assign(state.pkg,found.spec.pkg);
+          state.sources=found.spec.sources;
+          Object.assign(state.sim,found.spec.sim);
+          saveState();
+          pubRenderPlan();
+        }
+        document.getElementById('pubManuscript').dispatchEvent(new Event('input',{bubbles:true}));
+        pubSetUnsaved(true);
+        await pubWriteDraft();
+        pubLegacyPending=null;
+        document.getElementById('pubLegacyActions').classList.add('hidden');
+        document.getElementById('pubLegacyUndo').classList.remove('hidden');
+        pubLegacyShow([['text-emerald-200','Restored and saved on this device. Add the original cover picture again, and check page count and paper type.']],false);
+      } catch(error){
+        showToast('Restore did not finish. Your current draft was not replaced.');
+        pubLegacyShow([['text-rose-200','Restore did not finish: '+error.message]],false);
+      } finally { button.disabled=false; document.getElementById('pubLegacyFiles').value=''; }
+    }
+    async function pubLegacyUndo() {
+      try {
+        const before=await pubDraftStash('readonly');
+        if(!before){showToast('There is no earlier draft to bring back.');return;}
+        for(const [id,key] of pubDraftFields)if(before.fields[key]!=null)document.getElementById(id).value=before.fields[key];
+        const passthrough=document.getElementById('pubCoverPassthrough');
+        if(passthrough)passthrough.checked=Boolean(before.coverPassthrough);
+        pubCoverDataUrl=before.cover?await pubDraftImageUrl(before.cover):'';
+        const im=document.getElementById('pubCoverPreview');
+        if(pubCoverDataUrl){im.src=pubCoverDataUrl;im.classList.remove('hidden');}else im.classList.add('hidden');
+        pubAplusAssets=await Promise.all((before.aplusAssets||[]).map(async ({blob,...fields})=>({...fields,data:await pubDraftImageUrl(blob)})));
+        pubRenderAplus();
+        const plan=JSON.parse(before.plan);
+        Object.assign(state.pkg,plan.pkg);Object.assign(state.sim,plan.sim);state.sources=plan.sources;
+        state.checklist=plan.checklist;state.completedWeeks=plan.completedWeeks;
+        saveState();pubRenderPlan();
+        document.getElementById('pubManuscript').dispatchEvent(new Event('input',{bubbles:true}));
+        pubSetUnsaved(true);
+        await pubWriteDraft();
+        await pubDraftStash('readwrite',null);
+        document.getElementById('pubLegacyUndo').classList.add('hidden');
+        pubLegacyShow([['','The draft and plan from before the restore are back.']],false);
+      } catch(error){showToast('Undo did not finish: '+error.message);}
+    }
+    function pubLegacyInit() {
+      document.getElementById('pubLegacyFiles').addEventListener('change',e=>{void pubLegacyChoose(Array.from(e.target.files||[]));});
+      document.getElementById('pubLegacyApply').addEventListener('click',()=>{void pubLegacyApply();});
+      document.getElementById('pubLegacyCancel').addEventListener('click',()=>{pubLegacyPending=null;document.getElementById('pubLegacySummary').classList.add('hidden');document.getElementById('pubLegacyActions').classList.add('hidden');document.getElementById('pubLegacyFiles').value='';});
+      document.getElementById('pubLegacyUndo').addEventListener('click',()=>{void pubLegacyUndo();});
+      pubDraftStash('readonly').then(v=>{if(v)document.getElementById('pubLegacyUndo').classList.remove('hidden');},()=>{});
     }
     // Measure the source pixels against the exact box used by DampyProductionPDF.
     function pubPrintGutter(pages){return pages<=300?.5:pages<=500?.625:.75;}

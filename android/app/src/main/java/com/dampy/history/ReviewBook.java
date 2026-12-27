@@ -31,15 +31,31 @@ final class ReviewBook {
     static final String COVER="01_KINDLE/Front_Cover.jpg";
     static final String MANIFEST="00_START_HERE/FILE_MANIFEST.json";
     private static final String LAST="last-review.zip";
+    private static final String SET_ASIDE="last-review.unreadable.zip";
     final File archive;
     final JSONObject metadata;
     final JSONArray sections=new JSONArray();
     final int pages;
     final boolean sample;
+    /** True when a saved edition failed validation and was moved aside for the sample. */
+    boolean setAsideInvalidSave;
 
     static ReviewBook load(Context context) throws Exception {
         File saved=new File(context.getNoBackupFilesDir(),LAST);
-        if(saved.isFile()) return new ReviewBook(saved,false);
+        boolean setAside=false;
+        if(saved.isFile()) {
+            try {
+                return new ReviewBook(saved,false);
+            } catch(Exception invalid) {
+                // A damaged file, or one written by a version with different rules, must not
+                // lock the library for good. Keep a copy aside and fall back to the sample.
+                Log.w("DampyReview", "Saved edition rejected: " + invalid.getClass().getSimpleName());
+                File aside=new File(context.getNoBackupFilesDir(),SET_ASIDE);
+                if(aside.exists() && !aside.delete()) Log.w("DampyReview","Could not replace the set-aside edition");
+                if(!saved.renameTo(aside) && !saved.delete()) throw invalid;
+                setAside=true;
+            }
+        }
         File demo=new File(context.getNoBackupFilesDir(),"synthetic-v1.zip");
         if(!demo.exists()){
             File temp=File.createTempFile("sample",".tmp",context.getCacheDir());
@@ -55,7 +71,9 @@ final class ReviewBook {
                     throw new IOException("Could not save offline sample");
             } finally { temp.delete(); }
         }
-        return new ReviewBook(demo,true);
+        ReviewBook sampleBook=new ReviewBook(demo,true);
+        sampleBook.setAsideInvalidSave=setAside;
+        return sampleBook;
     }
 
     // Preserve the exact archive, including optional files supplied by later web versions.
