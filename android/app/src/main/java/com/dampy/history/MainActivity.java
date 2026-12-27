@@ -89,6 +89,7 @@ public class MainActivity extends Activity {
     private boolean awaitingFilePicker;
     private boolean notifiedInterruptedPicker;
     private AlertDialog unsavedEditsDialog;
+    private Object onBackInvokedCallback;
     private volatile boolean hasUnsavedEdits;
     private boolean copyingExport;
     private boolean retainedForRecreation;
@@ -103,6 +104,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            onBackInvokedCallback = BackInvokedCompat.register(this);
+        }
         restorePendingExport(savedInstanceState);
         pruneStaleExports();
 
@@ -354,11 +358,16 @@ public class MainActivity extends Activity {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        if (library!=null && library.back()) return;
+        if (handleBackNavigation()) return;
+        super.onBackPressed();
+    }
+
+    private boolean handleBackNavigation() {
+        if (library!=null && library.back()) return true;
         if (webView!=null) {
-            if(webView.canGoBack()){webView.goBack();return;}
+            if(webView.canGoBack()){webView.goBack();return true;}
             if (hasUnsavedEdits) {
-                if (unsavedEditsDialog != null && unsavedEditsDialog.isShowing()) return;
+                if (unsavedEditsDialog != null && unsavedEditsDialog.isShowing()) return true;
                 final WebView current = webView;
                 unsavedEditsDialog = new AlertDialog.Builder(this)
                         .setTitle("Discard unsaved edits?")
@@ -374,13 +383,33 @@ public class MainActivity extends Activity {
                             if (unsavedEditsDialog == dialog) unsavedEditsDialog = null;
                         })
                         .show();
-                return;
+                return true;
             }
             closeEditor(webView,false);
             showLibrary();
-            return;
+            return true;
         }
-        super.onBackPressed();
+        return false;
+    }
+
+    private static final class BackInvokedCompat {
+        @TargetApi(Build.VERSION_CODES.TIRAMISU)
+        static Object register(MainActivity activity) {
+            android.window.OnBackInvokedCallback callback = () -> {
+                if (!activity.handleBackNavigation() && !activity.isFinishing() && !activity.isDestroyed()) {
+                    activity.finishAfterTransition();
+                }
+            };
+            activity.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
+            return callback;
+        }
+
+        @TargetApi(Build.VERSION_CODES.TIRAMISU)
+        static void unregister(MainActivity activity, Object callback) {
+            activity.getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(
+                    (android.window.OnBackInvokedCallback) callback);
+        }
     }
 
     private void closeEditor(WebView view,boolean gone) {
@@ -410,6 +439,10 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && onBackInvokedCallback != null) {
+            BackInvokedCompat.unregister(this, onBackInvokedCallback);
+            onBackInvokedCallback = null;
+        }
         dismissUnsavedEditsDialog();
         synchronized (this) {
             discardIncoming();

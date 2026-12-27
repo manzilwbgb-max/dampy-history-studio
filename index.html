@@ -3226,6 +3226,16 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
     window.dampyFlushDraft=()=>{void pubAutosave();};
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')void pubAutosave();});
     window.addEventListener('pagehide',()=>{void pubAutosave();});
+    function pubClearStoryReady() {
+      const ack = document.getElementById('pubStoryReady');
+      if (ack) { ack.checked = false; ack.dataset.title = ''; }
+    }
+    function pubMarkAplusDirty() {
+      const aplusAck = document.getElementById('pubAplusReviewed');
+      if (aplusAck) aplusAck.checked = false;
+      pubClearStoryReady();
+      pubSetUnsaved(true);
+    }
     function pubReadInputs() {
       return {
         manuscript: document.getElementById('pubManuscript').value.trim(),
@@ -3583,6 +3593,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
           pubCoverDataUrl=data;
           const im=document.getElementById('pubCoverPreview');
           im.src=data;im.classList.remove('hidden');
+          pubClearStoryReady();
           pubSetUnsaved(true);
         });
       });
@@ -3592,12 +3603,12 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
           queueDraftImage(file,data=>{
             pubAplusAssets.push({name:file.name,data,layout:'',module:'1',alt:''});
             pubRenderAplus();
-            pubSetUnsaved(true);
+            pubMarkAplusDirty();
           });
         }
         e.target.value='';
       });
-      document.getElementById('pubPlateUpload').addEventListener('change',e=>{const incoming=Array.from(e.target.files||[]);incoming.forEach(file=>{if(pubPlateAssets.length>=200){showToast('Maximum 200 plate assets per book.');return;}const reader=new FileReader();reader.onload=()=>{const data=String(reader.result);const im=new Image();im.onload=()=>{pubPlateAssets.push({name:file.name,data,width:im.naturalWidth,height:im.naturalHeight,type:file.type});pubRenderPlates();pubSetUnsaved(true);};im.onerror=()=>showToast('Could not read image: '+file.name);im.src=data;};reader.readAsDataURL(file);});e.target.value='';});
+      document.getElementById('pubPlateUpload').addEventListener('change',e=>{const incoming=Array.from(e.target.files||[]);incoming.forEach(file=>{if(pubPlateAssets.length>=200){showToast('Maximum 200 plate assets per book.');return;}const reader=new FileReader();reader.onload=()=>{const data=String(reader.result);const im=new Image();im.onload=()=>{pubPlateAssets.push({name:file.name,data,width:im.naturalWidth,height:im.naturalHeight,type:file.type});pubRenderPlates();pubClearStoryReady();pubSetUnsaved(true);};im.onerror=()=>showToast('Could not read image: '+file.name);im.src=data;};reader.readAsDataURL(file);});e.target.value='';});
       const updateRefs=()=>{
         const text=document.getElementById('pubManuscript').value.trim();
         document.getElementById('pubReferenceOrder').textContent=text?'Source chapter order: '+pubSplitChapters(text).map((c,i)=>(i+1)+'. '+c.title).join(' · '):'Add manuscript text to see chapter numbers.';
@@ -3612,15 +3623,25 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       document.getElementById('pubCheckInputs').addEventListener('click',pubShowInputChecklist);
       const storyAck=document.getElementById('pubStoryReady');
       storyAck.addEventListener('change',()=>{storyAck.dataset.title=storyAck.checked?String(state.pkg.title||'').trim():'';});
-      for(const id of ['pubManuscript','pubReferences','pubPaperbackCoverPdf','pubHardcoverCoverPdf','pubCoverUpload','pubAplusUpload','pubPlateUpload','pubAplusCopy','pubStoryDescription','pubStoryKeywords','pubPlacementMap']){
+      const dirtyFields=['pubManuscript','pubReferences','pubPaperbackCoverPdf','pubHardcoverCoverPdf','pubCoverUpload','pubAplusUpload','pubPlateUpload','pubAplusCopy','pubStoryDescription','pubStoryKeywords','pubPlacementMap','pubPageCount','pubInteriorType','pubPlateTarget','pubHcWidth','pubHcHeight','pubEditionLayout','pubEditionScope','pubCoverPassthrough'];
+      const changeDirtyIds=new Set(['pubPageCount','pubPlateTarget','pubHcWidth','pubHcHeight']);
+      for(const id of dirtyFields){
         const node=document.getElementById(id);
-        if(node)node.addEventListener('input',()=>{storyAck.checked=false;storyAck.dataset.title='';pubSetUnsaved(true);});
+        if(!node)continue;
+        const onEdit=()=>{
+          if(id==='pubAplusCopy'||id==='pubAplusUpload')pubMarkAplusDirty();
+          else{pubClearStoryReady();pubSetUnsaved(true);}
+        };
+        node.addEventListener('input',onEdit);
+        if(node.tagName==='SELECT'||node.type==='checkbox'||changeDirtyIds.has(id))node.addEventListener('change',onEdit);
       }
-      for(const id of ['pubEditionLayout','pubEditionScope','pubCoverPassthrough','pubPageCount','pubInteriorType','pubPlateTarget','pubHcWidth','pubHcHeight']){
+      for(const id of ['pubPaperbackCoverPdf','pubHardcoverCoverPdf','pubHcWidth','pubHcHeight','pubManuscript','pubPlateTarget','pubPageCount','pubInteriorType','pubEditionLayout','pubEditionScope']){
         const node=document.getElementById(id);
-        if(node)for(const type of ['input','change'])node.addEventListener(type,()=>pubSetUnsaved(true));
+        if(!node)continue;
+        const clearWrap=()=>{document.getElementById('pubWrapReviewed').checked=false;};
+        node.addEventListener('input',clearWrap);
+        if(node.tagName==='SELECT'||changeDirtyIds.has(id))node.addEventListener('change',clearWrap);
       }
-      ['pubPaperbackCoverPdf','pubHardcoverCoverPdf','pubHcWidth','pubHcHeight','pubManuscript','pubPlateTarget'].forEach(id=>document.getElementById(id).addEventListener('input',()=>{document.getElementById('pubWrapReviewed').checked=false;}));
       ['pubPlateTarget','pubPageCount'].forEach(id=>document.getElementById(id).addEventListener('input',pubRenderPlates));
       void pubRestoreLocal().finally(()=>{
         refresh();pubRenderPlates();updateRefs();pubShowInputChecklist();
@@ -3797,12 +3818,12 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       status.textContent=pubPlateAssets.length+' images imported • '+qualified+' meet 300 PPI at proof placement • '+target+' required';
       status.className='text-xs '+(pubPlateAssets.length>=target&&qualified>=target?'text-emerald-300':'text-amber-200');
       el.innerHTML=pubPlateAssets.map((a,i)=>'<div class="rounded-lg bg-slate-950 p-2"><img src="'+a.data+'" class="w-full aspect-[2/3] object-cover rounded" alt="Plate '+(i+1)+'"/><div class="text-[10px] text-slate-300 truncate mt-1">'+pubEsc(a.name)+'</div><div class="text-[10px] text-slate-500">'+a.width+'×'+a.height+' px • '+pubPlatePpi(a,trimW,pages).toFixed(1)+' PPI at proof placement</div><label class="block text-[10px] text-slate-300">Print caption<input type="text" maxlength="180" data-plate-caption="'+i+'" class="block w-full mt-1 p-1" value="'+pubEsc(a.caption||'')+'"></label><label class="block text-[10px] text-slate-300">Image origin<select data-plate-origin="'+i+'" class="block w-full p-1"><option value="">Choose origin</option><option value="authentic">Authentic image / original photography</option><option value="original">Original non-AI map or illustration</option><option value="ai">AI reconstruction</option></select></label><label class="block text-[10px] text-slate-300">Creator, source link and licence (or AI tool and disclosure)<input type="text" maxlength="400" data-plate-credit="'+i+'" class="block w-full p-1" value="'+pubEsc(a.credit||'')+'"></label><button type="button" data-remove-plate="'+i+'" class="text-[10px] text-rose-300 mt-1">Remove</button></div>').join('');
-      el.querySelectorAll('[data-plate-caption]').forEach(node=>node.addEventListener('input',()=>{ const plate=pubPlateAssets[Number(node.dataset.plateCaption)];if(plate)plate.caption=node.value; }));
+      el.querySelectorAll('[data-plate-caption]').forEach(node=>node.addEventListener('input',()=>{ const plate=pubPlateAssets[Number(node.dataset.plateCaption)];if(plate){plate.caption=node.value;pubClearStoryReady();pubSetUnsaved(true);} }));
       for(const field of ['origin','credit'])el.querySelectorAll('[data-plate-'+field+']').forEach(node=>{
         const a=pubPlateAssets[Number(node.getAttribute('data-plate-'+field))];
-        node.value=a[field]||'';node.addEventListener('input',()=>{a[field]=node.value;});
+        node.value=a[field]||'';node.addEventListener('input',()=>{a[field]=node.value;pubClearStoryReady();pubSetUnsaved(true);});
       });
-      el.querySelectorAll('[data-remove-plate]').forEach(b=>b.addEventListener('click',()=>{pubPlateAssets.splice(Number(b.dataset.removePlate),1);pubRenderPlates();}));
+      el.querySelectorAll('[data-remove-plate]').forEach(b=>b.addEventListener('click',()=>{pubPlateAssets.splice(Number(b.dataset.removePlate),1);pubRenderPlates();pubClearStoryReady();pubSetUnsaved(true);}));
     }
     const pubAplusSpecs={
       overlay:['Image & Text Overlay',970,300,1,1],left:['Single Left Image',600,180,1,1],
@@ -3813,9 +3834,9 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       el.innerHTML=pubAplusAssets.map((a,i)=>'<div class="surface-card p-2 space-y-2 min-w-0"><img src="'+a.data+'" alt="A+ image '+(i+1)+'" class="w-full rounded-lg"/><div class="text-xs break-words">'+pubEsc(a.name)+'</div><label class="text-xs block">Layout<select class="p-1 block w-full" data-aplus="layout" data-id="'+i+'"><option value="">Choose layout</option>'+Object.entries(pubAplusSpecs).map(([k,s])=>'<option value="'+k+'">'+s[0]+'</option>').join('')+'</select></label><label class="text-xs block">Module (1–5)<input type="number" min="1" max="5" class="p-1 block w-full" data-aplus="module" data-id="'+i+'"/></label><label class="text-xs block">Descriptive alt text<input maxlength="180" class="p-1 block w-full" data-aplus="alt" data-id="'+i+'"/></label><button type="button" class="text-rose-300" data-remove-aplus="'+i+'">Remove</button></div>').join('');
       el.querySelectorAll('[data-aplus]').forEach(node=>{
         const a=pubAplusAssets[Number(node.dataset.id)],k=node.dataset.aplus;
-        node.value=a[k]??(k==='module'?'1':'');node.addEventListener('input',()=>{a[k]=node.value;});
+        node.value=a[k]??(k==='module'?'1':'');node.addEventListener('input',()=>{a[k]=node.value;pubMarkAplusDirty();});
       });
-      el.querySelectorAll('[data-remove-aplus]').forEach(b=>b.addEventListener('click',()=>{pubAplusAssets.splice(Number(b.dataset.removeAplus),1);pubRenderAplus();}));
+      el.querySelectorAll('[data-remove-aplus]').forEach(b=>b.addEventListener('click',()=>{pubAplusAssets.splice(Number(b.dataset.removeAplus),1);pubRenderAplus();pubMarkAplusDirty();}));
     }
     async function pubPrepareAplus(copy){
       if(pubPendingDraftImages)throw Error('Wait for cover and A+ images to finish loading, then export again.');
