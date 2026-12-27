@@ -40,6 +40,9 @@ jobs:
         run: |
           git show "$BASELINE:index.html" > "$RUNNER_TEMP/baseline-index.html"
           node web-regressions.cjs "$RUNNER_TEMP/baseline-index.html" --expect-fail=D1,D2,V2
+      - name: Lab tab and workspace backup (asks first, damaged files change nothing, A+ order, Undo)
+        working-directory: .github/regression
+        run: node lab-backup.cjs ../../index.html
       - name: Restore from DAMPY 1.1.0 (files made by the 1.1.0 page at 0eb0b74)
         working-directory: .github/regression
         run: |
