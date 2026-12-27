@@ -12,11 +12,11 @@
   const clean = (v, n) => String(v ?? '').replace(/\r/g, '').trim().slice(0, n);
   const keyOf = c => JSON.stringify([c.name, c.about, c.sources.map(s => s.url)]);
 
-  // plan: {outline, sources, stamp, topic, week} from the approved outline. old: an earlier run.
+  // plan: {outline, sources, stamp, topic, week, extra} from the approved outline. extra: cited notes per chapter. old: an earlier run.
   function start(plan, at, old){
-    const chapters = plan.outline.chapters.map(c => {
-      const sources = plan.sources.filter(s => c.sources.includes(s.id)).map(s => ({id:s.id, title:s.title, url:s.url, level:s.level, confirmed:Boolean(s.check)}));
-      const next = {name:c.name, about:c.about, sources, notes:plan.sources.filter(s => c.sources.includes(s.id) && s.check?.abstract).map(s => s.id + ': ' + s.check.abstract).join('\n\n').slice(0, MAX_NOTES), parts:[], text:'', origin:'', cleared:[], at:''};
+    const chapters = plan.outline.chapters.map((c, n) => {
+      const sources = plan.sources.filter(s => c.sources.includes(s.id)).map(s => ({id:s.id, title:s.title, url:s.url, level:s.level, confirmed:s.check?.status === 'confirmed'}));
+      const next = {name:c.name, about:c.about, sources, notes:[plan.extra?.[n], ...plan.sources.filter(s => c.sources.includes(s.id) && s.check?.abstract).map(s => s.id + ': ' + s.check.abstract)].filter(Boolean).join('\n\n').slice(0, MAX_NOTES), parts:[], text:'', origin:'', cleared:[], at:''};
       // Work on a chapter whose plan hasn't changed is carried over, whatever its number is now.
       const same = old?.chapters.find(x => keyOf(x) === keyOf(next));
       return same ? {...next, notes:same.notes || next.notes, parts:same.parts, text:same.text, origin:same.origin, cleared:same.cleared, at:same.at} : next;
@@ -63,6 +63,11 @@
     const old = new Set(run.chapters.flatMap(c => sentences(draft(c)))), now = sentences(text);
     return now.length ? (now.filter(s => old.has(s)).length + (now.length - new Set(now).size)) / now.length : 0;
   }
+  // Whole sentences taken over word for word from the notes, which quote other people's text.
+  function copied(run, i){
+    const c = run.chapters[i], old = new Set(sentences(c.notes.replace(/^S\d+: /gm, '').replace(/ \(Wikipedia’s wording[^)]*\)/g, '')));
+    return draft(c).split(/(?<=[.!?।])\s+/).filter(s => plain(s).split(' ').length >= 8 && old.has(plain(s))).map(s => 'Same words as your notes: ' + (s.length > 90 ? s.slice(0, 88) + '…' : s));
+  }
   // Names, numbers and quotes in a draft that the notes and the outline don't contain.
   function unsupported(run, i){
     const c = run.chapters[i], text = draft(c), known = [run.title, run.subtitle, run.angle, run.topic, c.name, c.about, c.notes, ...c.sources.map(s => s.title)].join('\n');
@@ -72,6 +77,7 @@
     for(const q of text.match(/[“"][^”"\n]{12,}[”"]/g) || []) if(!low.includes(' ' + plain(q) + ' ')) out.push(q.length > 90 ? q.slice(0, 88) + '…”' : q);
     // A capital letter inside a sentence is taken as a name.
     for(const m of text.matchAll(/(?<=[\p{Ll}\p{N},;:]\s)\p{Lu}[\p{L}'’-]+(?:\s\p{Lu}[\p{L}'’-]+)*/gu)) if(!/^I['’]/.test(m[0]) && !low.includes(' ' + plain(m[0]) + ' ')) out.push(m[0]);
+    out.push(...copied(run, i));
     return [...new Set(out)].filter(x => !c.cleared.includes(x)).slice(0, 30);
   }
 

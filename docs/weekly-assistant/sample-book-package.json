@@ -1,0 +1,67 @@
+{
+  "format": "dampy.book-package",
+  "version": 1,
+  "createdAt": "2027-01-09T10:00:00.000Z",
+  "id": "dampy-2027-01-04-abc123-480",
+  "status": "ready",
+  "book": {
+    "title": "Bells of the Invented Lake",
+    "subtitle": "A made-up history for testing",
+    "author": "A. Writer",
+    "language": "en",
+    "topic": "Invented ferries",
+    "description": "A made-up description for testing.\n\nInside:\n• The first bell\n• The quiet winter",
+    "keywords": [
+      "invented ferries",
+      "harbour bells"
+    ],
+    "subjects": [
+      "History"
+    ]
+  },
+  "approval": {
+    "outlineApprovedAt": "2027-01-05T08:30:00.000Z",
+    "searchWordsChecked": true
+  },
+  "chapters": [
+    {
+      "number": 1,
+      "title": "The first bell",
+      "summary": "How the invented harbour got its bell",
+      "text": "The harbour was small and the water was still.\n\nNobody on the shore had heard a bell before.",
+      "status": "done",
+      "writtenBy": "author",
+      "toCheck": 0,
+      "sources": [
+        "src-1",
+        "src-2"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "The quiet winter",
+      "summary": "Why the invented ferries stopped",
+      "text": "Ice closed the lake early that year.\n\nThe ferries waited for spring.",
+      "status": "done",
+      "writtenBy": "ai",
+      "toCheck": 0,
+      "sources": [
+        "src-2"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "src-1",
+      "title": "B. Scholar, A made-up study of bells, 2024",
+      "url": "https://example.edu/made-up-study",
+      "recordConfirmed": true
+    },
+    {
+      "id": "src-2",
+      "title": "Invented Museum, Ferries",
+      "url": "https://museum.example.edu/ferries",
+      "recordConfirmed": true
+    }
+  ]
+}

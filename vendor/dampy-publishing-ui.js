@@ -1,10 +1,10 @@
 // Screens for the royalty estimator, the KDP Select tracker with other-store packages, the weekly
 // research helper and chapter writing. The rules and sums live in dampy-royalty.js, dampy-select.js,
-// dampy-research.js and dampy-bookrun.js. This file only stores entries, draws the panels and calls the page's own
+// dampy-research.js, dampy-bookrun.js and dampy-weekly.js. This file only stores entries, draws the panels and calls the page's own
 // EPUB, cover, ZIP and save functions.
 (function(root){
   'use strict';
-  const R = root.DampyRoyalty, S = root.DampySelect, Q = root.DampyResearch, B = root.DampyBookRun;
+  const R = root.DampyRoyalty, S = root.DampySelect, Q = root.DampyResearch, B = root.DampyBookRun, W = root.DampyWeekly;
   const $ = id => document.getElementById(id);
 
   function h(tag, attrs, ...kids){
@@ -138,7 +138,7 @@
   const royalty = store('dampy_royalty_v1', 'Royalty figures', firstRoyalty, cleanRoyalty);
   const kindleSelectNow = () => Boolean(state.pkg.kdpSelect) || S.isActive(record(), S.today());
   function royaltyResult(){
-    return R.estimate(royalty.load(), {pages:state.pkg.pages, trim:state.pkg.trim, selectActive:kindleSelectNow(), selectConfirmed:!selects.dirty() && S.isConfirmed(record(), S.today())}, {ads:state.sim.profitAds, other:state.sim.profitCosts, startup:state.sim.profitStartup});
+    return R.estimate(royalty.load(), {pages:state.pkg.pages, trim:state.pkg.trim, selectActive:kindleSelectNow(), selectConfirmed:!selects.dirty() && S.isConfirmed(record(), S.today()), selectEstimated:S.enrollment(record(), S.today()) === 'estimated'}, {ads:state.sim.profitAds, other:state.sim.profitCosts, startup:state.sim.profitStartup});
   }
   function editRoyalty(change, redraw){
     if(royalty.moved()){ showToast('These figures changed in another window. The newer copy is shown.'); redraw = true; }
@@ -163,7 +163,7 @@
       h('div', {class:'surface-card dpub-card'}, h('h3', {}, 'The book'), h('div', {class:'dpub-grid'},
         top('eBook file size (MB)', 'fileMb', 'Price limits and the delivery cost depend on it.'),
         choose('eBook royalty option', 'option', [['auto', 'Whichever pays more'], ['70', '70%'], ['35', '35%']]),
-        choose('In KDP Select?', 'select', [['auto', 'Follow my book'], ['yes', 'Yes'], ['no', 'No']], 'My book now: ' + (kindleSelectNow() ? 'yes' : 'no') + (R.EBOOK[s.market]?.selectFor70 ? '. For 70% in this store, only current dates in the Pipeline tab count.' : '')),
+        choose('In KDP Select?', 'select', [['auto', 'Follow my book'], ['yes', 'Yes'], ['no', 'No']], 'My book now: ' + (kindleSelectNow() ? S.enrollment(record(), S.today()) === 'estimated' ? 'yes, by an estimated date' : 'yes' : 'no') + (R.EBOOK[s.market]?.selectFor70 ? '. For 70% in this store, only a current end date from KDP in the Pipeline tab counts.' : '')),
         top('Print pages', 'pages', 'Blank uses the Book plan: ' + state.pkg.pages, {step:'1', placeholder:String(state.pkg.pages)}),
         choose('Trim size', 'trim', [['', 'Same as the Book plan'], ['regular', 'Regular, up to 6.12 × 9 in'], ['large', 'Large, above that']]),
         choose('Paperback printing', 'pbInk', Object.entries(R.INKS)),
@@ -340,9 +340,9 @@
       renewed:'The end date has passed and the eBook may have renewed. Check your KDP Bookshelf.', over:'The end date has passed with renewal marked as off. Check your KDP Bookshelf.'}[p.id];
     const enrolled = r.status === 'enrolled' && !['dates', 'unknown'].includes(p.id);
     return [h('p', {class:'dpub-status'}, info),
-      p.expected && h('p', {class:'dpub-note'}, 'This is the next term, worked out because you marked renewal as on. Check it against your KDP Bookshelf and copy the end date from there.'),
-      enrolled && !p.expected && r.endFrom !== 'kdp' && h('p', {class:'dpub-note dpub-missing', id:'sel-estimate'}, 'The end date is worked out, not copied from KDP. Enter the date KDP shows.'),
-      enrolled && h('div', {class:'dpub-actions'}, button('Download the calendar reminder', () => {
+      p.expected && h('p', {class:'dpub-note'}, 'This is the next term, worked out because you marked renewal as on. Check it against your KDP Bookshelf. Until you confirm it, it counts as an estimate.'),
+      enrolled && !p.expected && r.endFrom !== 'kdp' && h('p', {class:'dpub-note dpub-missing', id:'sel-estimate'}, 'The end date is worked out, not copied from KDP, so it counts as an estimate. Enter the date KDP shows, or confirm this one if it is the same.'),
+      enrolled && h('div', {class:'dpub-actions'}, ['active', 'due'].includes(p.id) && !S.isConfirmed(r, now) && button('My KDP Bookshelf shows ' + p.end, () => editRecord(x => ({...x, start:p.start, end:p.end, endFrom:'kdp', released:null}), true, true), {id:'sel-copied'}), button('Download the calendar reminder', () => {
         try{ saveBlob(new Blob([S.calendar(record())], {type:'text/calendar'}), 'kdp-select-reminder.ics', () => showToast('Open the file to add it to your calendar.')); }
         catch(e){ showToast(e.message); }
       }, {id:'sel-calendar'}), ['due', 'renewed'].includes(p.id) && button('It renewed: start the next 90 days', () => { const at = S.phase(record(), S.today()); setDates({start:at.end, end:S.addDays(at.end, S.TERM_DAYS), endFrom:''}); renderSelect(true); }, {id:'sel-renewed'})),
@@ -436,16 +436,19 @@
       if(S.dayNo(w) === null || !isObj(r) || !Array.isArray(r.topics) || !isObj(r.outline) || typeof r.outline.text !== 'string') continue;
       const b = {...Q.newRun(w, text(r.area, 120), text(r.startedAt)), ...r, week:w, topics:r.topics.filter(t => isObj(t) && typeof t.title === 'string' && isObj(t.evidence) && Array.isArray(t.books))};
       if(!Number.isInteger(b.chosen) || !b.topics[b.chosen]) b.chosen = null;
-      b.topics.forEach(t => { if(!Array.isArray(t.leads)) delete t.leads; if(!isObj(t.ids)) delete t.ids; });
+      b.topics.forEach(t => { if(!Array.isArray(t.leads)) delete t.leads; if(!isObj(t.ids)) delete t.ids;
+        if(!isObj(t.article) || !Array.isArray(t.article.notes)) delete t.article; else t.article.notes = t.article.notes.filter(n => isObj(n) && typeof n.text === 'string' && typeof n.lead === 'string'); });
+      b.seo = W.cleanSeo(r.seo);
       if(!isObj(b.found)) b.found = {}; if(!Array.isArray(b.areas)) b.areas = [];
       weeks[w] = b;
     }
-    return {v:1, auto:x.auto !== false, weeks:Q.trimWeeks(weeks), undo:isObj(x.undo) && isObj(x.undo.pkg) && Array.isArray(x.undo.added) ? x.undo : null};
+    return {v:1, auto:x.auto !== false, weeks:Q.trimWeeks(weeks, weekNow().date), undo:isObj(x.undo) && isObj(x.undo.pkg) && Array.isArray(x.undo.added) ? x.undo : null};
   }
   const research = store('dampy_research_v1', 'Research', () => ({v:1, auto:true, weeks:{}, undo:null}), cleanResearch);
   const book = store('dampy_book_run_v1', 'Book draft', () => ({v:1, run:null}), x => { must(x); return {v:1, run:x.run ? B.restore(x.run) : null}; });
   const weekNow = () => dampyWeekStamp();
   const AUTO_WAIT = 3600000; // an unfinished weekly run is tried again after an hour, never in a loop
+  let current = null, stopAt = 0, background = false, lastReport = null, aiNow = 'checking'; // one run at a time in this window
   let shownWeek = '', running = false, armed = '', note = '', writing = false, stopWriting = false, failedAt = 0;
   const run = () => research.load().weeks[shownWeek] || null;
   const library = () => state.sources.filter(s => s.included && s.custom);
@@ -471,6 +474,7 @@
       const x = now.weeks[w]; if(!x || x.startedAt !== r.startedAt) continue;
       if(x.outline.text !== r.outline.text){ x.outline = r.outline; kept = true; }
       if((x.observed || '') !== (r.observed || '')){ x.observed = r.observed; x.observedAt = r.observedAt; kept = true; }
+      if(r.seo && JSON.stringify({...r.seo, use:false}) !== JSON.stringify({...x.seo, use:false})){ x.seo = {...r.seo, use:false}; kept = true; }
     }
     return kept;
   }
@@ -486,53 +490,111 @@
       return await answer.json();
     }finally{ clearTimeout(timer); }
   }
+  // ---- One job a week, one window at a time ----
+  const LOCK = 'dampy-weekly-research', pause = ms => new Promise(ok => setTimeout(ok, ms));
+  const lease = W.lease({getItem:k => localStorage.getItem(k), setItem:(k, v) => localStorage.setItem(k, v), removeItem:k => localStorage.removeItem(k)}, 'dpub_weekly_lease', root.crypto?.randomUUID?.() || String(Math.random()), () => Date.now(), pause);
+  let leased = false;
+  // Answers null when another window has the job. The browser frees its lock when a window closes or crashes.
+  async function alone(work){
+    if(root.navigator.locks?.request) return root.navigator.locks.request(LOCK, {ifAvailable:true}, held => held ? work() : null);
+    if(!await lease.take()) return null;
+    leased = true;
+    try{ return await work(); }finally{ leased = false; lease.drop(); }
+  }
+  const dueNow = () => W.due(research.load(), weekNow().date, Date.now(), root.navigator.onLine !== false);
   // Starts or resumes this week by itself: when DAMPY opens, comes back to the screen or gets a
   // connection. Nothing runs while it is closed.
   async function autoWeek(){
-    const all = research.load(), week = weekNow(), r = all.weeks[week.date];
-    if(research.dirty() || Date.now() - failedAt < AUTO_WAIT) return;
-    if(!all.auto || running || document.hidden || root.navigator.onLine === false) return;
-    if(r && (!Q.pending(r) || Date.now() - Date.parse(r.updatedAt) < AUTO_WAIT)) return;
-    if(!r){ all.weeks[week.date] = Q.newRun(week.date, Q.areasFor(week.index), new Date().toISOString()); all.weeks = Q.trimWeeks(all.weeks); if(!research.save()){ failedAt = Date.now(); undoStep(); return renderResearch(); } }
-    if(!shownWeek || !all.weeks[shownWeek]) shownWeek = week.date;
-    await measure(false, week.date);
+    if(running || document.hidden || research.dirty() || Date.now() - failedAt < AUTO_WAIT || !dueNow().due) return;
+    const out = await measure(false, weekNow().date, {auto:true});
+    // A window that crashed can leave its lease behind, so look again once that has run out.
+    if(out?.outcome === 'busy' && lease.left()) root.setTimeout(() => void autoWeek(), lease.left() + 50);
   }
-  // After a run that no source cut short: suggest the best supported topic, and draft an outline where a free AI is ready.
+  // For a scheduler outside the page, such as Android’s. Does the same single run, also while the page is
+  // hidden, and stops in front of everything that needs the person: it never approves, writes chapters,
+  // loads the Book plan or makes files. Answers plain data, also kept for lastRun().
+  async function runDue(options){
+    const max = Math.min(3600000, Math.max(5000, Number(options?.maxMs) || 480000)), d = dueNow();
+    let out;
+    if(current){ stopAt = Date.now() + max; background = true; out = await current; }
+    else if(running || writing) out = W.report('busy', d.week, research.load().weeks[d.week] || null);
+    else if(!d.due) out = W.report(d.reason, d.week, research.load().weeks[d.week] || null, {retryAfterMs:d.retryAfterMs});
+    else out = await measure(false, d.week, {auto:true, background:true, until:Date.now() + max});
+    return JSON.parse(JSON.stringify(lastReport = out));
+  }
+  const dueStatus = () => JSON.parse(JSON.stringify({v:W.VERSION, ...dueNow(), running}));
+  const lastRun = () => lastReport && JSON.parse(JSON.stringify(lastReport));
+
+  // An outline made here from the cited notes, without AI. It never replaces text that is already there.
+  function draftFromNotes(x){
+    const text = x.outline.text.trim() ? '' : W.draftOutline(x, library()); if(!text) return false;
+    const before = x.outline; Q.setOutline(x, text, 'notes'); x.updatedAt = new Date().toISOString();
+    if(research.save()) return true;
+    if(research.dirty()){ x.outline = before; note = 'The outline from the notes was not saved: ' + research.why() + '.' + research.hint(); undoStep(); }
+    return false;
+  }
+  // After a run that no source cut short: suggest the best supported topic, then draft an outline with a
+  // free AI where one is ready, or from the notes.
   async function suggest(r){
     const i = Q.recommend(r);
     if(r.chosen === null && i !== null && !r.halted){ r.chosen = i; r.suggested = i; if(!research.save()){ note = 'The suggested topic was not saved: ' + research.why() + '.' + research.hint(); return undoStep(); } }
-    if(r.chosen === null || r.chosen !== r.suggested || r.outline.text.trim() || r.week !== shownWeek) return;
-    try{ if(await root.LanguageModel?.availability?.() === 'available') await localAi(); }catch(e){ /* an outline can still be typed or pasted */ }
+    if(r.chosen === null || r.outline.text.trim() || Q.pending(r)) return;
+    if(!background && r.chosen === r.suggested && r.week === shownWeek && await W.aiState(root.LanguageModel) === 'available') await localAi();
+    const x = research.load().weeks[r.week];
+    if(x && x.startedAt === r.startedAt && x.chosen !== null && draftFromNotes(x) && note) note += ' An outline was drafted from the cited notes instead.';
   }
-  async function measure(fresh, only){
-    if(running) return;
-    if(research.dirty() && !research.save()){ note = 'Nothing was looked up, because your latest change isn’t saved: ' + research.why() + '.' + research.hint(); return renderResearch(); }
-    const area = ($('res-area')?.value || '').trim(), old = run(), week = weekNow().date;
+  function measure(fresh, only, options){
+    if(running) return current || Promise.resolve(null);
+    const work = go(fresh, only, options || {}); if(!running) return work;
+    current = work.finally(() => { current = null; }); return current;
+  }
+  async function go(fresh, only, options){
+    const area = ($('res-area')?.value || '').trim(), old = run(), week = only || (fresh ? weekNow().date : shownWeek), answer = outcome => W.report(outcome, week, research.load().weeks[week] || null);
+    if(research.dirty() && !research.save()){ note = 'Nothing was looked up, because your latest change isn’t saved: ' + research.why() + '.' + research.hint(); renderResearch(); return answer('storage'); }
     if(fresh){
       const bad = Q.subjectProblem(area, ownWords());
-      if(bad){ note = bad; return renderResearch(); }
-      if(old && (old.outline.text || old.chosen !== null) && armed !== area){ armed = area; note = 'This replaces this week’s topics and outline. Press again to go ahead.'; return renderResearch(); }
-      shownWeek = week;
-      const all = research.load(); all.weeks[week] = Q.newRun(week, area, new Date().toISOString()); all.weeks = Q.trimWeeks(all.weeks);
-      if(!research.save()){ note = 'Nothing was looked up, because the new search could not be saved: ' + research.why() + '.' + research.hint(); undoStep(); return renderResearch(); }
+      if(bad){ note = bad; renderResearch(); return null; }
+      if(old && (old.outline.text || old.chosen !== null) && armed !== area){ armed = area; note = 'This replaces this week’s topics and outline. Press again to go ahead.'; renderResearch(); return null; }
     }
-    const all = research.load(), r = all.weeks[only || shownWeek]; if(!r) return;
-    const seen = Object.values(all.weeks).filter(x => x !== r).flatMap(x => x.topics.map(t => t.title));
-    running = true; armed = ''; note = ''; renderResearch();
-    let stopped = '';
+    running = true; stopAt = options.until || 0; background = Boolean(options.background); armed = ''; note = ''; renderResearch();
+    let out = null, r = null;
     try{
-      await Q.measure(r, {fetchJson, seen, now:() => Date.now(), pause:ms => new Promise(ok => setTimeout(ok, ms)), save(){
-        // Stop if a restore, another tab or a new search replaced the record being filled, or if it can't be saved.
-        if(research.load() !== all || all.weeks[r.week] !== r){ stopped = 'moved'; return false; }
-        if(!research.save()){ stopped = research.dirty() ? 'failed' : 'moved'; return false; }
-        progress(r); return true;
-      }});
-    }catch(e){ note = 'The research stopped: ' + e.message + ' What was saved is still here.'; }
+      out = await alone(async () => {
+        // Looked at again inside the lock, because another window may have finished the week meanwhile.
+        if(options.auto){ const d = dueNow(); if(!d.due) return answer(d.reason); if(d.week !== week) return answer('changed'); }
+        const all = research.load();
+        if(fresh || !all.weeks[week]){
+          if(!fresh && !options.auto && !options.create) return answer('changed');
+          all.weeks[week] = Q.newRun(week, fresh ? area : Q.areasFor(Math.floor(Date.parse(week + 'T00:00:00Z') / 604800000)), new Date().toISOString()); all.weeks = Q.trimWeeks(all.weeks, week);
+          if(!research.save()){ failedAt = Date.now(); note = 'Nothing was looked up, because the new search could not be saved: ' + research.why() + '.' + research.hint(); undoStep(); return answer('storage'); }
+        }
+        if(fresh || !shownWeek || !all.weeks[shownWeek]) shownWeek = week;
+        r = all.weeks[week]; renderResearch();
+        return answer(await collect(all, r));
+      });
+      if(!out){ out = answer('busy'); if(!options.auto) note = 'Another DAMPY window is doing this week’s research, so nothing was started here. Its steps show here once they are saved.'; }
+    }catch(e){ note = 'The research stopped: ' + e.message + ' What was saved is still here.'; out = answer('failed'); }
     running = false;
-    if(stopped === 'moved') note = 'The research was changed elsewhere, so this run stopped.';
-    else if(stopped || research.dirty()){ failedAt = Date.now(); note = 'The research stopped, because the last step could not be saved: ' + research.why() + '. The steps before it are kept.' + research.hint(); undoStep(); }
-    else await suggest(r);
-    renderResearch();
+    if(r && ['finished', 'quota', 'time'].includes(out.outcome)){ await suggest(r); out = answer(out.outcome); }
+    background = false; stopAt = 0; renderResearch();
+    return out;
+  }
+  // The look-ups of one record. Answers how they ended.
+  async function collect(all, r){
+    const seen = Object.values(all.weeks).filter(x => x !== r).flatMap(x => x.topics.map(t => t.title));
+    let stopped = '';
+    await Q.measure(r, {fetchJson, seen, now:() => Date.now(), pause, readArticle:html => W.readArticle(new DOMParser().parseFromString(html, 'text/html')), save(){
+      // Stop if a restore, another tab or a new search replaced the record being filled, or if it can't be saved.
+      if(research.load() !== all || all.weeks[r.week] !== r || (leased && !lease.renew())){ stopped = 'moved'; return false; }
+      if(!research.save()){ stopped = research.dirty() ? 'failed' : 'moved'; return false; }
+      progress(r);
+      if(stopAt && Date.now() >= stopAt && Q.pending(r)){ stopped = 'time'; return false; }
+      return true;
+    }});
+    if(stopped === 'moved'){ note = 'The research was changed elsewhere, so this run stopped.'; return 'changed'; }
+    if(stopped === 'time') return 'time';
+    if(stopped || research.dirty()){ failedAt = Date.now(); note = 'The research stopped, because the last step could not be saved: ' + research.why() + '. The steps before it are kept.' + research.hint(); undoStep(); return 'storage'; }
+    return !r.topics.length ? /no matching articles/.test(r.problem) ? 'empty' : 'quota' : Q.pending(r) ? 'quota' : 'finished';
   }
   function progress(r){
     if(r.week !== shownWeek) return;
@@ -547,7 +609,7 @@
       return h('li', {}, h('span', {class:'dpub-k'}, m.label + ': '), Q.isDone(e) ? [e.detail + ' · ', link(e.source, e.url), ', ' + day(e.at)] : h('span', {class:'dpub-missing'}, 'Unmeasured' + (e ? ': ' + e.reason + ' (' + day(e.at) + ')' : '')));
     }), Q.NEVER_MEASURED.map(x => h('li', {}, h('span', {class:'dpub-k'}, x + ': '), h('span', {class:'dpub-missing'}, 'Unmeasured: no free official source')))),
       t.leads?.some(l => l.check) ? h('details', {}, h('summary', {}, 'Sources looked up: ' + Q.confirmed(t).length + ' of ' + t.leads.filter(l => l.check).length + ' confirmed'), list(t.leads.filter(l => l.check).map(l => l.check.status === 'confirmed' ? [link(l.check.title, l.url), ' · ' + [l.check.where, l.check.year].filter(Boolean).join(', ') + ', record confirmed ' + day(l.check.at)] : [link(l.doi || l.host, l.url), ' · ', h('span', {class:'dpub-missing'}, 'Not confirmed: ' + l.check.reason)])),
-        h('p', {class:'dpub-note'}, 'Confirmed means that the page or DOI exists, is the work the link names, and mentions the topic. It doesn’t mean its claims were checked.')) : null,
+        h('p', {class:'dpub-note'}, 'Confirmed means that the page or DOI exists, is the work the link names, and mentions the topic or the claim it is cited for. It doesn’t mean its claims were checked.')) : null,
       h('p', {class:'dpub-note'}, 'Look yourself: ', link('Amazon listings', 'https://' + launchStoreHost(market) + '/s?i=digital-text&k=' + q), ' ', link('Google Trends', launchTrendsUrl(market, q)))];
   }
   function topicCards(r){
@@ -565,6 +627,8 @@
     armed = ''; note = '';
     const was = {chosen:r.chosen, approval:r.outline.approval};
     if(editRun(x => { x.chosen = i; x.outline.approval = null; }, false) === false && research.dirty()){ r.chosen = was.chosen; r.outline.approval = was.approval; note = 'The topic was not changed, because it could not be saved: ' + research.why() + '.' + research.hint(); undoStep(); }
+    // A topic chosen by hand still needs its sources and notes.
+    else if(r.chosen === i && Q.notesTarget(r) !== null && root.navigator.onLine !== false) return void measure(false, shownWeek);
     renderResearch();
   }
   function outlineCheck(r){
@@ -586,17 +650,73 @@
   }
   function chosenCard(r){
     const t = r.topics[r.chosen]; if(!t) return null;
-    const lib = library(), sources = sourcesNow(r, lib), area = h('textarea', {id:'res-outline', rows:'14', maxlength:'12000', value:r.outline.text, on:{input:e => { editRun(x => Q.setOutline(x, e.target.value, 'typed'), false); put($('researchCheck'), outlineCheck(run())); }}});
+    const lib = library(), sources = sourcesNow(r, lib), area = h('textarea', {id:'res-outline', rows:'14', maxlength:'12000', value:r.outline.text, on:{input:e => { editRun(x => Q.setOutline(x, e.target.value, 'typed'), false); put($('researchCheck'), outlineCheck(run())); put($('seoCard'), seoCard(run())); renderWeekly(); }}});
     const fill = (value, origin) => { if(r.outline.text.trim() && armed !== origin){ armed = origin; note = 'This replaces the outline you have. Press again to go ahead.'; return renderResearch(); } armed = ''; note = ''; editRun(x => Q.setOutline(x, value, origin)); };
     return h('div', {class:'surface-card dpub-card'}, h('h3', {}, 'Outline for ' + t.title),
       h('h4', {}, 'Sources to start from'), h('p', {class:'dpub-note'}, 'The label judges what kind of site it is, not whether the page is right. Add your own in the Sources tab.'),
       list(sources.map(s => [h('b', {}, s.id + ' '), link(s.title, s.url), ' · ' + (s.check ? 'Record confirmed: read it before citing' : Q.LEVEL[s.level] + ': ' + s.why)])),
+      notesList(r, lib),
       field('What you saw yourself on Amazon or Google (optional)', h('textarea', {id:'res-observed', rows:'3', maxlength:'2000', value:r.observed || '', on:{change:e => editRun(x => { x.observed = e.target.value.slice(0, 2000); x.observedAt = new Date().toISOString(); })}}), r.observed ? 'Your own note, saved ' + day(r.observedAt) + '. It isn’t counted as measured.' : 'Kept as your own note, not as a measured figure.'),
-      h('div', {class:'dpub-actions'}, button('Start from a blank outline', () => fill(Q.blankOutline(t), 'blank'), {id:'res-blank'}), button('Copy a prompt for your own AI', () => copyText(Q.prompt(run(), lib), 'Outline prompt'), {id:'res-prompt'}),
+      h('div', {class:'dpub-actions'}, button('Draft from the cited notes, without AI', () => fill(W.draftOutline(run(), lib), 'notes'), {id:'res-draft', disabled:running || !W.usable(t).length}), button('Start from a blank outline', () => fill(Q.blankOutline(t), 'blank'), {id:'res-blank'}), button('Copy a prompt for your own AI', () => copyText(Q.prompt(run(), lib, W.noteLines(run(), lib)), 'Outline prompt'), {id:'res-prompt'}),
         button('Try the browser’s built-in AI', localAi, {id:'res-ai', disabled:running})),
+      r.outline.origin === 'notes' && r.outline.text ? h('p', {class:'dpub-status', id:'res-origin'}, 'Made without AI: this follows the article’s sections that have cited notes. Rename and reorder the chapters in your own words before you approve it.') : null,
       h('p', {class:'dpub-note'}, 'DAMPY has no paid AI. The built-in AI is free and stays on this device, where the browser has it. Otherwise paste an answer below or write your own.'),
-      field('Outline', area, 'One line each: Title, Subtitle, Angle, then “Chapter 1: name | what it covers | S1, S2”.'), h('div', {id:'researchCheck', 'aria-live':'polite'}, outlineCheck(r)));
+      field('Outline', area, 'One line each: Title, Subtitle, Angle, then “Chapter 1: name | what it covers | S1, S2”.'), h('div', {id:'researchCheck', 'aria-live':'polite'}, outlineCheck(r)), h('div', {id:'seoCard'}, seoCard(r)));
   }
+  function notesList(r, lib){
+    const t = r.topics[r.chosen], good = W.notes(r, lib), left = W.rest(t), a = t.article;
+    return h('div', {id:'res-notes'}, h('h4', {}, 'Source notes'), good.length ? h('p', {class:'dpub-note'}, 'Sentences quoted from ', link('this version of the Wikipedia article', a.url), ', read ' + day(a.at) + ' (text under CC BY-SA 4.0), each with the source it cites. Read that source and use your own words.') : h('p', {class:'dpub-status dpub-missing'}, !a ? 'Not collected yet. Resume to fetch them.' : 'No note has a confirmed source' + (a.reason ? ': ' + a.reason : '') + '.'),
+      list(good.map(n => [h('span', {class:'dpub-k'}, n.heading + ': '), '“' + n.text + '” ', link(n.sourceId + ', ' + n.source, n.url), ' · record confirmed ' + day(n.checkedAt)])),
+      left.length ? h('details', {}, h('summary', {}, left.length + ' more left out, because the cited source isn’t confirmed'), list(left.map(n => ['“' + n.text + '” · ', h('span', {class:'dpub-missing'}, n.source?.check?.reason ? 'Not confirmed: ' + n.source.check.reason : 'Not looked up yet')]))) : null);
+  }
+  // ---- Search words, description and subjects ----
+  function editSeo(change, redraw){
+    const saved = editRun(x => { x.seo = {...W.seoNow(x, library()), ...change(x), at:new Date().toISOString()}; }, false);
+    if(redraw !== false) put($('seoCard'), seoCard(run())); else put($('seoCheck'), seoCheck(run()));
+    renderWeekly(); return saved;
+  }
+  function seoCheck(r){
+    const s = W.seoNow(r, library()), bad = W.seoProblems(s), box = h('input', {type:'checkbox', id:'seo-use', checked:s.use, disabled:!s.use && bad.length > 0, on:{change:e => {
+      const on = e.target.checked;
+      if(editSeo(x => ({use:on, stamp:Q.stamp(x)})) === false && research.dirty()){ note = 'Your check was not saved, so these words are not used: ' + research.why() + '.' + research.hint(); undoStep(); renderResearch(); }
+    }}});
+    return [bad.length ? list(bad, 'dpub-warn') : null, h('label', {class:'dpub-tick'}, box, ' I checked these. Use them when I load the Book plan.')];
+  }
+  function seoCard(r){
+    const s = W.seoNow(r, library()), from = W.seo(r, library()); if(!s) return null;
+    const area = (id, label, key, rows, value, read, hint) => field(label, h('textarea', {id, rows, maxlength:'4000', value, on:{input:e => editSeo(() => ({[key]:read(e.target.value), use:false}), false)}}), hint), lines = v => v.split('\n').map(x => x.trim()).filter(Boolean);
+    return [h('h4', {}, 'Search words and description'), h('p', {class:'dpub-note'}, 'Suggestions from the topic and your outline. How often anyone searches for them isn’t known, because no free official source says so.'),
+      area('seo-words', 'Search words, one per line, up to seven', 'keywords', '7', s.keywords.join('\n'), lines, from.keywords.length ? 'Where they come from: ' + from.keywords.map(k => '“' + k.text + '” is ' + k.basis).join('; ') + '.' : ''),
+      area('seo-subjects', 'Subjects, one per line, up to three', 'categories', '3', s.categories.join('\n'), lines, 'Plain subjects to look for in the store’s own list. The exact category names were not checked.'),
+      area('seo-text', 'Description', 'description', '8', s.description, v => v, 'Built only from your subtitle, angle and chapter names.'), h('div', {id:'seoCheck'}, seoCheck(r))];
+  }
+  // ---- The weekly job from start to finish ----
+  const FORMATS3 = ['ebook', 'pb', 'hc'];
+  function salesNow(){
+    const a = royaltyResult().active, s = royalty.load().stores[royalty.load().market] || {};
+    return FORMATS3.filter(f => a.items[f] && !a.items[f].unavailable).map(f => { const i = a.items[f], price = R.num(s[f]);
+      return {label:FORMAT_NAMES[f] + ', ' + a.name, value:i.unit === null || i.unit === undefined ? '' : R.money(i.unit, a.currency) + ' a sale', inputs:price === null ? '' : 'your price ' + R.money(price, a.currency) + ', Amazon’s ' + (i.rate ? i.rate + '% rate' : 'rates') + ' and cost tables, before your income tax' + (i.check ? '. ' + i.check.replace(/\.$/, '') : ''), problem:i.problem || 'no price entered'}; });
+  }
+  function weeklyNow(r){
+    const b = book.load().run, mine = b && r && b.week === r.week, problems = mine ? B.problems(b) : [], title = r && Q.parseOutline(r.outline.text).title, same = Boolean(title) && S.titleKey(state.pkg.title) === S.titleKey(title);
+    return {run:r, library:library(), planTitle:state.pkg.title, manuscript:Boolean(same && $('pubManuscript')?.value.trim()), ai:aiNow, sales:same ? salesNow() : [], wide:lockedBy(),
+      book:!mine ? {state:'none'} : !approvedFor(b) ? {state:'stale'} : {state:problems.length ? 'writing' : 'done', total:b.chapters.length, left:problems.length, problem:b.problem}};
+  }
+  const GO = {topics:'researchStatus', notes:'res-notes', outline:'res-outline', seo:'seoCard', plan:'res-load', write:'bookCard'}, TAB = {money:'revenue', kindle:'production', wide:'weekly'};
+  const STEP_STATE = {done:'Done', next:'Next', you:'Yours to do', wait:'Later'};
+  function weeklyCard(r){
+    const now = weeklyNow(r), all = W.steps(now), first = all.find(s => s.state === 'you' || s.state === 'next'), facts = W.figures(r, now.sales), of = kind => facts.filter(f => f.kind === kind);
+    return [h('div', {class:'dampy-eyebrow'}, 'This week’s book'), h('h3', {}, 'From topic to files, week of ' + shownWeek), h('p', {class:'dpub-note', id:'weeklyAi'}, W.AI_TEXT[aiNow]),
+      h('ol', {class:'dpub-steps'}, all.map(s => h('li', {class:'dpub-step dpub-step-' + s.state, id:'step-' + s.id, 'aria-current':s === first ? 'step' : null}, h('b', {}, s.label), h('span', {class:'dpub-chip'}, STEP_STATE[s.state]), h('span', {class:'dpub-note'}, s.detail),
+        s === first ? button('Go to this step', () => { if(TAB[s.id]) switchTab(TAB[s.id]); else $(GO[s.id])?.scrollIntoView({behavior:'smooth', block:'center'}); }, {id:'step-go'}) : null))),
+      h('p', {class:'dpub-note'}, 'DAMPY makes files only. It never publishes or uploads anything.'),
+      facts.length ? h('details', {id:'weeklyFacts'}, h('summary', {}, 'What is known about this topic: ' + of('measured').length + ' measured, ' + of('estimated').length + ' estimated, ' + of('unavailable').length + ' unavailable'),
+        h('h4', {}, 'Measured'), list(of('measured').map(f => [h('span', {class:'dpub-k'}, f.label + ': '), f.value + ' · ', link(f.source, f.url), ', ' + f.at])),
+        h('h4', {}, 'Estimated'), list(of('estimated').map(f => [h('span', {class:'dpub-k'}, f.label + ': '), f.value + '. From ' + f.inputs + '.'])),
+        h('h4', {}, 'Unavailable'), list(of('unavailable').map(f => [h('span', {class:'dpub-k'}, f.label + ': '), h('span', {class:'dpub-missing'}, f.reason)]))) : null];
+  }
+  function renderWeekly(){ const host = $('weeklyCard'); if(!host) return; const open = $('weeklyFacts')?.open; put(host, weeklyCard(run())); if(open && $('weeklyFacts')) $('weeklyFacts').open = true; }
+  async function lookForAi(){ const was = aiNow; aiNow = await W.aiState(root.LanguageModel); if(aiNow !== was) renderWeekly(); }
   // ==================== Writing the book ====================
   const approvedFor = b => { const r = research.load().weeks[b.week]; return Boolean(r && Q.isApproved(r) && Q.stamp(r) === b.stamp && !research.moved() && !research.dirty()); };
   function editBook(change, redraw){
@@ -609,7 +729,7 @@
   function startBook(){
     try{
       mustBeSaved(); const r = run(), c = Q.checkOutline(r, library()); if(!Q.isApproved(r) || c.errors.length) throw Error('Approve the outline first. Nothing was written.');
-      const plan = {...c, stamp:Q.stamp(r), topic:r.topics[r.chosen].title, week:r.week}, all = book.load(), lost = B.dropped(plan, all.run), at = 'book' + plan.stamp;
+      const plan = {...c, stamp:Q.stamp(r), topic:r.topics[r.chosen].title, week:r.week, extra:W.chapterNotes(r, library(), c.outline.chapters)}, all = book.load(), lost = B.dropped(plan, all.run), at = 'book' + plan.stamp;
       if(lost.length && armed !== at){ armed = at; note = 'This leaves out drafts that aren’t in the approved outline: ' + lost.join(', ') + '. Download the draft first if you want to keep them. Press again to go ahead.'; return renderResearch(); }
       if(book.dirty() && !book.save()) throw Error('Your latest draft change isn’t saved, so the chapters were not set up again: ' + book.why() + '.' + book.hint());
       all.run = B.start(plan, new Date().toISOString(), all.run); armed = ''; note = '';
@@ -651,6 +771,15 @@
       showToast('The chapters are in Production. Read every page before you publish.'); switchTab('production');
     }catch(e){ note = e.message; renderResearch(); }
   }
+  // Everything a packaging tool needs, as one file on this device. See docs/weekly-assistant/book-package.md.
+  function downloadPackage(){
+    try{
+      const b = book.load().run; if(!b || !approvedFor(b)) throw Error('Approve the outline again first. No package was made.');
+      const r = research.load().weeks[b.week], same = S.titleKey(state.pkg.title) === S.titleKey(b.title);
+      const out = W.toPackage({run:r, library:library(), book:{...b, chapters:b.chapters.map((c, i) => ({...c, status:B.status(c), toCheck:flagsOf(b, i).length}))}, plan:{author:same ? state.pkg.author : ''}, words:W.seoNow(r, library()), language:same ? record().wide.language || '' : '', createdAt:new Date().toISOString()});
+      saveBlob(new Blob([JSON.stringify(out, null, 2)], {type:'application/json'}), out.id + '.json', () => showToast(out.status === 'ready' ? 'Book package saved.' : 'Book package saved as a draft: some chapters aren’t finished.'));
+    }catch(e){ note = e.message; renderResearch(); }
+  }
   const STATUS = {source:'Needs a credible source in the outline', notes:'Needs your notes', todo:'Ready to write', partial:'Partly written', done:'Written'};
   function bookCard(r){
     const b = book.load().run, approved = Q.isApproved(r), stale = b && !approvedFor(b);
@@ -680,29 +809,29 @@
   function typeBook(i, change){
     editBook(change, false);
     const b = book.load().run; if(!b || !$('bookHead')) return;
-    put($('bookHead'), bookHead(b, !approvedFor(b))); say('book-sum-' + i, bookLine(b, i)); put($('book-check-' + i), bookFlags(b, i));
+    renderWeekly(); put($('bookHead'), bookHead(b, !approvedFor(b))); say('book-sum-' + i, bookLine(b, i)); put($('book-check-' + i), bookFlags(b, i));
   }
   function bookHead(b, stale){
     const at = B.next(b), left = B.problems(b);
     return [h('div', {class:'dpub-actions'}, writing ? button('Stop after this part', () => { stopWriting = true; say('bookStatus', 'Stopping…'); }, {id:'book-stop'}) : button(b.chapters.some(c => c.parts.length) ? 'Resume writing' : 'Write with the free AI', writeBook, {id:'book-write', disabled:!at || stale || running, class:'gold-btn dpub-btn'}),
-          button('Download the draft', () => saveBlob(new Blob([bookDraft()], {type:'text/markdown'}), 'book-draft.md', () => showToast('Draft saved.')), {id:'book-download'}), button('Put it in Production', sendBook, {id:'book-send', disabled:Boolean(left.length) || stale || writing})),
+          button('Download the draft', () => saveBlob(new Blob([bookDraft()], {type:'text/markdown'}), 'book-draft.md', () => showToast('Draft saved.')), {id:'book-download'}), button('Download the book package (JSON)', downloadPackage, {id:'book-package', disabled:stale || writing}), button('Put it in Production', sendBook, {id:'book-send', disabled:Boolean(left.length) || stale || writing})),
         h('p', {id:'bookStatus', class:'dpub-status', role:'status'}, writing ? 'Writing. Every finished part is saved.' : b.problem || (at ? 'Next: chapter ' + (at.chapter + 1) + ', ' + B.PARTS[at.part] + '.' : left.length ? left[0] : 'Every chapter is written and checked.'))];
   }
   async function localAi(){
     const r = run(); if(running || writing || !r) return;
-    if(r.outline.text.trim()){ note = 'Clear the outline first, so the built-in AI doesn’t replace it.'; return renderResearch(); }
-    const topic = r.chosen; running = true; note = 'Asking the built-in AI…'; renderResearch();
+    if(r.outline.text.trim() && r.outline.origin !== 'notes'){ note = 'Clear the outline first, so the built-in AI doesn’t replace it.'; return renderResearch(); }
+    const topic = r.chosen, before = r.outline; running = true; note = 'Asking the built-in AI…'; renderResearch();
     try{
-      const answer = await Q.askLocalAi(r, library(), root.LanguageModel);
+      const answer = await Q.askLocalAi(r, library(), root.LanguageModel, W.noteLines(r, library()));
       const x = run();
-      if(!x || x.startedAt !== r.startedAt || x.chosen !== topic || x.outline.text.trim()) note = 'The outline changed meanwhile, so the answer was not used.';
+      if(!x || x.startedAt !== r.startedAt || x.chosen !== topic || x.outline.text !== before.text || x.outline.approval) note = 'The outline changed meanwhile, so the answer was not used.';
       else{ Q.setOutline(x, answer, 'built-in AI'); note = 'The built-in AI drafted this. Check every line before you approve it.' + (research.save() ? '' : ' It isn’t saved yet: ' + research.why() + '.' + research.hint()); }
-    }catch(e){ note = 'No outline was made: ' + e.message + '. Your research is saved, and you can paste or write one instead.'; }
+    }catch(e){ note = 'No outline was made: ' + e.message + '. Your research is saved, and you can use the notes, paste one or write your own.'; }
     running = false; renderResearch();
   }
   function loadPlan(){
     try{
-      mustBeSaved(); const r = run(), plan = Q.bookPlan(r, state.sources), all = research.load(), p = state.pkg, keep = {};
+      mustBeSaved(); const r = run(), plan = Q.bookPlan(r, state.sources), words = W.seoNow(r, library()), all = research.load(), p = state.pkg, keep = {};
       for(const k of ['title', 'subtitle', 'badge', 'chapters', 'keywords', 'categories', 'keywordResearch', 'description']) if(p[k] !== undefined) keep[k] = p[k];
       const added = plan.sources.map((s, i) => ({id:'research-' + Date.now() + '-' + i, ...s}));
       all.undo = {title:plan.pkg.title, pkg:keep, added:added.map(s => s.id)};
@@ -711,9 +840,9 @@
       if(!research.save()){ const why = research.why(), tip = research.hint(); undoStep(); throw Error('The Book plan was not changed, because the way back to it could not be saved: ' + why + '.' + tip); }
       // Keywords, categories and evidence of the earlier book don't describe this one.
       delete p.keywordResearch; delete p.description;
-      Object.assign(p, plan.pkg, {badge:'', keywords:[], categories:[]});
+      Object.assign(p, plan.pkg, {badge:'', keywords:words.use ? words.keywords : [], categories:words.use ? words.categories : []}); if(words.use && words.description) p.description = words.description;
       state.sources.unshift(...added); saveState();
-      showToast('Outline loaded into the Book plan. Add keywords and categories next.'); switchTab('builder');
+      showToast(words.use ? 'Outline, search words and description loaded into the Book plan.' : 'Outline loaded into the Book plan. Add keywords and categories next.'); switchTab('builder');
     }catch(e){ note = e.message; renderResearch(); }
   }
   function undoPlan(){
@@ -736,12 +865,14 @@
     const week = weekNow(), weeks = research.load().weeks; if(!shownWeek || (!weeks[shownWeek] && shownWeek !== week.date)) shownWeek = week.date;
     const r = run(), now = shownWeek === week.date, typed = $('res-area')?.value, auto = research.load().auto;
     const names = [...new Set([week.date, ...Object.keys(weeks)])].sort().reverse();
-    put(host, h('div', {class:'surface-card dpub-card'}, h('div', {class:'dampy-eyebrow'}, 'Free research helper'), h('h3', {}, 'Topics for the week of ' + shownWeek),
+    put(host, h('div', {class:'surface-card dpub-card', id:'weeklyCard'}, weeklyCard(r)), h('div', {class:'surface-card dpub-card'}, h('div', {class:'dampy-eyebrow'}, 'Free research helper'), h('h3', {}, 'Topics for the week of ' + shownWeek),
       h('p', {class:'dpub-note'}, 'Looks up Wikipedia, Wikimedia page views and Open Library, with no account, key or cost. It sends only public subjects, topic names and the public references of those topics. Your titles, manuscript and notes are never sent.'),
       h('p', {class:'dpub-note', id:'res-when'}, auto ? 'Runs by itself once a week, the first time DAMPY is open with a connection (weeks start on Monday, India time). While DAMPY is closed nothing runs, and an unfinished week goes on the next time you open it. This week’s areas: ' + (r?.auto ? r.area : Q.areasFor(week.index).join(', ')) + '.' : 'The weekly run is off. Nothing is looked up until you press a button.'),
       h('label', {class:'dpub-tick'}, h('input', {type:'checkbox', id:'res-auto', checked:auto, on:{change:e => { const on = e.target.checked; research.load().auto = on; note = '';
         if(!research.save()){ note = 'The weekly switch was not changed: ' + research.why() + '.' + research.hint(); undoStep(); }
         renderResearch(); if(on && !note) void autoWeek(); }}}), ' Find topics by itself every week'),
+      !r && now ? h('div', {class:'dpub-actions'}, button('Find this week’s topics', () => measure(false, week.date, {create:true}), {id:'res-find', disabled:running, class:'gold-btn dpub-btn'})) : null,
+      auto && !r && W.due(research.load(), week.date, Date.now()).reason === 'clock' ? h('p', {class:'dpub-status dpub-missing', id:'res-clock'}, 'The newest saved week is later than this device’s date, so the weekly run is waiting. Check the clock, or press the button above.') : null,
       names.length > 1 ? field('Week', select(names.map(w => [w, w + (w === week.date ? ' (this week)' : '')]), shownWeek, e => { shownWeek = e.target.value; note = ''; armed = ''; renderResearch(); }, {id:'res-week', disabled:running})) : null,
       now ? field('Your own subject (optional)', h('input', {type:'text', id:'res-area', maxlength:'120', autocomplete:'off', value:typed ?? (r && !r.auto ? r.area : '')}), 'Leave it blank to use the weekly run. Type a public subject, not your own title or text.') : null,
       h('div', {class:'dpub-actions'}, now && button('Look up my own subject', () => measure(true), {id:'res-start', disabled:running, class:'gold-btn dpub-btn'}), r && Q.pending(r) ? button('Resume and fetch what’s missing', () => measure(false), {id:'res-resume', disabled:running}) : null),
@@ -753,10 +884,12 @@
   }
 
   function init(){
-    renderNotice(); renderResearch();
-    const wake = () => { if(!document.hidden){ renderNotice(); void autoWeek(); } };
+    renderNotice(); renderResearch(); void lookForAi();
+    const wake = () => { if(!document.hidden){ renderNotice(); void lookForAi(); void autoWeek(); } };
+    // Another window saved a step of the same job.
+    root.addEventListener('storage', e => { if(e.key === 'dampy_research_v1' && !running && !research.dirty()) renderResearch(); });
     document.addEventListener('visibilitychange', wake); root.addEventListener('online', wake);
     root.setInterval(wake, 1800000); void autoWeek();
   }
-  root.DampyPublishing = {init, renderRoyalty, royaltyBanner, royaltyCsv, royaltySummary, renderSelect, renderNotice, renderResearch, buildStorePackage, measure, autoWeek, loadPlan, downloadBrief, startBook, writeBook, sendBook};
+  root.DampyPublishing = {init, renderRoyalty, royaltyBanner, royaltyCsv, royaltySummary, renderSelect, renderNotice, renderResearch, buildStorePackage, measure, autoWeek, loadPlan, downloadBrief, startBook, writeBook, sendBook, downloadPackage, runDue, dueStatus, lastRun};
 })(window);

@@ -142,7 +142,7 @@
 
   // printPrice: the cheapest print list price in the same currency, without tax. printTax: the tax rate
   // added to it for the customer, or null when it isn't known. printUnsure: it may include tax.
-  function ebook({store, price, vatPct = null, fileMb, option = 'auto', select = false, publicDomain = false, printPrice = null, printTax = null, printUnsure = false}){
+  function ebook({store, price, vatPct = null, fileMb, option = 'auto', select = false, selectEstimated = false, publicDomain = false, printPrice = null, printTax = null, printUnsure = false}){
     const t = EBOOK[store], cur = STORES[store].currency;
     if(!t) return {unit:null, problem:'Amazon’s price page has no eBook table for ' + STORES[store].name + '.', unavailable:true};
     if(price === null) return {unit:null};
@@ -165,9 +165,10 @@
     let doubt70 = '';
     let why70 = publicDomain ? 'public domain books get 35% only'
       : !fits70(price) && (inside || !fits70(bare)) ? 'the 70% price range here is ' + money(t.min70, cur) + ' to ' + money(t.max70, cur)
-      : t.selectFor70 && !select ? 'in this store 70% needs a current KDP Select enrollment, and the Pipeline tab doesn’t confirm one'
+      : t.selectFor70 && !select && !selectEstimated ? 'in this store 70% needs a current KDP Select enrollment, and the Pipeline tab doesn’t confirm one'
       : null;
     if(!why70 && !inside && fits70(price) !== fits70(bare)) doubt70 = 'this price is in the 70% range only with or only without tax, and which one counts here isn’t confirmed';
+    if(!why70 && t.selectFor70 && !select) doubt70 = doubt70 || 'in this store it needs a current KDP Select enrollment, and the end date in your tracker is an estimate. Confirm the date that KDP shows in the Pipeline tab';
     // DAMPY's own cautious check of the 20% rule: it passes only if it passes with tax and without tax.
     // An unknown print tax rate matters only where the eBook with tax isn't already 20% below print without.
     if(!why70 && printPrice !== null){
@@ -267,8 +268,8 @@
   const unsureEbook = (x, code) => Boolean(EBOOK_TAX[code]) && num(x.ebook) !== null && x.ebookTax !== 'yes' && !num(x.vat);
   const hasSales = s => SCENARIOS.some(k => FORMATS.some(f => num(s.sales?.[k]?.[f]) !== null));
 
-  // book: {pages, trim, selectActive, selectConfirmed}; selectConfirmed is true only when the KDP Select
-  // record shows a current term, which 70% needs in some stores. costs: {ads, other, startup} in the planning currency.
+  // book: {pages, trim, selectActive, selectConfirmed, selectEstimated}; selectConfirmed is true only when the
+  // end date of a current term was copied from KDP or confirmed there, which 70% needs in some stores. costs: {ads, other, startup} in the planning currency.
   function estimate(state, book, costs = {}, cuts = PRINT_CUT){
     const select = state.select === 'yes' || (state.select !== 'no' && Boolean(book.selectActive));
     const pages = num(state.pages) ?? num(book.pages), trim = state.trim || book.trim || 'regular';
@@ -291,7 +292,7 @@
       // The payout per page changes every month, so low and high can have their own rate.
       const kenp = {base:num(x.kenpRate), low:num(x.kenpLow) ?? num(x.kenpRate), high:num(x.kenpHigh) ?? num(x.kenpRate)};
       const items = {
-        ebook: unsureEbook(x, code) ? {unit:null, missing:true, ask:true, problem:'This saved price may leave out the ' + EBOOK_TAX[code] + '. Confirm that it includes it, or type it again.'} : ebook({store:code, price:num(x.ebook), vatPct:num(x.vat), fileMb:num(state.fileMb), option:state.option, select:EBOOK[code]?.selectFor70 ? select && Boolean(book.selectConfirmed) : select, publicDomain:state.publicDomain,
+        ebook: unsureEbook(x, code) ? {unit:null, missing:true, ask:true, problem:'This saved price may leave out the ' + EBOOK_TAX[code] + '. Confirm that it includes it, or type it again.'} : ebook({store:code, price:num(x.ebook), vatPct:num(x.vat), fileMb:num(state.fileMb), option:state.option, select:EBOOK[code]?.selectFor70 ? select && Boolean(book.selectConfirmed) : select, selectEstimated:select && Boolean(book.selectEstimated), publicDomain:state.publicDomain,
           printPrice:paper.length ? Math.min(...paper.map(k => num(x[k]))) : null, printTax:num(x.printVat), printUnsure:paper.some(k => unsure(x, k, code))}),
         kenp: !select ? {unit:null, problem:'Counted only while the eBook is in KDP Select.'}
           : kenp.base === null ? {unit:null, missing:true, problem:'Enter your payout per page read for this store.'} : {unit:kenp.base, range:kenp},
@@ -319,6 +320,7 @@
         const names = {ebook:'Kindle sales', kenp:'pages read', pb:'paperback sales', hc:'hardcover sales'};
         const kindle = SCENARIOS.some(k => scenarios[k].by.ebook) && items.ebook.check;
         if(kindle) missing.push(STORES[code].name + ' Kindle eBook: ' + kindle);
+        if(book.selectEstimated && SCENARIOS.some(k => scenarios[k].by.kenp)) missing.push(STORES[code].name + ' pages read are counted on an estimated KDP Select term. Confirm its end date in the Pipeline tab.');
         const left = new Set(SCENARIOS.flatMap(k => scenarios[k].left));
         left.forEach(f => missing.push(STORES[code].name + ' ' + names[f] + ' are not counted: ' + (items[f].problem || 'enter a price.')));
         if(fx === null) missing.push(STORES[code].name + ' is not in the ' + state.planning + ' total: enter an exchange rate.');
