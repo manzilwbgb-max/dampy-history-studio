@@ -2,7 +2,7 @@
 .dpub-stack{display:grid;gap:16px;}
 .dpub-stack>*{min-width:0;}
 .dpub-card{padding:18px;display:grid;gap:12px;}
-.dpub-card h3{margin:0;font-size:18px;font-weight:800;color:#fff;overflow-wrap:anywhere;}
+.dpub-card h3{margin:0;font-size:18px;font-weight:800;color:#fff;overflow-wrap:anywhere;text-wrap:balance;}
 .dpub-card h4{margin:8px 0 0;font-size:14px;font-weight:750;color:#e6bc79;}
 .dpub-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;align-items:start;}
 .dpub-field{display:block;font-size:13px;color:#cdd9d7;}
@@ -26,7 +26,7 @@
 .dpub-actions button{min-height:44px;padding:9px 14px;border-radius:10px;font-size:14px;}
 .dpub-actions button:disabled{opacity:.45;cursor:not-allowed;}
 .dpub-scroll{overflow-x:auto;}
-.dpub-table{width:100%;border-collapse:collapse;font-size:13px;}
+.dpub-table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;}
 .dpub-table th,.dpub-table td{padding:7px 6px;text-align:left;border-bottom:1px solid #304044;color:#e8efed;font-weight:500;}
 .dpub-table thead th{color:#a4b3b5;}
 .dpub-total th,.dpub-total td{font-weight:800;color:#e6bc79;}
