@@ -440,9 +440,101 @@ PY
   run_offline_phase aplus-picker -e dampyAplusNames "$aplus_names" -e dampyAplusSha256s "$aplus_hashes"
   adb shell -n am force-stop com.dampy.history
   run_offline_phase aplus-picker-reopen -e dampyAplusSha256s "$aplus_hashes"
+  reordered_remote="$(adb shell -n find /sdcard/Download /sdcard/Documents -type f -name "dampy-aplus-reordered-kdp-review.zip" 2>/dev/null | tr -d '\r' | head -n 1 || true)"
+  test -n "$reordered_remote" || { echo "FAIL: DocumentsUI did not persist dampy-aplus-reordered-kdp-review.zip" >&2; adb shell -n ls -la /sdcard/Download /sdcard/Documents >&2 || true; capture_failure; exit 1; }
+  adb pull "$reordered_remote" "$out/dampy-aplus-reordered-kdp-review.zip"
+  python3 - "$out" <<'PY'
+import hashlib, json, re, subprocess, sys, tempfile
+from pathlib import Path
+from zipfile import ZipFile
+
+PALETTE = [
+    (200, 50, 50), (220, 120, 30), (210, 190, 40), (60, 170, 70),
+    (30, 160, 160), (40, 100, 210), (110, 60, 200), (190, 50, 160),
+    (120, 70, 40), (60, 90, 120), (180, 110, 120), (50, 120, 80),
+]
+
+out = Path(sys.argv[1])
+picker_log = (out / "aplus-picker-logcat.txt").read_text(errors="replace")
+reopen_log = (out / "aplus-picker-reopen-logcat.txt").read_text(errors="replace")
+m = re.search(r"APLUS_REORDER deliveredFixtureOrder=(\[[^\]]+\]) chosenFixtureOrder=(\[[^\]]+\])", picker_log)
+assert m, f"Missing APLUS_REORDER log line in {out / 'aplus-picker-logcat.txt'}"
+delivered_order = json.loads(m.group(1))
+chosen_order = json.loads(m.group(2))
+assert len(chosen_order) == 12 and set(chosen_order) == set(range(12)), f"Invalid chosen order: {chosen_order}"
+assert chosen_order != delivered_order, f"Chosen order must differ from delivered order: {chosen_order}"
+m_exp = re.search(r"APLUS_REORDER_EXPORTED chosenFixtureOrder=(\[[^\]]+\])", reopen_log)
+assert m_exp, f"Missing APLUS_REORDER_EXPORTED log line in {out / 'aplus-picker-reopen-logcat.txt'}"
+exported_order = json.loads(m_exp.group(1))
+assert exported_order == chosen_order, f"Exported order {exported_order} != chosen order {chosen_order}"
+
+bundle = out / "dampy-aplus-reordered-kdp-review.zip"
+def decode_sample_rgb(jpg_bytes):
+    try:
+        from PIL import Image
+        from io import BytesIO
+        im = Image.open(BytesIO(jpg_bytes)).convert("RGB")
+        # Sample clean background area away from dark border (4 blocks=32px) and bars (by 14..37 -> y 112..296).
+        pts = [(64, 64), (240, 64), (416, 64), (64, 312), (416, 312)]
+        return tuple(round(sum(im.getpixel(p)[c] for p in pts) / len(pts)) for c in range(3))
+    except ImportError:
+        with tempfile.TemporaryDirectory() as td:
+            jp = Path(td) / "s.jpg"
+            jp.write_bytes(jpg_bytes)
+            jv = Path(td) / "SampleRgb.java"
+            jv.write_text(
+                "import javax.imageio.ImageIO;import java.awt.image.BufferedImage;import java.io.File;"
+                "public class SampleRgb{public static void main(String[] a)throws Exception{"
+                "BufferedImage im=ImageIO.read(new File(a[0]));"
+                "int[][] pts={{64,64},{240,64},{416,64},{64,312},{416,312}};"
+                "long r=0,g=0,b=0;for(int[] p:pts){int rgb=im.getRGB(p[0],p[1]);r+=(rgb>>16)&255;g+=(rgb>>8)&255;b+=rgb&255;}"
+                "System.out.println((r/5)+\",\"+(g/5)+\",\"+(b/5));}}"
+            )
+            res = subprocess.check_output(["java", str(jv), str(jp)], text=True).strip()
+            return tuple(int(x) for x in res.split(","))
+
+def nearest_palette_index(rgb):
+    return min(range(len(PALETTE)), key=lambda idx: sum((rgb[c] - PALETTE[idx][c]) ** 2 for c in range(3)))
+
+with ZipFile(bundle) as z:
+    assert z.testzip() is None, "CRC error in dampy-aplus-reordered-kdp-review.zip"
+    assert len(z.namelist()) == len(set(z.namelist())), "Duplicate entries in reordered ZIP"
+    manifest_name = "00_START_HERE/FILE_MANIFEST.json"
+    manifest = json.loads(z.read(manifest_name))
+    assert manifest["schema"] == "DAMPY_STORY_REVIEW_V1" and manifest["amazonSubmitted"] is False
+    assert {x["path"] for x in manifest["entries"]} == set(z.namelist()) - {manifest_name}
+    for entry in manifest["entries"]:
+        raw = z.read(entry["path"])
+        assert len(raw) == entry["bytes"] and hashlib.sha256(raw).hexdigest() == entry["sha256"], f"Hash mismatch: {entry['path']}"
+
+    specs = json.loads(z.read("04_A_PLUS/Image_Specs_and_Alt_Text.json"))
+    assert len(specs) == 12, f"Expected 12 A+ specs, got {len(specs)}"
+    guide = z.read("04_A_PLUS/Module_Upload_Guide.txt").decode("utf-8")
+    seen_imgs = set()
+    pixel_order = []
+    for i, spec in enumerate(specs):
+        fx = chosen_order[i]
+        expect_file = f"Module_{1 + i // 3}_Image_{i + 1}.jpg"
+        assert spec["order"] == i + 1, f"Spec order mismatch at {i}: {spec}"
+        assert spec["file"] == expect_file, f"Spec file mismatch at {i}: {spec}"
+        assert spec["module"] == 1 + i // 3, f"Spec module mismatch at {i}: {spec}"
+        assert spec["alt"] == f"Reordered A+ slot {i + 1} fixture {fx}", f"Spec alt mismatch at {i}: {spec}"
+        assert f"#{i + 1} · Module {1 + i // 3} · " in guide, f"Missing #{i + 1} guide line"
+        raw = z.read("04_A_PLUS/" + expect_file)
+        assert len(raw) == spec["bytes"] and len(raw) < 2_000_000 and raw.startswith(b"\xff\xd8")
+        rgb = decode_sample_rgb(raw)
+        matched_fx = nearest_palette_index(rgb)
+        dist = sum((rgb[c] - PALETTE[fx][c]) ** 2 for c in range(3)) ** 0.5
+        assert matched_fx == fx and dist < 25.0, f"Slot {i+1} pixel mismatch: got rgb={rgb} (nearest={matched_fx}, dist={dist:.1f}), expected fx={fx} {PALETTE[fx]}"
+        pixel_order.append(matched_fx)
+        seen_imgs.add(hashlib.sha256(raw).digest())
+    assert len(seen_imgs) == 12, "Duplicate exported A+ images in reordered ZIP"
+    assert pixel_order == chosen_order, f"ZIP pixel order {pixel_order} != chosen {chosen_order}"
+print(f"PASS: Exported ZIP dampy-aplus-reordered-kdp-review.zip verified 12/12 reordered A+ pixels match chosen order {chosen_order} (delivered was {delivered_order}).")
+PY
   adb shell -n "rm -f /sdcard/Pictures/dampy-aplus-*.jpg" >/dev/null 2>&1 || true
   adb shell -n "content delete --uri content://media/external/images/media --where \"_display_name LIKE 'dampy-aplus-%.jpg'\"" >/dev/null 2>&1 || true
-  echo "PASS: Real system picker selected 12 distinct A+ images and persisted the exact delivered order cleanly across restart."
+  echo "PASS: Real system picker selected 12 distinct A+ images, accessible Move up/down reordered them, and the chosen order survived cold restart and ZIP export."
 else
   echo "NOTICE: RUN_UPLOAD_PICKER_PHASE is not set to 1; real onShowFileChooser DocumentsUI upload-picker test was not run."
 fi

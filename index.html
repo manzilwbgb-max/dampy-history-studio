@@ -288,6 +288,32 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
 .text-slate-500{color:#9fb0bd!important;}
 .skip-link{position:fixed;left:12px;top:-80px;z-index:100;background:#f4ca82;color:#0a171b;font-weight:700;padding:10px 14px;border-radius:10px;text-decoration:none;}
 .skip-link:focus{top:12px;}
+.dampy-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;}
+.dampy-workflow-rail{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px;border:1px solid #304447;border-radius:12px;background:#101b1e;}
+.dampy-workflow-rail span{font-size:11px;color:#b2c2c3;margin-right:auto;}
+.dampy-workflow-rail button{min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid #3a4b4e;background:#1c292d;color:#dce6e4;font-size:12px;font-weight:600;}
+.dampy-workflow-rail button:hover{background:#263b3c;border-color:#72978c;}
+.dampy-aplus-note{font-size:12px;line-height:1.5;color:#eacb94;background:#20231b;border:1px solid #594e34;border-radius:10px;padding:10px 12px;}
+.dampy-aplus-strip{display:flex;gap:8px;overflow-x:auto;padding:8px 2px 10px;-webkit-overflow-scrolling:touch;scrollbar-width:thin;}
+.dampy-aplus-chip{flex:0 0 auto;width:72px;min-height:44px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:5px;border-radius:10px;border:1px solid #3a4b4e;background:#0e181c;color:#f4f1e9;text-align:center;}
+.dampy-aplus-chip:hover,.dampy-aplus-chip:focus-visible{border-color:#f4ca82;background:#1c292d;}
+.dampy-aplus-chip img{width:60px;height:45px;object-fit:cover;border-radius:6px;display:block;}
+.dampy-aplus-chip-meta{display:flex;width:100%;justify-content:space-between;align-items:center;font-size:10px;font-weight:700;line-height:1;}
+.dampy-aplus-chip-num{color:#f4ca82;}
+.dampy-aplus-chip-mod{font-size:10px;font-weight:700;color:#8ee3d2;background:#14282c;border:1px solid #304447;border-radius:6px;padding:2px 6px;}
+.dampy-aplus-card{transition:border-color .15s ease,opacity .15s ease;}
+.dampy-aplus-card.dragging{opacity:.55;border-color:#f4ca82!important;}
+.dampy-aplus-card.drag-over{border-color:#8ee3d2!important;box-shadow:0 0 0 2px rgba(142,227,210,.35)!important;}
+.dampy-aplus-card-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+.dampy-aplus-badge{font-size:11px;font-weight:750;color:#0a171b;background:#f4ca82;border-radius:999px;padding:3px 9px;line-height:1.2;}
+.dampy-aplus-handle{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;min-width:34px;min-height:34px;border-radius:8px;border:1px dashed #4a5e61;color:#b2c2c3;cursor:grab;user-select:none;font-size:13px;}
+.dampy-aplus-handle:active{cursor:grabbing;}
+.dampy-aplus-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+.dampy-aplus-btn{min-height:44px;min-width:44px;padding:8px 10px;border-radius:9px;border:1px solid #3a4b4e;background:#1c292d;color:#dce6e4;font-size:12px;font-weight:650;cursor:pointer;}
+.dampy-aplus-btn:hover:not(:disabled){background:#263b3c;border-color:#f4ca82;color:#fff6df;}
+.dampy-aplus-btn:disabled{opacity:.42;cursor:not-allowed;}
+.dampy-aplus-remove{min-height:44px;min-width:44px;padding:8px 12px;border-radius:9px;border:1px solid #6b333d;background:#26161a;color:#fda4af;font-size:12px;font-weight:650;width:100%;cursor:pointer;}
+.dampy-aplus-remove:hover{background:#3a1d24;border-color:#fb7185;}
 @media(max-width:800px){
 .dampy-title{line-height:1.17;}
 .dampy-main input,.dampy-main select,.dampy-main textarea{font-size:16px;}
@@ -1022,7 +1048,14 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         </div>
         <button type="button" id="pubLegacyUndo" class="hidden dampy-outline rounded-xl px-4 py-2 text-sm font-bold">Undo restore</button>
       </div>
-      <div class="dampy-checks" aria-live="polite"><div class="dampy-check"><b>Manuscript</b><span id="dampyManuscriptStatus">Not added</span></div><div class="dampy-check"><b>Illustrations</b><span id="dampyPlateStatus">0 / 60 imported</span></div><div class="dampy-check"><b>Publication status</b><span>Manual validation required</span></div></div><div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div class="dampy-checks" aria-live="polite"><div class="dampy-check"><b>Manuscript</b><span id="dampyManuscriptStatus">Not added</span></div><div class="dampy-check"><b>Illustrations</b><span id="dampyPlateStatus">0 / 60 imported</span></div><div class="dampy-check"><b>Publication status</b><span>Manual validation required</span></div></div>
+      <div class="dampy-workflow-rail" role="group" aria-label="Publishing workflow shortcuts">
+        <span>Aligned Studio tools (keep offline edits saved before switching):</span>
+        <button type="button" data-dampy-go="trends">Weekly Research</button>
+        <button type="button" data-dampy-go="revenue">Royalty Estimator</button>
+        <button type="button" data-dampy-go="weekly">90-Day Pipeline</button>
+      </div>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div class="surface-card rounded-xl p-4 space-y-3">
           <h3 class="font-bold text-amber-200">1. Manuscript for Kindle EPUB</h3>
           <label for="pubManuscript" class="block text-xs text-slate-400">Book body / manuscript text</label>
@@ -1092,6 +1125,10 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         <label for="pubAplusUpload" class="block text-xs text-slate-300">Upload A+ module artwork (JPG or PNG)</label>
         <input id="pubAplusUpload" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" multiple class="w-full text-xs text-slate-300"/>
         <p class="text-xs text-slate-300">Choose a layout, module number and descriptive alt text for every image. Review exports use RGB JPEG under 2 MB.</p>
+        <p class="dampy-aplus-note">Android’s photo picker may return images in library order instead of tap order. Use <strong>Move up</strong> / <strong>Move down</strong> (or drag the ⋮⋮ handle) to set the exact export order (#1–#N). Reordering clears review checks and saves automatically offline.</p>
+        <div id="pubAplusOrderStatus" class="text-xs text-slate-300" aria-live="polite">0 A+ images · Export order matches #1–#N below</div>
+        <div id="pubAplusOrderPreview" class="dampy-aplus-strip hidden" role="group" aria-label="Numbered A+ export order preview"></div>
+        <div id="pubAplusAnnounce" class="dampy-sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
         <div id="pubAplusList" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
         <label for="pubAplusCopy" class="block text-xs text-slate-300">A+ module headlines, captions, and comparison-table copy</label>
         <textarea id="pubAplusCopy" rows="3" class="w-full rounded-lg bg-slate-950 border border-slate-700 p-3 text-sm text-white" placeholder="Write A+ module headlines, image captions and comparison-table copy..."></textarea>
@@ -3829,14 +3866,144 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       overlay:['Image & Text Overlay',970,300,1,1],left:['Single Left Image',600,180,1,1],
       three:['Three Images and Text',300,300,3,3],compare:['Comparison Chart',150,300,1,5]
     };
-    function pubRenderAplus(){
-      const el=document.getElementById('pubAplusList');if(!el)return;
-      el.innerHTML=pubAplusAssets.map((a,i)=>'<div class="surface-card p-2 space-y-2 min-w-0"><img src="'+a.data+'" alt="A+ image '+(i+1)+'" class="w-full rounded-lg"/><div class="text-xs break-words">'+pubEsc(a.name)+'</div><label class="text-xs block">Layout<select class="p-1 block w-full" data-aplus="layout" data-id="'+i+'"><option value="">Choose layout</option>'+Object.entries(pubAplusSpecs).map(([k,s])=>'<option value="'+k+'">'+s[0]+'</option>').join('')+'</select></label><label class="text-xs block">Module (1–5)<input type="number" min="1" max="5" class="p-1 block w-full" data-aplus="module" data-id="'+i+'"/></label><label class="text-xs block">Descriptive alt text<input maxlength="180" class="p-1 block w-full" data-aplus="alt" data-id="'+i+'"/></label><button type="button" class="text-rose-300" data-remove-aplus="'+i+'">Remove</button></div>').join('');
-      el.querySelectorAll('[data-aplus]').forEach(node=>{
-        const a=pubAplusAssets[Number(node.dataset.id)],k=node.dataset.aplus;
-        node.value=a[k]??(k==='module'?'1':'');node.addEventListener('input',()=>{a[k]=node.value;pubMarkAplusDirty();});
+    let pubAplusDragIndex=-1;
+    function pubAnnounceAplus(message){
+      const live=document.getElementById('pubAplusAnnounce');
+      if(live)live.textContent=message;
+    }
+    function pubRenderAplusPreview(){
+      const status=document.getElementById('pubAplusOrderStatus');
+      const strip=document.getElementById('pubAplusOrderPreview');
+      const n=pubAplusAssets.length;
+      if(status){
+        status.textContent=n
+          ? n+' A+ image'+(n===1?'':'s')+' · Export order #1–#'+n+' (move cards to adjust; autosaves offline)'
+          : '0 A+ images · Export order matches #1–#N below';
+      }
+      if(!strip)return;
+      if(!n){strip.innerHTML='';strip.classList.add('hidden');return;}
+      strip.classList.remove('hidden');
+      strip.innerHTML=pubAplusAssets.map((a,i)=>{
+        const mod=String(a.module??'1')||'1';
+        return '<button type="button" class="dampy-aplus-chip" data-jump-aplus="'+i+'" data-preview-order="'+(i+1)+'" data-preview-name="'+pubEsc(a.name)+'" aria-label="Jump to position '+(i+1)+' of '+n+': '+pubEsc(a.name)+', module '+pubEsc(mod)+'"><img src="'+a.data+'" alt=""/><span class="dampy-aplus-chip-meta"><span class="dampy-aplus-chip-num">#'+(i+1)+'</span><span data-preview-mod="'+i+'">M'+pubEsc(mod)+'</span></span></button>';
+      }).join('');
+      strip.querySelectorAll('[data-jump-aplus]').forEach(btn=>{
+        btn.addEventListener('click',()=>{
+          const card=document.getElementById('aplus-card-'+btn.dataset.jumpAplus);
+          if(card){
+            if(card.scrollIntoView)card.scrollIntoView({behavior:'smooth',block:'nearest'});
+            const target=card.querySelector('[data-move-aplus-up]:not(:disabled),[data-move-aplus-down]:not(:disabled),[data-aplus="layout"]');
+            if(target)target.focus();
+          }
+        });
       });
-      el.querySelectorAll('[data-remove-aplus]').forEach(b=>b.addEventListener('click',()=>{pubAplusAssets.splice(Number(b.dataset.removeAplus),1);pubRenderAplus();pubMarkAplusDirty();}));
+    }
+    function pubMoveAplus(fromIndex,toIndex,focusDir){
+      const n=pubAplusAssets.length;
+      if(!Number.isInteger(fromIndex)||!Number.isInteger(toIndex)||fromIndex<0||fromIndex>=n||toIndex<0||toIndex>=n||fromIndex===toIndex)return false;
+      const [moved]=pubAplusAssets.splice(fromIndex,1);
+      pubAplusAssets.splice(toIndex,0,moved);
+      pubRenderAplus();
+      pubMarkAplusDirty();
+      pubAnnounceAplus('Moved '+moved.name+' to position '+(toIndex+1)+' of '+n+'.');
+      const el=document.getElementById('pubAplusList');
+      if(el){
+        const preferred=focusDir==='down'
+          ? el.querySelector('[data-move-aplus-down="'+toIndex+'"]:not(:disabled)')||el.querySelector('[data-move-aplus-up="'+toIndex+'"]:not(:disabled)')
+          : el.querySelector('[data-move-aplus-up="'+toIndex+'"]:not(:disabled)')||el.querySelector('[data-move-aplus-down="'+toIndex+'"]:not(:disabled)');
+        if(preferred)preferred.focus();
+      }
+      return true;
+    }
+    function pubRenderAplus(){
+      const el=document.getElementById('pubAplusList');
+      pubRenderAplusPreview();
+      if(!el)return;
+      const n=pubAplusAssets.length;
+      el.innerHTML=pubAplusAssets.map((a,i)=>{
+        const mod=String(a.module??'1')||'1';
+        const escName=pubEsc(a.name);
+        return '<div id="aplus-card-'+i+'" class="surface-card dampy-aplus-card p-2 space-y-2 min-w-0" data-aplus-card="'+i+'" data-aplus-order="'+(i+1)+'" data-aplus-name="'+escName+'">'
+          +'<div class="dampy-aplus-card-head">'
+          +'<span class="dampy-aplus-badge">#'+(i+1)+' of '+n+'</span>'
+          +'<span class="dampy-aplus-chip-mod" data-aplus-mod-badge="'+i+'">M'+pubEsc(mod)+'</span>'
+          +'<span class="dampy-aplus-handle" draggable="true" data-aplus-drag="'+i+'" title="Drag to reorder" aria-hidden="true">⋮⋮</span>'
+          +'</div>'
+          +'<img src="'+a.data+'" alt="A+ image '+(i+1)+' of '+n+': '+escName+'" class="w-full rounded-lg"/>'
+          +'<div class="text-xs break-words">'+escName+'</div>'
+          +'<div class="dampy-aplus-actions" role="group" aria-label="Reorder '+escName+' (position '+(i+1)+' of '+n+')">'
+          +'<button type="button" class="dampy-aplus-btn" data-move-aplus-up="'+i+'" aria-label="Move '+escName+' up from position '+(i+1)+' to '+i+'"'+(i===0?' disabled':'')+'>↑ Move up</button>'
+          +'<button type="button" class="dampy-aplus-btn" data-move-aplus-down="'+i+'" aria-label="Move '+escName+' down from position '+(i+1)+' to '+(i+2)+'"'+(i===n-1?' disabled':'')+'>↓ Move down</button>'
+          +'</div>'
+          +'<label class="text-xs block">Layout<select class="p-1 block w-full" data-aplus="layout" data-id="'+i+'"><option value="">Choose layout</option>'+Object.entries(pubAplusSpecs).map(([k,s])=>'<option value="'+k+'">'+s[0]+'</option>').join('')+'</select></label>'
+          +'<label class="text-xs block">Module (1–5)<input type="number" min="1" max="5" class="p-1 block w-full" data-aplus="module" data-id="'+i+'"/></label>'
+          +'<label class="text-xs block">Descriptive alt text<input maxlength="180" class="p-1 block w-full" data-aplus="alt" data-id="'+i+'"/></label>'
+          +'<button type="button" class="dampy-aplus-remove" data-remove-aplus="'+i+'" aria-label="Remove '+escName+' from position '+(i+1)+'">Remove</button>'
+          +'</div>';
+      }).join('');
+      el.querySelectorAll('[data-aplus]').forEach(node=>{
+        const idx=Number(node.dataset.id),a=pubAplusAssets[idx],k=node.dataset.aplus;
+        node.value=a[k]??(k==='module'?'1':'');
+        node.addEventListener('input',()=>{
+          a[k]=node.value;
+          if(k==='module'){
+            const modText='M'+(String(node.value||'1')||'1');
+            const badge=el.querySelector('[data-aplus-mod-badge="'+idx+'"]');
+            const prevBadge=document.querySelector('[data-preview-mod="'+idx+'"]');
+            if(badge)badge.textContent=modText;
+            if(prevBadge)prevBadge.textContent=modText;
+          }
+          pubMarkAplusDirty();
+        });
+      });
+      el.querySelectorAll('[data-move-aplus-up]').forEach(b=>{
+        const idx=Number(b.dataset.moveAplusUp);
+        b.addEventListener('click',()=>pubMoveAplus(idx,idx-1,'up'));
+        b.addEventListener('keydown',e=>{if(e.altKey&&e.key==='ArrowUp'){e.preventDefault();pubMoveAplus(idx,idx-1,'up');}else if(e.altKey&&e.key==='ArrowDown'){e.preventDefault();pubMoveAplus(idx,idx+1,'down');}});
+      });
+      el.querySelectorAll('[data-move-aplus-down]').forEach(b=>{
+        const idx=Number(b.dataset.moveAplusDown);
+        b.addEventListener('click',()=>pubMoveAplus(idx,idx+1,'down'));
+        b.addEventListener('keydown',e=>{if(e.altKey&&e.key==='ArrowUp'){e.preventDefault();pubMoveAplus(idx,idx-1,'up');}else if(e.altKey&&e.key==='ArrowDown'){e.preventDefault();pubMoveAplus(idx,idx+1,'down');}});
+      });
+      el.querySelectorAll('[data-aplus-drag]').forEach(handle=>{
+        const idx=Number(handle.dataset.aplusDrag);
+        handle.addEventListener('dragstart',e=>{
+          pubAplusDragIndex=idx;
+          const card=handle.closest('[data-aplus-card]');
+          if(card)card.classList.add('dragging');
+          if(e.dataTransfer){e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',String(idx));}
+        });
+        handle.addEventListener('dragend',()=>{
+          pubAplusDragIndex=-1;
+          el.querySelectorAll('.dragging,.drag-over').forEach(c=>c.classList.remove('dragging','drag-over'));
+        });
+      });
+      el.querySelectorAll('[data-aplus-card]').forEach(card=>{
+        const idx=Number(card.dataset.aplusCard);
+        card.addEventListener('dragover',e=>{
+          if(pubAplusDragIndex<0||pubAplusDragIndex===idx)return;
+          e.preventDefault();
+          if(e.dataTransfer)e.dataTransfer.dropEffect='move';
+          card.classList.add('drag-over');
+        });
+        card.addEventListener('dragleave',()=>card.classList.remove('drag-over'));
+        card.addEventListener('drop',e=>{
+          e.preventDefault();
+          card.classList.remove('drag-over');
+          const raw=e.dataTransfer?e.dataTransfer.getData('text/plain'):'';
+          const from=raw!==''?Number(raw):pubAplusDragIndex;
+          pubAplusDragIndex=-1;
+          pubMoveAplus(from,idx,'up');
+        });
+      });
+      el.querySelectorAll('[data-remove-aplus]').forEach(b=>b.addEventListener('click',()=>{
+        const idx=Number(b.dataset.removeAplus);
+        const removed=pubAplusAssets.splice(idx,1)[0];
+        pubRenderAplus();
+        pubMarkAplusDirty();
+        if(removed)pubAnnounceAplus('Removed '+removed.name+'. '+pubAplusAssets.length+' A+ image'+(pubAplusAssets.length===1?'':'s')+' remaining.');
+      }));
     }
     async function pubPrepareAplus(copy){
       if(pubPendingDraftImages)throw Error('Wait for cover and A+ images to finish loading, then export again.');
@@ -3864,7 +4031,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
           if(jpg&&jpg.size<2000000)break;
         }
         if(!jpg||jpg.size>=2000000)throw Error('A+ image must be under 2 MB: '+a.name);
-        out.push({file:'Module_'+module+'_Image_'+(i+1)+'.jpg',layout:spec[0],module,alt,width,height,bytes:jpg.size,data:new Uint8Array(await jpg.arrayBuffer())});
+        out.push({order:i+1,sourceName:a.name,file:'Module_'+module+'_Image_'+(i+1)+'.jpg',layout:spec[0],module,alt,width,height,bytes:jpg.size,data:new Uint8Array(await jpg.arrayBuffer())});
       }
       for(const [module,g] of groups){const spec=pubAplusSpecs[g.layout];if(g.n<spec[3]||g.n>spec[4])throw Error('Incorrect image count for A+ module '+module+' ('+spec[0]+').');}
       return out;
@@ -4184,7 +4351,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         ].join('\n')},
         {name:'04_A_PLUS/Module_Upload_Guide.txt',data:[
           'A+ Content | '+meta.title,'Use only the intended title’s ASIN. Recheck module presentation in Amazon on desktop and mobile.',
-          '',...aplusFiles.map(x=>'Module '+x.module+' · '+x.layout+' · '+x.file+' · '+x.width+' × '+x.height+' px\nAlt text: '+x.alt),
+          '',...aplusFiles.map((x,idx)=>'#'+(x.order||(idx+1))+' · Module '+x.module+' · '+x.layout+' · '+x.file+' · '+x.width+' × '+x.height+' px'+(x.sourceName?' ('+x.sourceName+')':'')+'\nAlt text: '+x.alt),
           '', 'Copy for the selected A+ layout:',p.aplus
         ].join('\n')},
         {name:'05_METADATA/KDP_Fields_Copy_Paste.txt',data:[

@@ -845,13 +845,136 @@ public class NativeExportTest {
                     + " instead of tap order " + expectedFixtureOrder + ".");
         }
 
-        // Verify autosave commits all 12 distinct blobs in exact order and clears pubDirty.
+        // Verify PhotoPicker delivery order without assuming tap order was preserved, then
+        // exercise the accessible Move up / Move down controls and numbered preview strip.
+        eval(screen, """
+            (() => {
+              window.__aplusReorderResult='pending';
+              (async()=>{
+                const digest=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(b=>b.toString(16).padStart(2,'0')).join('');
+                const aplusAck=document.getElementById('pubAplusReviewed');
+                const storyAck=document.getElementById('pubStoryReady');
+                const live=document.getElementById('pubAplusAnnounce');
+                if(!live) throw Error('Missing #pubAplusAnnounce live region');
+                const firstUp=document.querySelector('#pubAplusList [data-move-aplus-up="0"]');
+                const lastDown=document.querySelector('#pubAplusList [data-move-aplus-down="11"]');
+                if(!firstUp||!firstUp.disabled) throw Error('First A+ card Move up button must be disabled');
+                if(!lastDown||!lastDown.disabled) throw Error('Last A+ card Move down button must be disabled');
+                const initialChips=document.querySelectorAll('#pubAplusOrderPreview [data-preview-order]');
+                if(initialChips.length!==12) throw Error('Expected 12 numbered preview chips before reorder, got '+initialChips.length);
+
+                const deliveredHashes=[];
+                for(const asset of pubAplusAssets){
+                  deliveredHashes.push(await digest(dataUriToBytes(asset.data)));
+                }
+                const deliveredNames=pubAplusAssets.map(a=>a.name);
+
+                // Check deliberate accessible Move up / Move down controls clear review flags & retain focus.
+                const verifyMove=(selector,expectIdx,expectName)=>{
+                  aplusAck.checked=true;
+                  storyAck.checked=true;
+                  storyAck.dataset.title=String(state.pkg.title||'').trim();
+                  const btn=document.querySelector(selector);
+                  if(!btn||btn.disabled) throw Error('Reorder button missing or disabled: '+selector);
+                  btn.click();
+                  if(!pubDirty) throw Error('Reordering did not set pubDirty=true');
+                  if(aplusAck.checked||storyAck.checked||storyAck.dataset.title) throw Error('Reordering did not clear review checks');
+                  const expectMsg='Moved '+expectName+' to position '+(expectIdx+1)+' of 12.';
+                  if(live.textContent!==expectMsg) throw Error('Live announcement mismatch: '+live.textContent+' != '+expectMsg);
+                  const focused=document.activeElement;
+                  const card=focused&&focused.closest&&focused.closest('[data-aplus-card]');
+                  if(!card||card.dataset.aplusCard!==String(expectIdx)) throw Error('Focus lost after reorder for slot '+expectIdx);
+                };
+
+                const moveUp11Name=pubAplusAssets[11].name;
+                verifyMove('#pubAplusList [data-move-aplus-up="11"]', 10, moveUp11Name);
+                verifyMove('#pubAplusList [data-move-aplus-up="10"]', 9, moveUp11Name);
+                const moveDown0Name=pubAplusAssets[0].name;
+                verifyMove('#pubAplusList [data-move-aplus-down="0"]', 1, moveDown0Name);
+                verifyMove('#pubAplusList [data-move-aplus-down="1"]', 2, moveDown0Name);
+                const moveUp5Name=pubAplusAssets[5].name;
+                verifyMove('#pubAplusList [data-move-aplus-up="5"]', 4, moveUp5Name);
+
+                // Verify preview strip, numbered badges, and ARIA labels reflect chosen order.
+                const chips=Array.from(document.querySelectorAll('#pubAplusOrderPreview [data-preview-order]'));
+                const cards=Array.from(document.querySelectorAll('#pubAplusList [data-aplus-card]'));
+                if(chips.length!==12||cards.length!==12) throw Error('Expected 12 preview chips and cards after reorder');
+                for(let i=0;i<12;i++){
+                  if(chips[i].dataset.previewOrder!==String(i+1)) throw Error('Preview order mismatch at '+i);
+                  if(chips[i].dataset.previewName!==pubAplusAssets[i].name) throw Error('Preview name mismatch at '+i);
+                  if(cards[i].dataset.aplusOrder!==String(i+1)) throw Error('Card order badge mismatch at '+i);
+                  const upBtn=cards[i].querySelector('[data-move-aplus-up]');
+                  const downBtn=cards[i].querySelector('[data-move-aplus-down]');
+                  if(Boolean(upBtn.disabled)!==(i===0)) throw Error('Unexpected Move up disabled state at '+i);
+                  if(Boolean(downBtn.disabled)!==(i===11)) throw Error('Unexpected Move down disabled state at '+i);
+                  if(!upBtn.getAttribute('aria-label')?.includes('position '+(i+1))) throw Error('Missing Move up aria-label at '+i);
+                  if(!downBtn.getAttribute('aria-label')?.includes('position '+(i+1))) throw Error('Missing Move down aria-label at '+i);
+                }
+
+                const chosenHashes=[];
+                for(const asset of pubAplusAssets){
+                  chosenHashes.push(await digest(dataUriToBytes(asset.data)));
+                }
+                const chosenNames=pubAplusAssets.map(a=>a.name);
+                if(JSON.stringify(chosenHashes)===JSON.stringify(deliveredHashes)) throw Error('Chosen order matches delivered order');
+                // Jump button smoke check: clicking chip #4 focuses card index 3.
+                chips[3].click();
+                const jumpedCard=document.activeElement&&document.activeElement.closest&&document.activeElement.closest('[data-aplus-card]');
+                if(!jumpedCard||jumpedCard.dataset.aplusCard!=='3') throw Error('Preview chip #4 did not move focus to card #4');
+
+                const result={
+                  deliveredNames,
+                  deliveredHashes,
+                  chosenNames,
+                  chosenHashes,
+                  aplusReviewCleared: !aplusAck.checked,
+                  storyReadyCleared: !storyAck.checked && !storyAck.dataset.title,
+                  announcement: live.textContent
+                };
+                localStorage.setItem('dampyAplusPickerExpect', JSON.stringify({
+                  names: chosenNames,
+                  hashes: chosenHashes,
+                  deliveredHashes
+                }));
+                window.__aplusReorderResult=JSON.stringify(result);
+              })().catch(e=>{window.__aplusReorderResult='error: '+e.message;});
+              return true;
+            })()
+            """);
+        waitForJs(screen, "window.__aplusReorderResult && window.__aplusReorderResult!=='pending'");
+        String reorderRaw = eval(screen, "window.__aplusReorderResult");
+        assertTrue("A+ reorder verification failed: " + reorderRaw, reorderRaw != null && !reorderRaw.startsWith("\"error:"));
+        org.json.JSONObject rres = new org.json.JSONObject(reorderRaw.replaceAll("^\"|\"$", "").replace("\\\"", "\""));
+        assertTrue("Reordering did not clear pubAplusReviewed: " + rres, rres.getBoolean("aplusReviewCleared"));
+        assertTrue("Reordering did not clear pubStoryReady: " + rres, rres.getBoolean("storyReadyCleared"));
+        org.json.JSONArray chosenHashArr = rres.getJSONArray("chosenHashes");
+        org.json.JSONArray chosenNameArr = rres.getJSONArray("chosenNames");
+        List<String> chosenHashes = new ArrayList<>();
+        List<String> chosenNames = new ArrayList<>();
+        List<Integer> chosenFixtureOrder = new ArrayList<>();
+        for (int i = 0; i < chosenHashArr.length(); i++) {
+            String h = chosenHashArr.getString(i);
+            chosenHashes.add(h);
+            chosenNames.add(chosenNameArr.getString(i));
+            Integer idx = hashToFixtureIndex.get(h);
+            assertNotNull("Unexpected reordered SHA-256 at slot " + i + ": " + h, idx);
+            chosenFixtureOrder.add(idx);
+        }
+        assertEquals("Reordered A+ images must retain 12 unique hashes", 12, new HashSet<>(chosenHashes).size());
+        assertEquals("Reordered A+ image set mismatch", expectedHashSet, new HashSet<>(chosenHashes));
+        assertTrue("Chosen order must differ from PhotoPicker delivered order",
+                !chosenFixtureOrder.equals(actualFixtureOrder));
+        Log.i("DampyQA", "APLUS_REORDER deliveredFixtureOrder=" + actualFixtureOrder
+                + " chosenFixtureOrder=" + chosenFixtureOrder
+                + " chosenNames=" + chosenNames);
+
+        // Verify autosave commits all 12 distinct blobs in the exact CHOSEN post-reorder order and clears pubDirty.
         eval(screen, """
             (() => {
               window.__aplusPickerPersisted='pending';
               (async()=>{
                 const digest=async blob=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))).map(b=>b.toString(16).padStart(2,'0')).join('');
-                const expect=JSON.parse(window.__aplusPickerResult).hashes;
+                const expect=JSON.parse(window.__aplusReorderResult).chosenHashes;
                 for(let i=0;i<100;i++){
                   const saved=await pubDraftRequest('readonly');
                   const assets=saved?.aplusAssets||[];
@@ -867,30 +990,37 @@ public class NativeExportTest {
                   }
                   await new Promise(resolve=>setTimeout(resolve,250));
                 }
-                throw Error('12 picked A+ images not autosaved cleanly in exact order');
+                throw Error('12 reordered A+ images not autosaved cleanly in chosen order');
               })().catch(e=>{window.__aplusPickerPersisted='error: '+e.message;});
               return true;
             })()
             """);
         waitForJs(screen, "window.__aplusPickerPersisted && window.__aplusPickerPersisted!=='pending'");
-        assertEquals("12 picked A+ images did not autosave cleanly in exact order", "\"ok\"",
+        assertEquals("12 reordered A+ images did not autosave cleanly in chosen order", "\"ok\"",
                 eval(screen, "window.__aplusPickerPersisted"));
 
         dev.pressBack();
-        assertTrue("Back did not return cleanly to library after 12-image A+ autosave",
+        assertTrue("Back did not return cleanly to library after 12-image A+ reorder autosave",
                 dev.wait(Until.hasObject(By.text("Studio")), 15_000));
         dev.pressHome();
         dev.waitForIdle();
         SystemClock.sleep(5_500);
         Log.i("DampyQA", "PASS: Real system picker (" + pickerPkg
                 + ") selected 12 distinct A+ images (deliveredOrder=" + actualFixtureOrder
-                + "), cleared review checks, autosaved exact delivered order to IndexedDB, and exited cleanly.");
+                + "), reordered via Move up/down to chosenOrder=" + chosenFixtureOrder
+                + ", cleared review checks, autosaved chosen order offline, and exited cleanly.");
     }
 
     private static void checkAplusPickerReopen(ActivityScenario<MainActivity> screen, UiDevice dev) throws Exception {
         String hashesArg = InstrumentationRegistry.getArguments().getString("dampyAplusSha256s", "");
-        Set<String> expectedHashSet = new HashSet<>(Arrays.asList(hashesArg.split(",")));
+        String[] fixtureHashes = hashesArg.split(",");
+        assertEquals("Expected 12 distinct fixture hashes in aplus-picker-reopen", 12, fixtureHashes.length);
+        Set<String> expectedHashSet = new HashSet<>(Arrays.asList(fixtureHashes));
         assertEquals("Expected 12 distinct fixture hashes in aplus-picker-reopen", 12, expectedHashSet.size());
+        Map<String, Integer> hashToFixtureIndex = new HashMap<>();
+        for (int i = 0; i < fixtureHashes.length; i++) {
+            hashToFixtureIndex.put(fixtureHashes[i], i);
+        }
 
         assertTrue(tapFresh(dev, 20_000, By.text("Studio")));
         awaitEditor(screen);
@@ -906,13 +1036,23 @@ public class NativeExportTest {
                 if(pubDirty) throw Error('Expected clean state (pubDirty=false) on reopen');
                 if(pubAplusAssets.length!==12) throw Error('Expected 12 A+ assets on reopen, got '+pubAplusAssets.length);
                 if(document.querySelectorAll('#pubAplusList [data-remove-aplus]').length!==12) throw Error('Expected 12 A+ DOM cards on reopen');
+                const chips=Array.from(document.querySelectorAll('#pubAplusOrderPreview [data-preview-order]'));
+                if(chips.length!==12) throw Error('Expected 12 numbered preview chips on reopen, got '+chips.length);
+                for(let i=0;i<12;i++){
+                  if(chips[i].dataset.previewOrder!==String(i+1)||chips[i].dataset.previewName!==expect.names[i]){
+                    throw Error('Numbered preview order mismatch on reopen at '+i);
+                  }
+                }
                 const names=pubAplusAssets.map(a=>a.name);
                 if(JSON.stringify(names)!==JSON.stringify(expect.names)) throw Error('A+ names order mismatch on reopen: '+JSON.stringify(names));
                 const hashes=[];
                 for(const asset of pubAplusAssets){
                   hashes.push(await digest(dataUriToBytes(asset.data)));
                 }
-                if(JSON.stringify(hashes)!==JSON.stringify(expect.hashes)) throw Error('A+ SHA order mismatch on reopen');
+                if(JSON.stringify(hashes)!==JSON.stringify(expect.hashes)) throw Error('A+ chosen SHA order mismatch on reopen');
+                if(expect.deliveredHashes&&JSON.stringify(hashes)===JSON.stringify(expect.deliveredHashes)){
+                  throw Error('Reopened order reverted to PhotoPicker delivered order instead of chosen order');
+                }
                 const saved=await pubDraftRequest('readonly');
                 const idbAssets=saved?.aplusAssets||[];
                 if(idbAssets.length!==12) throw Error('Expected 12 A+ blobs in IndexedDB on reopen, got '+idbAssets.length);
@@ -920,26 +1060,82 @@ public class NativeExportTest {
                 for(const item of idbAssets){
                   idbHashes.push(await digest(new Uint8Array(await item.blob.arrayBuffer())));
                 }
-                if(JSON.stringify(idbHashes)!==JSON.stringify(expect.hashes)) throw Error('IndexedDB A+ SHA order mismatch on reopen');
-                localStorage.removeItem('dampyAplusPickerExpect');
-                window.__aplusPickerReopen=JSON.stringify({ok:true,hashes});
+                if(JSON.stringify(idbHashes)!==JSON.stringify(expect.hashes)) throw Error('IndexedDB A+ chosen SHA order mismatch on reopen');
+                window.__aplusPickerReopen=JSON.stringify({ok:true,hashes,names});
               })().catch(e=>{window.__aplusPickerReopen='error: '+e.message;});
               return true;
             })()
             """);
         waitForJs(screen, "window.__aplusPickerReopen && window.__aplusPickerReopen!=='pending'");
         String raw = eval(screen, "window.__aplusPickerReopen");
-        assertTrue("12-image A+ reopen persistence failed: " + raw, raw != null && !raw.startsWith("\"error:"));
+        assertTrue("12-image reordered A+ reopen persistence failed: " + raw, raw != null && !raw.startsWith("\"error:"));
         org.json.JSONObject res = new org.json.JSONObject(raw.replaceAll("^\"|\"$", "").replace("\\\"", "\""));
         assertTrue("Expected ok=true on aplus-picker-reopen", res.getBoolean("ok"));
         org.json.JSONArray hashArr = res.getJSONArray("hashes");
         Set<String> actualSet = new HashSet<>();
-        for (int i = 0; i < hashArr.length(); i++) actualSet.add(hashArr.getString(i));
+        List<Integer> chosenFixtureOrder = new ArrayList<>();
+        for (int i = 0; i < hashArr.length(); i++) {
+            String h = hashArr.getString(i);
+            actualSet.add(h);
+            Integer idx = hashToFixtureIndex.get(h);
+            assertNotNull("Unknown fixture hash on reopen slot " + i + ": " + h, idx);
+            chosenFixtureOrder.add(idx);
+        }
         assertEquals("Reopened A+ images did not match the 12 pushed fixtures", expectedHashSet, actualSet);
+        Log.i("DampyQA", "PASS: Cold reopen verified chosen 12-image A+ order persisted cleanly: " + chosenFixtureOrder);
+
+        // Export a real complete paperback-only review ZIP using the cold-reopened 12 reordered real-picker A+ images.
+        // Do NOT overwrite the saved IndexedDB draft so subsequent phases stay isolated.
+        String fixtureIndexJson = new org.json.JSONArray(chosenFixtureOrder).toString();
+        assertEquals("\"started\"", eval(screen,
+                "(() => {"
+                + "window.__dampyReorderedExport='preparing';"
+                + "(async()=>{"
+                + "const chosenOrder=" + fixtureIndexJson + ";"
+                + "state.pkg.title='Dampy Reordered A+ QA'; state.pkg.author='Test fixture';"
+                + "document.getElementById('pubEditionScope').value='paperback_only';"
+                + "document.getElementById('pubPlateTarget').value='60';"
+                + "document.getElementById('pubPageCount').value='128';"
+                + "document.getElementById('pubInteriorType').value='premium';"
+                + "document.getElementById('pubAplusCopy').value='Reordered 12-image A+ export verification.';"
+                + "document.getElementById('pubPlateProvenance').value='Synthetic format fixture only.';"
+                + "const coverCan=document.createElement('canvas');coverCan.width=1600;coverCan.height=2560;"
+                + "const coverCtx=coverCan.getContext('2d');coverCtx.fillStyle='#304458';coverCtx.fillRect(0,0,1600,2560);"
+                + "pubCoverDataUrl=coverCan.toDataURL('image/jpeg',.92);"
+                + "pubAplusAssets.forEach((a,i)=>{a.layout='three';a.module=String(1+Math.floor(i/3));a.alt='Reordered A+ slot '+(i+1)+' fixture '+chosenOrder[i];});"
+                + "pubRenderAplus();"
+                + "const plate=document.createElement('canvas');plate.width=1500;plate.height=1000;"
+                + "const ink=plate.getContext('2d');ink.fillStyle='#d8c9a6';ink.fillRect(0,0,1500,1000);ink.fillStyle='#2f3d46';ink.fillRect(120,110,750,550);"
+                + "const source=plate.toDataURL('image/jpeg',.90);"
+                + "pubPlateAssets.splice(0,pubPlateAssets.length,...Array.from({length:60},(_,i)=>({name:'reorder-qa-'+i+'.jpg',data:source,width:1500,height:1000,type:'image/jpeg',caption:'Reorder test plate '+(i+1),origin:'original',credit:'Synthetic format test only'})));"
+                + "document.getElementById('pubPrintRights').checked=true;"
+                + "document.getElementById('pubIllustratedEpub').checked=true;"
+                + "document.getElementById('pubAplusReviewed').checked=true;"
+                + "const p=pubReadInputs(),interior=await DampyProductionPDF.build(pubCheckedPrintConfig(p,true)),pages=Math.ceil(interior.pageCount/2)*2;"
+                + "const pbPdf=await PDFLib.PDFDocument.create();pbPdf.addPage([(12.25+pubSpineWidth({...p,pages}))*72,9.25*72]);"
+                + "const dt=new DataTransfer();dt.items.add(new File([await pbPdf.save()],'fixture-pb.pdf',{type:'application/pdf'}));"
+                + "document.getElementById('pubPaperbackCoverPdf').files=dt.files;"
+                + "document.getElementById('pubWrapReviewed').checked=true;"
+                + "const storyAck=document.getElementById('pubStoryReady');storyAck.checked=true;storyAck.dataset.title=String(state.pkg.title||'').trim();"
+                + "localStorage.removeItem('dampyAplusPickerExpect');"
+                + "window.__dampyReorderedExport='ready';"
+                + "})().catch(e=>{window.__dampyReorderedExport='error: '+e.message;});"
+                + "return 'started';})()"));
+        long prepUntil = SystemClock.elapsedRealtime() + 240_000;
+        String expState;
+        do {
+            expState = eval(screen, "window.__dampyReorderedExport");
+            if (!"\"preparing\"".equals(expState)) break;
+            SystemClock.sleep(1_000);
+        } while (SystemClock.elapsedRealtime() < prepUntil);
+        assertEquals("Reordered A+ export fixture did not prepare", "\"ready\"", expState);
+        eval(screen, "document.getElementById('pubExportReviewBundle').click(); true");
+        saveInDownloads(dev, "reordered 12-image A+ review ZIP", "dampy-aplus-reordered-kdp-review.zip");
+        waitForPersistedExports(1);
         dev.pressHome();
         dev.waitForIdle();
         SystemClock.sleep(1_200);
-        Log.i("DampyQA", "PASS: Cold reopen verified all 12 picked A+ images persisted in exact selection order with clean state.");
+        Log.i("DampyQA", "APLUS_REORDER_EXPORTED chosenFixtureOrder=" + chosenFixtureOrder);
     }
 
     /**
