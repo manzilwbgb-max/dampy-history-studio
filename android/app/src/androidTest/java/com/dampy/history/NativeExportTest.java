@@ -5,6 +5,7 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertNotNull;
 
 import android.content.pm.PackageInfo;
+import android.graphics.Rect;
 import android.os.Build;
 import android.os.SystemClock;
 import android.util.Log;
@@ -28,6 +29,15 @@ import androidx.test.uiautomator.StaleObjectException;
 import androidx.test.uiautomator.UiDevice;
 import androidx.test.uiautomator.UiObject2;
 import androidx.test.uiautomator.Until;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -50,6 +60,14 @@ public class NativeExportTest {
             String phase=InstrumentationRegistry.getArguments().getString("dampyPhase");
             if ("upload-picker".equals(phase)) {
                 checkUploadPickerAndBackGuard(screen, dev);
+                return;
+            }
+            if ("aplus-picker".equals(phase)) {
+                selectTwelveAplusImagesViaSystemPicker(screen, dev);
+                return;
+            }
+            if ("aplus-picker-reopen".equals(phase)) {
+                checkAplusPickerReopen(screen, dev);
                 return;
             }
             if ("upgrade-verify".equals(phase)) {
@@ -485,19 +503,389 @@ public class NativeExportTest {
         if (expectedSha256 != null && !expectedSha256.isEmpty()) {
             assertEquals("Picked JPEG SHA-256 did not match pushed fixture " + expectedFile, expectedSha256, res.getString("sha256"));
         }
-        dev.pressBack();
-        assertTrue("Real pubCoverUpload selection did not set native unsaved-edits guard",
-                dev.wait(Until.hasObject(By.text("Discard unsaved edits?")), 10_000));
-        assertTrue("Stay button not found after real cover selection back press",
-                tapFresh(dev, 10_000, By.text(Pattern.compile("^stay$", Pattern.CASE_INSENSITIVE))));
-        assertTrue("Unsaved-edits dialog did not dismiss after Stay",
-                dev.wait(Until.gone(By.text("Discard unsaved edits?")), 10_000));
-        assertEquals("Editor closed after choosing Stay", "true",
-                eval(screen, "Boolean(document.getElementById('pubManuscript'))"));
-        eval(screen, "window.DampyAndroid.setUnsavedEdits(false); true");
+        // With PR #22, the actual picker selection is autosaved after a short idle period.
+        // Don't require an unsaved dialog once data has been committed. The independent
+        // Stay/back-guard test above still proves the guard when edits really are pending.
+        eval(screen, """
+            (() => {
+              window.__pickerPersisted='pending';
+              (async()=>{
+                const digest=async blob=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))).map(b=>b.toString(16).padStart(2,'0')).join('');
+                const expected=JSON.parse(window.__pickerQaResult).sha256;
+                for(let i=0;i<80;i++){
+                  const saved=await pubDraftRequest('readonly');
+                  if(saved?.cover && await digest(saved.cover)===expected){
+                    await pubDraftWrite;
+                    if(!pubDirty){window.__pickerPersisted=expected;return;}
+                  }
+                  await new Promise(resolve=>setTimeout(resolve,250));
+                }
+                throw Error('Picked cover not autosaved');
+              })().catch(e=>{window.__pickerPersisted='error: '+e.message;});
+              return true;
+            })()
+            """);
+        waitForJs(screen, "window.__pickerPersisted && window.__pickerPersisted!=='pending'");
+        String persisted = eval(screen, "window.__pickerPersisted");
+        assertEquals("Real picker selected cover did not autosave intact", res.getString("sha256"),
+                persisted.replaceAll("^\"|\"$", ""));
         android.util.Log.i("DampyQA", "PASS: Real picker selection (" + pickerPkg + ") decoded "
                 + res.getInt("width") + "x" + res.getInt("height") + " JPEG (" + res.getInt("bytes")
-                + " bytes, sha256=" + res.getString("sha256") + ") into WebView and armed unsaved-edits back guard.");
+                + " bytes, sha256=" + res.getString("sha256") + ") and autosaved the identical cover.");
+    }
+
+    private static List<Rect> collectPickerThumbnailRects(UiDevice dev) {
+        BySelector thumbSel = By.res(Pattern.compile(".*:id/(icon_thumbnail|media_thumbnail|image_view)"));
+        List<Rect> rects = new ArrayList<>();
+        List<UiObject2> nodes = dev.findObjects(thumbSel);
+        for (UiObject2 node : nodes) {
+            try {
+                Rect b = node.getVisibleBounds();
+                if (b.width() < 80 || b.height() < 80) continue;
+                int cx = b.centerX(), cy = b.centerY();
+                boolean dup = false;
+                for (Rect existing : rects) {
+                    if (Math.abs(existing.centerX() - cx) < 24 && Math.abs(existing.centerY() - cy) < 24) {
+                        dup = true;
+                        break;
+                    }
+                }
+                if (!dup) rects.add(new Rect(b));
+            } catch (StaleObjectException e) {
+                // Retry on next poll if PhotoPicker is animating thumbnails into place.
+            }
+        }
+        rects.sort((a, b) -> {
+            int rowTol = Math.max(40, Math.min(a.height(), b.height()) / 2);
+            if (Math.abs(a.centerY() - b.centerY()) > rowTol) {
+                return Integer.compare(a.centerY(), b.centerY());
+            }
+            return Integer.compare(a.centerX(), b.centerX());
+        });
+        return rects;
+    }
+
+    private static boolean waitForPhotoPickerCount(UiDevice dev, int expectedCount, long timeoutMs) {
+        Pattern countPat = Pattern.compile("^(add|done|select|open)\\s*\\(" + expectedCount + "\\)$",
+                Pattern.CASE_INSENSITIVE);
+        Pattern countDesc = Pattern.compile("\\b" + expectedCount + "\\b");
+        long deadline = SystemClock.elapsedRealtime() + timeoutMs;
+        while (SystemClock.elapsedRealtime() < deadline) {
+            if (dev.hasObject(By.text(countPat))) return true;
+            UiObject2 btn = dev.findObject(By.res(Pattern.compile(".*:id/(button_add|action_done|button_select|button1)")));
+            if (btn != null) {
+                try {
+                    String text = btn.getText();
+                    String desc = btn.getContentDescription();
+                    if ((text != null && countDesc.matcher(text).find())
+                            || (desc != null && countDesc.matcher(desc).find())) {
+                        return true;
+                    }
+                } catch (StaleObjectException e) {
+                    // Re-read button next cycle.
+                }
+            }
+            SystemClock.sleep(200);
+        }
+        return false;
+    }
+
+    private static void selectTwelveAplusImagesViaSystemPicker(ActivityScenario<MainActivity> screen,
+                                                               UiDevice dev) throws Exception {
+        String namesArg = InstrumentationRegistry.getArguments().getString("dampyAplusNames", "");
+        String hashesArg = InstrumentationRegistry.getArguments().getString("dampyAplusSha256s", "");
+        List<String> expectedNames = Arrays.asList(namesArg.split(","));
+        List<String> expectedHashes = Arrays.asList(hashesArg.split(","));
+        assertEquals("Expected 12 dampyAplusNames fixtures, got: " + namesArg, 12, expectedNames.size());
+        assertEquals("Expected 12 dampyAplusSha256s fixtures, got: " + hashesArg, 12, expectedHashes.size());
+        Set<String> expectedHashSet = new HashSet<>(expectedHashes);
+        assertEquals("Fixture SHA-256 list must contain 12 distinct hashes", 12, expectedHashSet.size());
+        Map<String, Integer> hashToFixtureIndex = new HashMap<>();
+        for (int i = 0; i < expectedHashes.size(); i++) {
+            hashToFixtureIndex.put(expectedHashes.get(i), i);
+        }
+
+        assertTrue(tapFresh(dev, 20_000, By.text("Studio")));
+        awaitEditor(screen);
+        eval(screen, "document.querySelector('[data-tab=\"production\"]').click(); true");
+
+        // Clear any prior canvas A+ fixtures and commit the empty state before picking 12 real files.
+        eval(screen, """
+            (() => {
+              window.__aplusPickerReset='pending';
+              (async()=>{
+                pubAplusAssets=[];
+                pubRenderAplus();
+                pubSetUnsaved(true);
+                await pubWriteDraft();
+                const saved=await pubDraftRequest('readonly');
+                if(pubDirty || pubAplusAssets.length!==0 || (saved?.aplusAssets||[]).length!==0){
+                  throw Error('Failed to persist empty A+ list before picker test');
+                }
+                const aplusAck=document.getElementById('pubAplusReviewed');
+                const storyAck=document.getElementById('pubStoryReady');
+                if(aplusAck) aplusAck.checked=true;
+                if(storyAck){ storyAck.checked=true; storyAck.dataset.title=String(state.pkg.title||'').trim(); }
+                window.DampyAndroid.setUnsavedEdits(false);
+                window.__aplusPickerReset='ok';
+              })().catch(e=>{window.__aplusPickerReset='error: '+e.message;});
+              return true;
+            })()
+            """);
+        waitForJs(screen, "window.__aplusPickerReset && window.__aplusPickerReset!=='pending'");
+        assertEquals("Could not reset A+ list before real picker test", "\"ok\"",
+                eval(screen, "window.__aplusPickerReset"));
+
+        String tapInfo = tapWebElementById(screen, dev, "pubAplusUpload");
+        assertTrue("onShowFileChooser did not open system picker for #pubAplusUpload"
+                + " (currentPkg=" + dev.getCurrentPackageName() + ", " + tapInfo + ")",
+                dev.wait(Until.hasObject(By.pkg(UPLOAD_PICKER)), 20_000));
+        String pickerPkg = dev.getCurrentPackageName();
+        Log.i("DampyQA", "APLUS_PICKER opened pkg=" + pickerPkg);
+        if (pickerPkg != null && (pickerPkg.equals("android") || pickerPkg.endsWith(".intentresolver"))) {
+            boolean choseApp = tapFresh(dev, 5_000,
+                    By.text(Pattern.compile("^(Files|Documents|Photos & videos|Photos|Media picker)$", Pattern.CASE_INSENSITIVE)));
+            if (choseApp) {
+                tapFresh(dev, 2_000, By.text(Pattern.compile("^just once$", Pattern.CASE_INSENSITIVE)));
+                dev.wait(Until.hasObject(By.pkg(UPLOAD_PICKER)), 10_000);
+                pickerPkg = dev.getCurrentPackageName();
+                Log.i("DampyQA", "APLUS_PICKER chooser resolved to pkg=" + pickerPkg);
+            }
+        }
+
+        // Deliberate non-monotonic selection plan: swap the second and third item in each row of 3.
+        int[] gridTapPlan = {0, 2, 1, 3, 5, 4, 6, 8, 7, 9, 11, 10};
+        // MediaStore fixtures 01..12 were pushed with ascending mtime/_id, so PhotoPicker (DESC)
+        // displays fixture 12 (index 11) at grid slot 0 down to fixture 01 (index 0) at slot 11.
+        List<Integer> expectedFixtureOrder = new ArrayList<>();
+        for (int slot : gridTapPlan) {
+            expectedFixtureOrder.add(11 - slot);
+        }
+
+        if (pickerPkg != null && pickerPkg.endsWith(".documentsui")) {
+            BySelector roots = By.desc(Pattern.compile("show roots|open navigation drawer", Pattern.CASE_INSENSITIVE));
+            if (dev.hasObject(roots)) {
+                tapFresh(dev, 5_000, roots);
+                if (!tapFresh(dev, 8_000, By.text("Images"))) {
+                    tapFresh(dev, 6_000, By.text("Downloads"));
+                }
+            }
+            for (int step = 0; step < expectedFixtureOrder.size(); step++) {
+                String stem = expectedNames.get(expectedFixtureOrder.get(step)).replaceFirst("\\.[^.]+$", "");
+                UiObject2 item = dev.wait(Until.findObject(By.textContains(stem)), 10_000);
+                if (item == null) item = dev.wait(Until.findObject(By.descContains(stem)), 5_000);
+                assertNotNull("DocumentsUI missing A+ item " + stem + " (ui=" + dumpPickerHierarchy(dev) + ")", item);
+                if (step == 0) item.longClick();
+                else item.click();
+                SystemClock.sleep(300);
+            }
+            assertTrue("DocumentsUI Select button unavailable",
+                    tapFresh(dev, 8_000,
+                            By.res(Pattern.compile(".*:id/(action_menu_select|button_select|button1)")),
+                            By.text(Pattern.compile("^(select|open|done|add)(\\s*\\(12\\))?$", Pattern.CASE_INSENSITIVE))));
+        } else {
+            assertTrue("PhotoPicker thumbnails did not appear (pkg=" + pickerPkg
+                    + ", ui=" + dumpPickerHierarchy(dev) + ")",
+                    dev.wait(Until.hasObject(By.res(Pattern.compile(".*:id/(icon_thumbnail|media_thumbnail|image_view)"))), 15_000));
+            SystemClock.sleep(1_500);
+            List<Rect> tiles = Collections.emptyList();
+            long waitTilesUntil = SystemClock.elapsedRealtime() + 8_000;
+            while (SystemClock.elapsedRealtime() < waitTilesUntil) {
+                tiles = collectPickerThumbnailRects(dev);
+                if (tiles.size() >= 12) break;
+                SystemClock.sleep(400);
+            }
+            Log.i("DampyQA", "APLUS_PICKER display=" + dev.getDisplayWidth() + "x" + dev.getDisplayHeight()
+                    + " visibleTiles=" + tiles.size() + " bounds=" + tiles);
+            assertTrue("Expected all 12 distinct PhotoPicker thumbnails on screen for deterministic order verification, found "
+                    + tiles.size() + " (pkg=" + pickerPkg + ", ui=" + dumpPickerHierarchy(dev) + ")",
+                    tiles.size() == 12);
+            for (int step = 0; step < gridTapPlan.length; step++) {
+                int slot = gridTapPlan[step];
+                Rect r = tiles.get(slot);
+                dev.click(r.centerX(), r.centerY());
+                int expectedSelected = step + 1;
+                assertTrue("PhotoPicker did not register selection count " + expectedSelected
+                        + " after tapping slot " + slot + " " + r
+                        + " (ui=" + dumpPickerHierarchy(dev) + ")",
+                        waitForPhotoPickerCount(dev, expectedSelected, 6_000));
+            }
+            assertTrue("PhotoPicker Add (12) button not found (ui=" + dumpPickerHierarchy(dev) + ")",
+                    tapFresh(dev, 8_000,
+                            By.res(Pattern.compile(".*:id/(button_add|action_done|button_select|button1)")),
+                            By.text(Pattern.compile("^(add|done|select|open)\\s*\\(12\\)$", Pattern.CASE_INSENSITIVE))));
+        }
+
+        assertTrue("System picker did not close after selecting 12 A+ images (pkg="
+                + dev.getCurrentPackageName() + ", ui=" + dumpPickerHierarchy(dev) + ")",
+                dev.wait(Until.gone(By.pkg(UPLOAD_PICKER)), 20_000));
+        assertTrue("App did not return to foreground after selecting 12 A+ images (pkg="
+                + dev.getCurrentPackageName() + ")",
+                dev.wait(Until.hasObject(By.pkg("com.dampy.history")), 15_000));
+        dev.waitForIdle();
+
+        long decodeDeadline = SystemClock.elapsedRealtime() + 60_000;
+        while (!"true".equals(eval(screen, "pubPendingDraftImages===0 && pubAplusAssets.length===12"))) {
+            if (SystemClock.elapsedRealtime() >= decodeDeadline) {
+                String diag = eval(screen, "JSON.stringify({pending:pubPendingDraftImages,count:pubAplusAssets.length,names:pubAplusAssets.map(a=>a.name),toast:document.getElementById('toast')?.textContent||''})");
+                throw new AssertionError("Timed out waiting for 12 picked A+ images to decode: " + diag);
+            }
+            SystemClock.sleep(300);
+        }
+
+        eval(screen, """
+            (() => {
+              window.__aplusPickerResult='pending';
+              (async()=>{
+                const digest=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(b=>b.toString(16).padStart(2,'0')).join('');
+                const aplusAck=document.getElementById('pubAplusReviewed');
+                const storyAck=document.getElementById('pubStoryReady');
+                const hashes=[];
+                for(const asset of pubAplusAssets){
+                  hashes.push(await digest(dataUriToBytes(asset.data)));
+                }
+                const names=pubAplusAssets.map(a=>a.name);
+                const result={
+                  count: pubAplusAssets.length,
+                  names,
+                  hashes,
+                  domCount: document.querySelectorAll('#pubAplusList [data-remove-aplus]').length,
+                  aplusReviewCleared: !aplusAck.checked,
+                  storyReadyCleared: !storyAck.checked && !storyAck.dataset.title
+                };
+                localStorage.setItem('dampyAplusPickerExpect', JSON.stringify({names, hashes}));
+                window.__aplusPickerResult=JSON.stringify(result);
+              })().catch(e=>{window.__aplusPickerResult='error: '+e.message;});
+              return true;
+            })()
+            """);
+        waitForJs(screen, "window.__aplusPickerResult && window.__aplusPickerResult!=='pending'");
+        String raw = eval(screen, "window.__aplusPickerResult");
+        assertTrue("A+ picker verification script failed: " + raw, raw != null && !raw.startsWith("\"error:"));
+        org.json.JSONObject res = new org.json.JSONObject(raw.replaceAll("^\"|\"$", "").replace("\\\"", "\""));
+        assertEquals("Expected 12 imported A+ images", 12, res.getInt("count"));
+        assertEquals("Expected 12 rendered A+ cards", 12, res.getInt("domCount"));
+        assertTrue("Selecting 12 A+ images did not clear pubAplusReviewed: " + res, res.getBoolean("aplusReviewCleared"));
+        assertTrue("Selecting 12 A+ images did not clear pubStoryReady: " + res, res.getBoolean("storyReadyCleared"));
+
+        org.json.JSONArray hashArr = res.getJSONArray("hashes");
+        org.json.JSONArray nameArr = res.getJSONArray("names");
+        List<String> actualHashes = new ArrayList<>();
+        List<Integer> actualFixtureOrder = new ArrayList<>();
+        List<String> actualNames = new ArrayList<>();
+        for (int i = 0; i < hashArr.length(); i++) {
+            String h = hashArr.getString(i);
+            actualHashes.add(h);
+            actualNames.add(nameArr.getString(i));
+            Integer idx = hashToFixtureIndex.get(h);
+            assertNotNull("Unexpected image SHA-256 at slot " + i + ": " + h + " (name=" + nameArr.getString(i) + ")", idx);
+            actualFixtureOrder.add(idx);
+        }
+        assertEquals("Picked A+ images must be 12 unique hashes (duplicates found): " + actualHashes,
+                12, new HashSet<>(actualHashes).size());
+        assertEquals("Picked A+ image set did not match the 12 pushed MediaStore fixtures",
+                expectedHashSet, new HashSet<>(actualHashes));
+        Log.i("DampyQA", "APLUS_PICKER actualNames=" + actualNames
+                + " expectedFixtureOrder=" + expectedFixtureOrder
+                + " actualFixtureOrder=" + actualFixtureOrder);
+        assertEquals("Picked A+ image order did not match deliberate non-monotonic picker selection order",
+                expectedFixtureOrder, actualFixtureOrder);
+
+        // Verify autosave commits all 12 distinct blobs in exact order and clears pubDirty.
+        eval(screen, """
+            (() => {
+              window.__aplusPickerPersisted='pending';
+              (async()=>{
+                const digest=async blob=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))).map(b=>b.toString(16).padStart(2,'0')).join('');
+                const expect=JSON.parse(window.__aplusPickerResult).hashes;
+                for(let i=0;i<100;i++){
+                  const saved=await pubDraftRequest('readonly');
+                  const assets=saved?.aplusAssets||[];
+                  if(assets.length===12){
+                    const savedHashes=[];
+                    for(const item of assets){
+                      savedHashes.push(item?.blob ? await digest(item.blob) : '');
+                    }
+                    if(JSON.stringify(savedHashes)===JSON.stringify(expect)){
+                      await pubDraftWrite;
+                      if(!pubDirty){window.__aplusPickerPersisted='ok';return;}
+                    }
+                  }
+                  await new Promise(resolve=>setTimeout(resolve,250));
+                }
+                throw Error('12 picked A+ images not autosaved cleanly in exact order');
+              })().catch(e=>{window.__aplusPickerPersisted='error: '+e.message;});
+              return true;
+            })()
+            """);
+        waitForJs(screen, "window.__aplusPickerPersisted && window.__aplusPickerPersisted!=='pending'");
+        assertEquals("12 picked A+ images did not autosave cleanly in exact order", "\"ok\"",
+                eval(screen, "window.__aplusPickerPersisted"));
+
+        dev.pressBack();
+        assertTrue("Back did not return cleanly to library after 12-image A+ autosave",
+                dev.wait(Until.hasObject(By.text("Studio")), 15_000));
+        dev.pressHome();
+        dev.waitForIdle();
+        SystemClock.sleep(5_500);
+        Log.i("DampyQA", "PASS: Real system picker (" + pickerPkg
+                + ") selected 12 distinct A+ images in non-monotonic order " + actualFixtureOrder
+                + ", cleared review checks, autosaved exact order to IndexedDB, and exited cleanly.");
+    }
+
+    private static void checkAplusPickerReopen(ActivityScenario<MainActivity> screen, UiDevice dev) throws Exception {
+        String hashesArg = InstrumentationRegistry.getArguments().getString("dampyAplusSha256s", "");
+        Set<String> expectedHashSet = new HashSet<>(Arrays.asList(hashesArg.split(",")));
+        assertEquals("Expected 12 distinct fixture hashes in aplus-picker-reopen", 12, expectedHashSet.size());
+
+        assertTrue(tapFresh(dev, 20_000, By.text("Studio")));
+        awaitEditor(screen);
+        eval(screen, "document.querySelector('[data-tab=\"production\"]').click(); true");
+        eval(screen, """
+            (() => {
+              window.__aplusPickerReopen='pending';
+              (async()=>{
+                const digest=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))).map(b=>b.toString(16).padStart(2,'0')).join('');
+                const expectRaw=localStorage.getItem('dampyAplusPickerExpect');
+                if(!expectRaw) throw Error('Missing dampyAplusPickerExpect in localStorage');
+                const expect=JSON.parse(expectRaw);
+                if(pubDirty) throw Error('Expected clean state (pubDirty=false) on reopen');
+                if(pubAplusAssets.length!==12) throw Error('Expected 12 A+ assets on reopen, got '+pubAplusAssets.length);
+                if(document.querySelectorAll('#pubAplusList [data-remove-aplus]').length!==12) throw Error('Expected 12 A+ DOM cards on reopen');
+                const names=pubAplusAssets.map(a=>a.name);
+                if(JSON.stringify(names)!==JSON.stringify(expect.names)) throw Error('A+ names order mismatch on reopen: '+JSON.stringify(names));
+                const hashes=[];
+                for(const asset of pubAplusAssets){
+                  hashes.push(await digest(dataUriToBytes(asset.data)));
+                }
+                if(JSON.stringify(hashes)!==JSON.stringify(expect.hashes)) throw Error('A+ SHA order mismatch on reopen');
+                const saved=await pubDraftRequest('readonly');
+                const idbAssets=saved?.aplusAssets||[];
+                if(idbAssets.length!==12) throw Error('Expected 12 A+ blobs in IndexedDB on reopen, got '+idbAssets.length);
+                const idbHashes=[];
+                for(const item of idbAssets){
+                  idbHashes.push(await digest(new Uint8Array(await item.blob.arrayBuffer())));
+                }
+                if(JSON.stringify(idbHashes)!==JSON.stringify(expect.hashes)) throw Error('IndexedDB A+ SHA order mismatch on reopen');
+                localStorage.removeItem('dampyAplusPickerExpect');
+                window.__aplusPickerReopen=JSON.stringify({ok:true,hashes});
+              })().catch(e=>{window.__aplusPickerReopen='error: '+e.message;});
+              return true;
+            })()
+            """);
+        waitForJs(screen, "window.__aplusPickerReopen && window.__aplusPickerReopen!=='pending'");
+        String raw = eval(screen, "window.__aplusPickerReopen");
+        assertTrue("12-image A+ reopen persistence failed: " + raw, raw != null && !raw.startsWith("\"error:"));
+        org.json.JSONObject res = new org.json.JSONObject(raw.replaceAll("^\"|\"$", "").replace("\\\"", "\""));
+        assertTrue("Expected ok=true on aplus-picker-reopen", res.getBoolean("ok"));
+        org.json.JSONArray hashArr = res.getJSONArray("hashes");
+        Set<String> actualSet = new HashSet<>();
+        for (int i = 0; i < hashArr.length(); i++) actualSet.add(hashArr.getString(i));
+        assertEquals("Reopened A+ images did not match the 12 pushed fixtures", expectedHashSet, actualSet);
+        dev.pressHome();
+        dev.waitForIdle();
+        SystemClock.sleep(1_200);
+        Log.i("DampyQA", "PASS: Cold reopen verified all 12 picked A+ images persisted in exact selection order with clean state.");
     }
 
     /**

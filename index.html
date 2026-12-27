@@ -3223,9 +3223,6 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         return false;
       });
     }
-    window.dampyFlushDraft=()=>{void pubAutosave();};
-    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')void pubAutosave();});
-    window.addEventListener('pagehide',()=>{void pubAutosave();});
     function pubClearStoryReady() {
       const ack = document.getElementById('pubStoryReady');
       if (ack) { ack.checked = false; ack.dataset.title = ''; }
@@ -3236,6 +3233,9 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       pubClearStoryReady();
       pubSetUnsaved(true);
     }
+    window.dampyFlushDraft=()=>{void pubAutosave();};
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')void pubAutosave();});
+    window.addEventListener('pagehide',()=>{void pubAutosave();});
     function pubReadInputs() {
       return {
         manuscript: document.getElementById('pubManuscript').value.trim(),
@@ -3752,7 +3752,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
           pubRenderPlan();
         }
         document.getElementById('pubManuscript').dispatchEvent(new Event('input',{bubbles:true}));
-        pubSetUnsaved(true);
+        pubMarkAplusDirty();
         await pubWriteDraft();
         pubLegacyPending=null;
         document.getElementById('pubLegacyActions').classList.add('hidden');
@@ -3780,7 +3780,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         state.checklist=plan.checklist;state.completedWeeks=plan.completedWeeks;
         saveState();pubRenderPlan();
         document.getElementById('pubManuscript').dispatchEvent(new Event('input',{bubbles:true}));
-        pubSetUnsaved(true);
+        pubMarkAplusDirty();
         await pubWriteDraft();
         await pubDraftStash('readwrite',null);
         document.getElementById('pubLegacyUndo').classList.add('hidden');
