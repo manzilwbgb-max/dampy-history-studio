@@ -473,6 +473,62 @@ test('Q12', 'the ranking explains itself, rewards credible sources and never fil
 const PARA = (n) => Array.from({ length: 6 }, (_, k) => 'The keeper of bell ' + 'abcdefghijklmnopqrstuvwxyz'[n] + ' walked the shore in the ' + ['early', 'cold', 'quiet', 'misty', 'late', 'dark'][k] + ' hours and listened to the water below.').join(' ');
 const planFor = (Q, chapters = 3) => ({ outline: { title: 'Signals Over Dark Water', subtitle: 'An invented history', angle: 'Told by the bell keepers', chapters: Array.from({ length: chapters }, (_, i) => ({ name: 'Bell ' + (i + 1), about: 'What happens in part ' + (i + 1), sources: ['S2'] })) }, sources: [{ id: 'S2', title: 'Ferries of the Invented Lake', url: 'https://openlibrary.org/works/OL1W', level: 'book' }], stamp: 'x', topic: 'Lake ferries', week: '2027-01-04' });
 const noted = (B, run) => { run.chapters.forEach((c, i) => B.setNotes(run, i, 'The keeper walked the shore in 1712.')); return run; };
+// ==================== Saving ====================
+// A device whose storage can be made full, or refuse for another reason, for chosen records.
+const guardSaves = (w) => {
+  const real = w.Storage.prototype.setItem, g = { other: (k, v) => real.call(w.localStorage, k, v), fail: '', keys: /^dampy_(royalty|kdp_select|research|book_run)_v1/, tries: 0 }; w.__g = g;
+  w.Storage.prototype.setItem = function (k, v) { if (g.fail && g.keys.test(k)) { g.tries++; throw g.fail === 'full' ? new w.DOMException('The quota has been exceeded.', 'QuotaExceededError') : new w.DOMException('The operation is insecure.', 'SecurityError'); } return real.call(this, k, v); };
+};
+const pick = (s) => { const b = s.d.querySelector('[data-res-choose="0"]'); if (b && !b.disabled) b.click(); };
+const KEYS = { royalty: 'dampy_royalty_v1', select: 'dampy_kdp_select_v1', research: 'dampy_research_v1', book: 'dampy_book_run_v1' };
+test('P1', 'research stops at a failed save, keeps the last checkpoint byte for byte and resumes from it', async () => {
+  const dev = manual(); let s, at = 0, before = '', asked = []; const full = fakeWeb(), web = (u) => { if (s && ++at === 6) { before = s.w.localStorage.getItem(KEYS.research); s.w.__g.fail = 'full'; } return full(u); };
+  s = await dev.open(web, guardSaves); started(s); await idle(s);
+  same(s.calls.length, 6, 'No look-up after the failed save'); same(s.w.localStorage.getItem(KEYS.research), before, 'The checkpoint is untouched');
+  ok(/storage on this device is full/.test(s.text('researchNote')) && !/changed elsewhere|is saved\b/.test(s.text('researchNote')), 'The real reason: ' + s.text('researchNote'));
+  s.w.__g.fail = ''; asked = [...s.calls]; s.press('res-resume'); await idle(s); const run = Object.values(s.read(KEYS.research).weeks)[0]; ok(run.problem === '' && run.topics.every((t) => t.evidence.views.value === 1500), 'Complete after the retry');
+  same(s.calls.length, 17, 'Only the unsaved step is asked again'); same(s.calls.slice(6).filter((u) => asked.slice(0, 5).includes(u)).length, 0, 'No saved step is repeated'); s.close();
+});
+test('P2', 'every record says it isn’t saved, with the real reason, and a retry stores exactly what is on screen', async () => {
+  const dev = manual(), s = await dev.open(fakeWeb(), guardSaves), raw = (k) => s.w.localStorage.getItem(KEYS[k]), warn = () => s.text('dpubUnsaved'); s.plan().title = 'Invented Bells';
+  s.tab('revenue'); s.set('roy-pb', '20'); s.tab('weekly'); s.set('sel-status', 'enrolled', 'change'); started(s); await idle(s); pick(s); ok(!s.$('dpubUnsaved'), 'No warning while saving works');
+  for (const [fail, why] of [['full', /storage on this device is full/], ['refused', /this browser refused to save it \(The operation is insecure\.\)/]]) {
+    const was = { royalty: raw('royalty'), select: raw('select'), research: raw('research') }; s.w.__g.fail = fail;
+    s.tab('revenue'); s.set('roy-pb', fail === 'full' ? '21' : '23'); ok(/Royalty figures: the latest change is only on screen/.test(warn()) && why.test(warn()), 'Royalties, ' + fail + ': ' + warn()); ok(fail === 'full' || !/is full/.test(warn()), 'Only a full device is called full');
+    s.tab('weekly'); s.set('sel-autoRenew', fail === 'full' ? 'on' : 'off', 'change'); ok(/KDP Select record: the latest change is only on screen/.test(warn()), 'Select'); s.tab('trends'); s.set('res-outline', 'Title: Typed ' + fail); ok(/Research: the latest change is only on screen/.test(warn()), 'Research');
+    same({ royalty: raw('royalty'), select: raw('select'), research: raw('research') }, was, 'Stored copies are untouched, ' + fail); s.press('dpub-retry'); ok(/Royalty figures/.test(warn()), 'A retry that fails keeps the warning');
+    s.w.__g.fail = ''; s.press('dpub-retry'); ok(!s.$('dpubUnsaved'), 'Warning gone once saved'); same([s.read(KEYS.royalty).stores.US.pb, s.read(KEYS.select).books['invented bells'].autoRenew, Object.values(s.read(KEYS.research).weeks)[0].outline.text], fail === 'full' ? ['21', 'on', 'Title: Typed full'] : ['23', 'off', 'Title: Typed refused'], 'Stored after the retry');
+  } s.close();
+});
+test('P3', 'a step that isn’t saved is taken back: approval, Book plan, confirmation, new week and switch', async () => {
+  const dev = manual(); let s = await dev.open(fakeWeb(), guardSaves); started(s); await idle(s); pick(s); s.set('res-outline', OUTLINE); const stored = () => s.w.localStorage.getItem(KEYS.research), week = () => Object.values(s.read(KEYS.research).weeks)[0]; let was = stored();
+  s.w.__g.fail = 'full'; s.tick('res-read'); s.press('res-approve'); ok(/approval was not saved, so the book steps stay locked: storage on this device is full/.test(s.text('researchNote')), 'Said: ' + s.text('researchNote')); ok(s.$('res-load').disabled && s.$('res-brief').disabled && !s.$('book-start') && /locked until you approve/.test(s.text('researchApproval')), 'Later steps stay locked'); same(stored(), was, 'Stored copy');
+  s.set('res-outline', OUTLINE.replace('First bell', 'Second bell')); s.tick('res-read'); s.press('res-approve'); s.w.__g.fail = ''; s.press('dpub-retry'); ok(/Second bell/.test(week().outline.text) && !week().outline.approval, 'A retry stores the typed text, never the approval that failed');
+  s.tick('res-read'); s.press('res-approve'); ok(week().outline.approval && !s.$('res-load').disabled, 'Works once there is room'); was = stored();
+  const plan = JSON.stringify(s.plan()); s.w.__g.fail = 'refused'; s.press('res-load'); ok(/refused to save it/.test(s.text('researchNote')) && !/space|full/.test(s.text('researchNote')), 'No talk of space when space isn’t the reason'); s.w.__g.fail = 'full'; s.press('res-load'); same(JSON.stringify(s.plan()), plan, 'The Book plan isn’t replaced without a way back'); ok(/way back to it could not be saved/.test(s.text('researchNote')), 'Said'); same(stored(), was, 'Stored copy, plan');
+  s.press('book-start'); ok(/chapters were not set up/.test(s.text('researchNote')) && !s.$('bookHead') && s.w.localStorage.getItem(KEYS.book) === null, 'No book run without a record');
+  s.tick('res-auto', true); ok(!s.$('res-auto').checked && /weekly switch was not changed/.test(s.text('researchNote')) && s.read(KEYS.research).auto === false, 'The switch shows what is stored');
+  s.plan().title = 'Invented Bells'; s.plan().kdpSelect = false; s.w.__g.fail = ''; s.tab('weekly'); s.set('sel-status', 'never', 'change'); s.w.__g.fail = 'full'; s.tick('sel-confirm'); s.press('sel-release'); ok(/are locked/.test(s.text('selectGuard')) && !s.read(KEYS.select).books['invented bells'].released, 'Other stores stay locked'); await rejects(s.w.DampyPublishing.buildStorePackage('kobo'), /Confirm/, 'And no file is made');
+  ok(s.$('wide-make-kobo').disabled, 'The button is off too'); s.set('sel-status', 'enrolled', 'change'); ok(/isn’t saved: storage on this device is full/.test(s.text('selectGuard')), 'An unsaved answer locks too'); s.w.__g.fail = ''; s.close();
+  s = await device().open(fakeWeb(), (w) => { guardSaves(w); w.__g.fail = 'full'; }); await wait(300); same([s.calls.length, s.w.localStorage.getItem(KEYS.research)], [0, null], 'A week that can’t be saved looks nothing up'); started(s); await wait(100); same([s.calls.length, s.w.localStorage.getItem(KEYS.research)], [0, null], 'Nor does a search started by hand'); ok(/new search could not be saved: storage on this device is full/.test(s.text('researchNote')), 'Said why'); s.close();
+});
+test('P4', 'chapter writing stops at a failed save and resumes at that part, without a loss or a repeat', async () => {
+  let n = 0; const model = (w) => { guardSaves(w); w.LanguageModel = { availability: async () => 'available', create: async () => ({ prompt: async (p) => { if (/Answer only in this format/.test(p)) return OUTLINE; if (++n === 3) w.__g.fail = 'full'; return PARA(n); } }) }; };
+  const s = await manual().open(fakeWeb(), model); started(s); await idle(s); if (!s.$('res-outline')) pick(s); s.set('res-outline', OUTLINE); s.tick('res-read'); s.press('res-approve'); s.press('book-start'); for (let i = 0; i < 5; i++) s.set('book-notes-' + i, 'The keeper rang the bell at dusk.');
+  s.press('book-write'); await s.until(() => /last part could not be saved: storage on this device is full/.test(s.text('researchNote')), 'the stop'); same(n, 3, 'No further part is asked for'); same(s.read(KEYS.book).run.chapters[0].parts.length, 2, 'Two saved parts'); ok(/chapter 1, closing/.test(s.text('bookStatus')), 'The screen shows the saved place');
+  const two = JSON.stringify(s.read(KEYS.book).run.chapters[0].parts); s.w.__g.fail = ''; s.press('book-write'); await s.until(() => s.read(KEYS.book).run.chapters.every((c) => c.parts.length === 3) && s.$('book-write'), 'the rest'); same(n, 16, 'One extra request for the lost part, none for saved ones'); same(JSON.stringify(s.read(KEYS.book).run.chapters[0].parts.slice(0, 2)), two, 'Saved parts are the same'); s.close();
+});
+test('P5', 'a newer copy from another tab wins, also between a failed save and the retry', async () => {
+  const dev = manual(), s = await dev.open(fakeWeb(), guardSaves); s.tab('revenue'); s.set('roy-pb', '20'); s.w.__g.fail = 'full'; s.set('roy-pb', '21'); const other = s.read(KEYS.royalty); other.stores.US.pb = '30'; s.w.__g.other(KEYS.royalty, JSON.stringify(other)); s.w.__g.fail = '';
+  s.press('dpub-retry'); same([s.read(KEYS.royalty).stores.US.pb, s.$('roy-pb').value], ['30', '30'], 'Royalties: the newer copy is kept and shown'); ok(!s.$('dpubUnsaved'), 'Nothing is left waiting'); s.set('roy-pb', '31'); same(s.read(KEYS.royalty).stores.US.pb, '31', 'And editing goes on from it');
+  started(s); await idle(s); pick(s); s.w.__g.fail = 'full'; s.set('res-outline', 'Title: Mine'); const theirs = s.read(KEYS.research), w0 = Object.keys(theirs.weeks)[0]; theirs.weeks[w0].outline.text = 'Title: Theirs'; const raw = JSON.stringify(theirs); s.w.__g.other(KEYS.research, raw); s.w.__g.fail = ''; s.set('res-outline', 'Title: Mine again'); same(s.w.localStorage.getItem(KEYS.research), raw, 'Research: typing doesn’t overwrite it either'); same(s.$('res-outline').value, 'Title: Theirs', 'The newer text is shown'); ok(/Research: it was changed in another window.*your unsaved change is not in it/.test(s.text('dpubUnsaved')), 'And the loss is said'); s.press('dpub-hush'); ok(!s.$('dpubUnsaved'), 'Until closed'); s.close();
+  let live, at = 0, newer = ''; const web = (u) => { if (live && ++at === 5) { const x = live.read(KEYS.research); x.weeks[Object.keys(x.weeks)[0]].observed = 'Seen in another tab'; newer = JSON.stringify(x); live.w.localStorage.setItem(KEYS.research, newer); } return fakeWeb()(u); };
+  live = await manual().open(web); started(live); await idle(live); same(live.calls.length, 5, 'A run stops when its record changes elsewhere'); same(live.w.localStorage.getItem(KEYS.research), newer, 'And leaves the newer copy alone'); ok(/changed elsewhere/.test(live.text('researchNote')) && !/full/.test(live.text('researchNote')) && !live.$('dpubUnsaved'), 'With the right reason'); live.close();
+});
+test('P6', 'an unreadable record isn’t saved over until a copy of it is safe', async () => {
+  const dev = device({ dampy_royalty_v1: '{"broken', dampy_research_v1: JSON.stringify({ v: 1, auto: false, weeks: {} }) }), s = await dev.open(undefined, (w) => { guardSaves(w); w.__g.fail = 'full'; });
+  s.tab('revenue'); s.w.__g.keys = /_unread$/; s.set('roy-pb', '20'); same(s.w.localStorage.getItem(KEYS.royalty), '{"broken', 'The original stays'); ok(/storage on this device is full/.test(s.text('dpubUnsaved')), 'Said'); s.w.__g.fail = ''; s.press('dpub-retry'); same([JSON.parse(s.w.localStorage.getItem(KEYS.royalty + '_unread')), s.read(KEYS.royalty).stores.US.pb], ['{"broken', '20'], 'Then the copy and the new figures are both there'); s.close();
+});
 test('B1', 'writing stops on a used-up quota and resumes with the next part, without repeating or filling in', async () => {
   const B = load('bookrun'), run = noted(B, B.start(planFor(), 'now')); let calls = 0, saved = null; const prompts = [];
   const env = { approved: () => true, now: () => 'now', save: (r) => { saved = JSON.stringify(r); return true; }, ask: async (p) => { if (++calls === 5) throw Object.assign(Error('The quota is used up'), { name: 'QuotaExceededError' }); prompts.push(p); return PARA(prompts.length); } };
@@ -518,7 +574,7 @@ const BREAKS = [
   { name: 'missing exchange rate taken as 1', test: 'R3', file: roy, find: 'cur === state.planning ? 1 : num(x.fx)', put: 'cur === state.planning ? 1 : num(x.fx) ?? 1' },
   { name: 'sample sales filled in', test: 'R4', file: ui, find: "own = k => R.num(old[k]) !== null && Number(old[k]) !== OLD[k] ? String(old[k]) : ''", put: "own = k => String(old[k])" },
   { name: 'old samples carried over', test: 'R5', file: ui, find: '&& Number(old[k]) !== OLD[k]', put: '' },
-  { name: 'unreadable data overwritten', test: 'R6', file: ui, find: "localStorage.setItem(key + '_unread', JSON.stringify(now));", put: '' },
+  { name: 'unreadable data overwritten', test: 'R6', file: ui, find: "localStorage.setItem(key + '_unread', JSON.stringify(unread));", put: '' },
   { name: 'older form writes over newer data', test: 'R6', file: ui, find: 'if(royalty.moved()){', put: 'if(false){' },
   { name: 'term is 89 days', test: 'S1', file: sel, find: 'if(t > end) return', put: 'if(t >= end) return' },
   { name: 'date alone opens the lock', test: 'S2', file: sel, find: "if(!why.length && !(r.released && r.released.basis === basis(r))){", put: "if(!why.length && p.id !== 'over' && !(r.released && r.released.basis === basis(r))){" },
@@ -576,12 +632,23 @@ const BREAKS = [
   { name: 'suggests from half the figures', test: 'Q13', file: res, find: 'run.halted = reasons.length > 0;', put: '' },
   { name: 'source numbers shift', test: 'Q12', file: res, find: "id:'S' + (t.ids[s.url] || (t.ids[s.url] = ++next))", put: "id:'S' + (list.indexOf(s) + 1)" },
   { name: 'resume starts the chapter again', test: 'B1', file: bok, find: 'part:run.chapters[i].parts.length};', put: 'part:0};' },
+  { name: 'failed save reported as saved', test: 'P1', file: ui, find: "alert = name + ': the latest change is only on screen, because ' + fault + '.'; showUnsaved();\n        return false;", put: "alert = ''; return true;" },
+  { name: 'failed save reported as saved, for every record', test: 'P2', file: ui, find: "alert = name + ': the latest change is only on screen, because ' + fault + '.'; showUnsaved();\n        return false;", put: "alert = ''; return true;" },
+  { name: 'unsaved step kept in memory', test: 'P1', file: ui, find: "+ '. The steps before it are kept.' + research.hint(); undoStep(); }", put: "+ '. The steps before it are kept.' + research.hint(); }" },
+  { name: 'every failure called full', test: 'P2', file: ui, find: 'fault = isFull(e) ?', put: 'fault = true ?' },
+  { name: 'unsaved approval counts', test: 'P3', file: ui, find: "x.outline.approval = before; note = 'The approval was not saved", put: "note = 'The approval was not saved" },
+  { name: 'Book plan replaced without a way back', test: 'P3', file: ui, find: "if(!research.save()){ const why = research.why(), tip = research.hint(); undoStep(); throw", put: "if(!research.save() && false){ const why = '', tip = ''; throw" },
+  { name: 'unsaved confirmation opens the lock', test: 'P3', file: ui, find: 'editRecord(() => next, false, true); }catch(e)', put: 'editRecord(() => next); selects.dirty = () => false; }catch(e)' },
+  { name: 'search started without a record', test: 'P3', file: ui, find: "if(!research.save()){ note = 'Nothing was looked up, because the new search", put: "if(!research.save() && false){ note = 'Nothing was looked up, because the new search" },
+  { name: 'writing goes on after a failed save', test: 'P4', file: ui, find: 'if(!book.save()){ stopped', put: 'if(!book.save() && false){ stopped' },
+  { name: 'older copy written over a newer one', test: 'P5', file: ui, find: "if(localStorage.getItem(key) !== raw){ load(); fault", put: "if(false){ load(); fault" },
+  { name: 'unreadable record saved over', test: 'P6', file: ui, find: "if(unread !== null) throw Object.assign(", put: "if(false) throw Object.assign(" },
   { name: 'quota filled with placeholder text', test: 'B1', file: bok, find: 'catch(e){ return stop(', put: "catch(e){ text = 'x'.repeat(300); } if(false){ const e = Error(''); return stop(" },
   { name: 'writes without notes', test: 'B2', file: bok, find: "if(!c.notes.trim()) return 'notes';", put: '' },
   { name: 'goes on when saving fails', test: 'B2', file: bok, find: 'if(env.save(run) === false){', put: 'env.save(run); if(false){' },
   { name: 'unsupported names pass', test: 'B3', file: bok, find: "&& !low.includes(' ' + plain(m[0]) + ' ')) out.push(m[0]);", put: '&& false) out.push(m[0]);' },
   { name: 'drafts dropped without a word', test: 'B4', file: bok, find: 'return old.chapters.filter(c => draft(c) && !kept.has(keyOf(c))).map(c => c.name);', put: 'return [];' },
-  { name: 'writing not tied to the approval', test: 'B5', file: ui, find: 'return Boolean(r && Q.isApproved(r) && Q.stamp(r) === b.stamp && !research.moved()); };', put: 'return true; };' },
+  { name: 'writing not tied to the approval', test: 'B5', file: ui, find: 'return Boolean(r && Q.isApproved(r) && Q.stamp(r) === b.stamp && !research.moved() && !research.dirty()); };', put: 'return true; };' },
   { name: 'outline wiped on first press', test: 'Q8', file: ui, find: "&& armed !== area){", put: '&& false){' }
 ];
 

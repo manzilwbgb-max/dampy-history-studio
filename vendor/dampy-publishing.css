@@ -39,3 +39,7 @@
 .dpub-open{border-color:#3d7a5f;background:#12241d;}
 .dpub-locked p,.dpub-open p{margin:0;font-size:13px;}
 .dpub-notice{margin-bottom:16px;display:grid;gap:10px;}
+/* Stays above the phone's bottom bar until the record is saved. */
+.dpub-unsaved{position:fixed;left:12px;right:12px;bottom:132px;z-index:9998;max-width:640px;margin:0 auto;padding:12px 14px;border-radius:12px;border:1px solid #b45353;background:#4a1717;color:#fff;display:grid;gap:8px;font-size:14px;box-shadow:0 6px 24px rgba(0,0,0,.45);}
+.dpub-unsaved ul{margin:0;padding-left:18px;}
+.dpub-unsaved .dpub-actions button{background:#fff;color:#4a1717;}

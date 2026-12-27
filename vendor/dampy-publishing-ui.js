@@ -29,33 +29,71 @@
 
   // One saved record per feature. Each value is a JSON string under a dampy_ key, so the workspace
   // backup carries it. A copy changed elsewhere (a restore, another tab) is never overwritten.
-  function store(key, blank, clean){
-    let raw = null, data = null, unsaved = false;
+  // save() answers true only when the record is in storage. After a failed save the stored copy is as
+  // it was, and the change is only on screen: dirty() is true and a warning stays until it is saved.
+  // A step that others build on (an approval, a confirmation, a checkpoint) is taken back with revert().
+  const stores = [];
+  function store(key, name, blank, clean){
+    let raw = null, data = null, unsaved = false, fault = '', alert = '', unread = null;
+    const isFull = e => e?.name === 'QuotaExceededError' || e?.name === 'NS_ERROR_DOM_QUOTA_REACHED' || e?.code === 22 || e?.code === 1014;
     function load(){
       let now = null; try{ now = localStorage.getItem(key); }catch(e){ return data || (data = blank()); }
       if(data && now === raw && (now !== null || unsaved)) return data;
-      raw = now; unsaved = false;
+      const lost = unsaved; raw = now; unsaved = false; unread = null;
+      if(lost){ alert = name + ': it was changed in another window. The newer copy is shown, and your unsaved change is not in it.'; showUnsaved(); }
       if(now === null) return data = blank();
       try{ data = clean(JSON.parse(now)); }
-      catch(e){ // Keep what could not be read instead of saving over it.
-        try{ localStorage.setItem(key + '_unread', JSON.stringify(now)); }catch(x){ /* storage full */ }
-        data = blank();
-      }
+      catch(e){ unread = now; keepUnread(); data = blank(); }
       return data;
     }
+    // What could not be read is copied aside first. Until that works, nothing is saved over it.
+    function keepUnread(){ try{ localStorage.setItem(key + '_unread', JSON.stringify(unread)); unread = null; }catch(e){ /* tried again by save() */ } }
     function save(){
       try{
-        if(localStorage.getItem(key) !== raw){ load(); return false; }
+        if(localStorage.getItem(key) !== raw){ load(); fault = 'it was changed in another window, and the newer copy is shown'; alert = ''; showUnsaved(); return false; }
+        if(unread !== null) keepUnread();
+        if(unread !== null) throw Object.assign(Error('no room for a copy'), {name:'QuotaExceededError'});
         const next = JSON.stringify(data);
-        unsaved = true; localStorage.setItem(key, next); raw = next; unsaved = false;
+        unsaved = true; localStorage.setItem(key, next);
+        if(localStorage.getItem(key) !== next) throw Error('the browser did not keep it');
+        raw = next; unsaved = false; fault = alert = ''; showUnsaved();
         return true;
-      }catch(e){ stateSaveBlocked(true); return true; }
+      }catch(e){
+        unsaved = true; fault = isFull(e) ? 'storage on this device is full' : 'this browser refused to save it (' + (e?.message || 'unknown error') + ')';
+        alert = name + ': the latest change is only on screen, because ' + fault + '.'; showUnsaved();
+        return false;
+      }
+    }
+    // Back to what storage holds. carry(new, old) may put typed text back, which then stays unsaved.
+    function revert(carry){
+      const old = data; data = null; unsaved = false;
+      const now = load(); if(carry && carry(now, old)) unsaved = true;
+      alert = name + ': the last step was not saved, because ' + fault + '.' + (unsaved ? ' Text you typed is still only on screen.' : ' What was saved before is unchanged.'); showUnsaved();
+      return now;
     }
     // True when storage no longer holds what the panel was drawn from.
     function moved(){ try{ return localStorage.getItem(key) !== raw; }catch(e){ return false; } }
-    // True when the last save really reached storage.
-    const kept = () => { try{ return localStorage.getItem(key) === JSON.stringify(data); }catch(e){ return false; } };
-    return {load, save, moved, kept};
+    const s = {load, save, revert, moved, dirty:() => unsaved, why:() => fault,
+      // Freeing space helps only when the device is full.
+      hint:() => /^storage/.test(fault) ? ' Free some space on this device, then try again.' : ' Try again.', alert:() => alert, hush:() => { alert = ''; }};
+    stores.push(s); return s;
+  }
+  // The warning about these records. The app's own storage warning speaks only for the Book plan.
+  function showUnsaved(){
+    const lines = stores.map(s => s.alert()).filter(Boolean); let host = $('dpubUnsaved');
+    if(!lines.length){ if(host) host.remove(); return; }
+    if(!document.body) return;
+    if(!host){ host = h('div', {id:'dpubUnsaved', class:'dpub-unsaved', role:'alert'}); document.body.appendChild(host); }
+    const again = stores.some(s => s.dirty());
+    put(host, h('b', {}, 'Not saved'), list(lines), h('div', {class:'dpub-actions'}, again ? button('Try saving again', () => { retrySaves(); }, {id:'dpub-retry'})
+      : button('Close', () => { stores.forEach(s => s.hush()); showUnsaved(); }, {id:'dpub-hush'})));
+  }
+  // Saves what is only on screen. A record that was changed elsewhere meanwhile keeps the newer copy.
+  function retrySaves(){
+    const due = stores.filter(s => s.dirty()); if(!due.length) return;
+    const left = due.filter(s => !s.save()), newer = left.filter(s => !s.dirty());
+    showToast(newer.length ? 'Changed in another window meanwhile. The newer copy is shown, and your unsaved change is not in it.' : left.length ? 'Still not saved: ' + left[0].why() + '.' : 'Saved.');
+    renderRoyalty(true); renderSelect(true); renderNotice(); renderResearch(); renderHeaderAndBanner();
   }
   const text = (v, n) => typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, n || 40) : '';
   const isObj = v => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
@@ -97,10 +135,10 @@
     }
     return r;
   }
-  const royalty = store('dampy_royalty_v1', firstRoyalty, cleanRoyalty);
+  const royalty = store('dampy_royalty_v1', 'Royalty figures', firstRoyalty, cleanRoyalty);
   const kindleSelectNow = () => Boolean(state.pkg.kdpSelect) || S.isActive(record(), S.today());
   function royaltyResult(){
-    return R.estimate(royalty.load(), {pages:state.pkg.pages, trim:state.pkg.trim, selectActive:kindleSelectNow(), selectConfirmed:S.isConfirmed(record(), S.today())}, {ads:state.sim.profitAds, other:state.sim.profitCosts, startup:state.sim.profitStartup});
+    return R.estimate(royalty.load(), {pages:state.pkg.pages, trim:state.pkg.trim, selectActive:kindleSelectNow(), selectConfirmed:!selects.dirty() && S.isConfirmed(record(), S.today())}, {ads:state.sim.profitAds, other:state.sim.profitCosts, startup:state.sim.profitStartup});
   }
   function editRoyalty(change, redraw){
     if(royalty.moved()){ showToast('These figures changed in another window. The newer copy is shown.'); redraw = true; }
@@ -243,17 +281,23 @@
     }
     return out;
   }
-  const selects = store('dampy_kdp_select_v1', () => ({v:1, books:{}}), cleanSelect);
+  const selects = store('dampy_kdp_select_v1', 'KDP Select record', () => ({v:1, books:{}}), cleanSelect);
   const record = () => selects.load().books[S.titleKey(state.pkg.title)] || S.blankRecord(state.pkg.title);
   const planNow = () => ({title:state.pkg.title, selectInPlan:Boolean(state.pkg.kdpSelect), selectIntent:Boolean($('pubSelectIntent')?.checked)});
-  function editRecord(change, redraw){
+  // strict: the step counts only once it is saved, so a failed save takes it back.
+  function editRecord(change, redraw, strict){
     const key = S.titleKey(state.pkg.title), moved = selects.moved(), all = selects.load();
     if(!key){ showToast('Give the book a title first.'); return; }
     const r = all.books[key] || S.blankRecord(state.pkg.title);
     if(moved){ showToast('This record changed in another window. The newer copy is shown.'); redraw = true; }
-    else{ all.books[key] = change({...r, wide:{...r.wide}}); selects.save(); }
+    else{
+      const had = all.books[key]; all.books[key] = change({...r, wide:{...r.wide}});
+      if(!selects.save() && strict && selects.dirty()){ showToast('Not saved, so nothing was changed: ' + selects.why() + '.'); selects.revert((now, old) => { if(had && JSON.stringify(now.books[key]) !== JSON.stringify(had)){ now.books = {...old.books, [key]:had}; return true; } }); redraw = true; }
+    }
     renderSelect(redraw); renderNotice(); renderHeaderAndBanner();
   }
+  // Why other-store files must not be made. An answer that isn't saved could be gone tomorrow, so it opens nothing.
+  const lockedBy = () => [...(selects.dirty() ? ['Your latest KDP Select change isn’t saved: ' + selects.why() + '.' + selects.hint()] : []), ...S.guard(record(), S.today(), planNow())];
   const setDates = patch => editRecord(r => ({...r, ...patch, released:null}));
 
   function renderNotice(){
@@ -272,7 +316,8 @@
       !known && others.length ? field('Is this a book you already track under another title?', select([['', 'No, it is a different book'], ...others.map(b => [S.titleKey(b.title), b.title])], '', e => {
         const all = selects.load(), old = all.books[e.target.value]; if(!old) return;
         delete all.books[e.target.value]; all.books[S.titleKey(state.pkg.title)] = {...old, title:state.pkg.title.trim(), released:null};
-        selects.save(); renderSelect(true); renderNotice(); showToast('Dates moved to the new title. Confirm the enrollment again before exporting.');
+        const moved = selects.save(); if(!moved && selects.dirty()) selects.revert();
+        renderSelect(true); renderNotice(); showToast(moved ? 'Dates moved to the new title. Confirm the enrollment again before exporting.' : 'The dates were not moved: ' + selects.why() + '.');
       }, {id:'sel-rename'})) : null,
       h('div', {class:'dpub-grid'},
         field('Has this eBook been in KDP Select?', select([['unset', 'Not answered'], ['never', 'Never enrolled'], ['enrolled', 'Enrolled now or before']], r.status, e => editRecord(x => ({...x, status:e.target.value, released:null}), true), {id:'sel-status'})),
@@ -305,13 +350,13 @@
       h('details', {}, h('summary', {}, 'Renewal rules used'), h('p', {class:'dpub-note'}, S.RULES.text + ' ' + S.RULES.open), list(S.RULES.sources.map(x => [link(x.title, x.url), ' · verified by ' + S.RULES.verifiedBy + ' on ' + S.RULES.verifiedOn])))];
   }
   function guardBox(){
-    const r = record(), now = S.today(), why = S.guard(r, now, planNow()), p = S.phase(r, now), name = '“' + state.pkg.title + '”';
+    const r = record(), now = S.today(), why = lockedBy(), p = S.phase(r, now), name = '“' + state.pkg.title + '”';
     const ready = why.length === 1 && /^Confirm /.test(why[0]), box = h('input', {type:'checkbox', id:'sel-confirm'});
     return h('div', {class:why.length ? 'dpub-locked' : 'dpub-open', id:'selectGuard'}, h('b', {}, why.length ? 'Other-store files are locked' : 'Other-store files are unlocked'),
       why.length ? list(why) : h('p', {}, 'You confirmed on ' + r.released.on + ' that this eBook ' + (r.released.kind === 'never' ? 'was never enrolled.' : 'is no longer enrolled.')),
       ready && [h('label', {class:'dpub-tick'}, box, ' ' + (p.id === 'never' ? name + ' has never been enrolled in KDP Select.' : 'I looked in my KDP Bookshelf today and ' + name + ' is no longer enrolled in KDP Select.')),
         h('div', {class:'dpub-actions'}, button('Confirm', () => {
-          try{ const next = S.release(record(), S.today(), box.checked); editRecord(() => next); }catch(e){ showToast(e.message); }
+          try{ const next = S.release(record(), S.today(), box.checked); editRecord(() => next, false, true); }catch(e){ showToast(e.message); }
         }, {id:'sel-release', class:'gold-btn dpub-btn'}))],
       !why.length && h('div', {class:'dpub-actions'}, button('Lock again', () => editRecord(x => ({...x, released:null})), {id:'sel-lock'})));
   }
@@ -335,7 +380,7 @@
       h('div', {id:'wideStores'}), h('p', {id:'wideStatus', class:'dpub-status', role:'status'}));
   }
   function wideStores(){
-    const r = record(), locked = S.guard(r, S.today(), planNow()).length > 0, p = pubReadInputs(), m = details(r);
+    const r = record(), locked = lockedBy().length > 0, p = pubReadInputs(), m = details(r);
     return Object.entries(S.STORES).map(([id, s]) => {
       const c = S.check(id, m, {text:p.manuscript, cover:{width:1600, height:2560, bytes:0}, images:[]});
       return h('div', {class:'dpub-store'}, h('h4', {}, s.name), list(c.errors, 'dpub-warn'), list(c.warnings),
@@ -350,12 +395,13 @@
   }
   // Checked here as well as on the button, before any file is made and again before it is saved.
   function mayExport(){
-    const why = S.guard(record(), S.today(), planNow());
+    const why = lockedBy();
     if(why.length) throw Error(why.join(' '));
   }
   async function buildStorePackage(id){
     mayExport();
-    if(!record().wide.bookId) editRecord(x => { x.wide.bookId = 'urn:uuid:' + root.crypto.randomUUID(); return x; });
+    if(!record().wide.bookId) editRecord(x => { x.wide.bookId = 'urn:uuid:' + root.crypto.randomUUID(); return x; }, false, true);
+    if(!record().wide.bookId) throw Error('The book’s lasting identifier could not be saved: ' + selects.why() + '.' + selects.hint());
     const r = record(), m = details(r), p = pubReadInputs(), plates = pubSelectEpubPlates(p);
     let art = null;
     if(pubCoverDataUrl){ art = new Image(); await new Promise((ok, no) => { art.onload = ok; art.onerror = () => no(Error('Cover artwork could not be read.')); art.src = pubCoverDataUrl; }); }
@@ -396,11 +442,11 @@
     }
     return {v:1, auto:x.auto !== false, weeks:Q.trimWeeks(weeks), undo:isObj(x.undo) && isObj(x.undo.pkg) && Array.isArray(x.undo.added) ? x.undo : null};
   }
-  const research = store('dampy_research_v1', () => ({v:1, auto:true, weeks:{}, undo:null}), cleanResearch);
-  const book = store('dampy_book_run_v1', () => ({v:1, run:null}), x => { must(x); return {v:1, run:x.run ? B.restore(x.run) : null}; });
+  const research = store('dampy_research_v1', 'Research', () => ({v:1, auto:true, weeks:{}, undo:null}), cleanResearch);
+  const book = store('dampy_book_run_v1', 'Book draft', () => ({v:1, run:null}), x => { must(x); return {v:1, run:x.run ? B.restore(x.run) : null}; });
   const weekNow = () => dampyWeekStamp();
   const AUTO_WAIT = 3600000; // an unfinished weekly run is tried again after an hour, never in a loop
-  let shownWeek = '', running = false, armed = '', note = '', writing = false, stopWriting = false;
+  let shownWeek = '', running = false, armed = '', note = '', writing = false, stopWriting = false, failedAt = 0;
   const run = () => research.load().weeks[shownWeek] || null;
   const library = () => state.sources.filter(s => s.included && s.custom);
   // The user's own words, compared on this device only, so that none of them is sent as a subject.
@@ -414,9 +460,23 @@
   function editRun(change, redraw){
     if(research.moved()){ showToast('This research changed in another window. The newer copy is shown.'); return renderResearch(); }
     const r = run(); if(!r) return;
-    change(r); r.updatedAt = new Date().toISOString(); research.save();
+    change(r); r.updatedAt = new Date().toISOString(); const saved = research.save();
     if(redraw !== false) renderResearch();
+    return saved;
   }
+  // Text the user typed is carried over when a failed step is taken back.
+  function keepTyped(now, old){
+    let kept = false;
+    for(const [w, r] of Object.entries(old?.weeks || {})){
+      const x = now.weeks[w]; if(!x || x.startedAt !== r.startedAt) continue;
+      if(x.outline.text !== r.outline.text){ x.outline = r.outline; kept = true; }
+      if((x.observed || '') !== (r.observed || '')){ x.observed = r.observed; x.observedAt = r.observedAt; kept = true; }
+    }
+    return kept;
+  }
+  const undoStep = () => { if(research.dirty()) research.revert(keepTyped); };
+  // Later steps build on the approved outline, so they wait until it is really saved.
+  function mustBeSaved(){ if(research.dirty()) throw Error('Your latest research change isn’t saved: ' + research.why() + '.' + research.hint()); }
   async function fetchJson(url){
     if(!Q.HOSTS.some(x => url.startsWith(x + '/'))) throw Error('Unexpected address.');
     const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 15000);
@@ -430,41 +490,47 @@
   // connection. Nothing runs while it is closed.
   async function autoWeek(){
     const all = research.load(), week = weekNow(), r = all.weeks[week.date];
+    if(research.dirty() || Date.now() - failedAt < AUTO_WAIT) return;
     if(!all.auto || running || document.hidden || root.navigator.onLine === false) return;
     if(r && (!Q.pending(r) || Date.now() - Date.parse(r.updatedAt) < AUTO_WAIT)) return;
-    if(!r){ all.weeks[week.date] = Q.newRun(week.date, Q.areasFor(week.index), new Date().toISOString()); all.weeks = Q.trimWeeks(all.weeks); research.save(); }
+    if(!r){ all.weeks[week.date] = Q.newRun(week.date, Q.areasFor(week.index), new Date().toISOString()); all.weeks = Q.trimWeeks(all.weeks); if(!research.save()){ failedAt = Date.now(); undoStep(); return renderResearch(); } }
     if(!shownWeek || !all.weeks[shownWeek]) shownWeek = week.date;
     await measure(false, week.date);
   }
   // After a run that no source cut short: suggest the best supported topic, and draft an outline where a free AI is ready.
   async function suggest(r){
     const i = Q.recommend(r);
-    if(r.chosen === null && i !== null && !r.halted){ r.chosen = i; r.suggested = i; research.save(); }
+    if(r.chosen === null && i !== null && !r.halted){ r.chosen = i; r.suggested = i; if(!research.save()){ note = 'The suggested topic was not saved: ' + research.why() + '.' + research.hint(); return undoStep(); } }
     if(r.chosen === null || r.chosen !== r.suggested || r.outline.text.trim() || r.week !== shownWeek) return;
     try{ if(await root.LanguageModel?.availability?.() === 'available') await localAi(); }catch(e){ /* an outline can still be typed or pasted */ }
   }
   async function measure(fresh, only){
     if(running) return;
+    if(research.dirty() && !research.save()){ note = 'Nothing was looked up, because your latest change isn’t saved: ' + research.why() + '.' + research.hint(); return renderResearch(); }
     const area = ($('res-area')?.value || '').trim(), old = run(), week = weekNow().date;
     if(fresh){
       const bad = Q.subjectProblem(area, ownWords());
       if(bad){ note = bad; return renderResearch(); }
       if(old && (old.outline.text || old.chosen !== null) && armed !== area){ armed = area; note = 'This replaces this week’s topics and outline. Press again to go ahead.'; return renderResearch(); }
       shownWeek = week;
-      const all = research.load(); all.weeks[week] = Q.newRun(week, area, new Date().toISOString()); all.weeks = Q.trimWeeks(all.weeks); research.save();
+      const all = research.load(); all.weeks[week] = Q.newRun(week, area, new Date().toISOString()); all.weeks = Q.trimWeeks(all.weeks);
+      if(!research.save()){ note = 'Nothing was looked up, because the new search could not be saved: ' + research.why() + '.' + research.hint(); undoStep(); return renderResearch(); }
     }
     const all = research.load(), r = all.weeks[only || shownWeek]; if(!r) return;
     const seen = Object.values(all.weeks).filter(x => x !== r).flatMap(x => x.topics.map(t => t.title));
     running = true; armed = ''; note = ''; renderResearch();
-    let stopped = false;
+    let stopped = '';
     try{
       await Q.measure(r, {fetchJson, seen, now:() => Date.now(), pause:ms => new Promise(ok => setTimeout(ok, ms)), save(){
-        // Stop if a restore, another tab or a new search replaced the record being filled.
-        if(research.load() !== all || all.weeks[r.week] !== r || !research.save()){ stopped = true; return false; }
+        // Stop if a restore, another tab or a new search replaced the record being filled, or if it can't be saved.
+        if(research.load() !== all || all.weeks[r.week] !== r){ stopped = 'moved'; return false; }
+        if(!research.save()){ stopped = research.dirty() ? 'failed' : 'moved'; return false; }
         progress(r); return true;
       }});
     }catch(e){ note = 'The research stopped: ' + e.message + ' What was saved is still here.'; }
-    running = false; if(stopped) note = 'The research was changed elsewhere, so this run stopped.';
+    running = false;
+    if(stopped === 'moved') note = 'The research was changed elsewhere, so this run stopped.';
+    else if(stopped || research.dirty()){ failedAt = Date.now(); note = 'The research stopped, because the last step could not be saved: ' + research.why() + '. The steps before it are kept.' + research.hint(); undoStep(); }
     else await suggest(r);
     renderResearch();
   }
@@ -496,7 +562,10 @@
   function chooseTopic(i){
     const r = run(); if(!r) return;
     if(r.outline.text.trim() && armed !== 'topic' + i){ armed = 'topic' + i; note = 'You have an outline for ' + (r.topics[r.chosen]?.title || 'another topic') + '. Press again to switch. The text stays, but it needs approving again and its source numbers belong to the old topic.'; return renderResearch(); }
-    armed = ''; note = ''; editRun(x => { x.chosen = i; x.outline.approval = null; });
+    armed = ''; note = '';
+    const was = {chosen:r.chosen, approval:r.outline.approval};
+    if(editRun(x => { x.chosen = i; x.outline.approval = null; }, false) === false && research.dirty()){ r.chosen = was.chosen; r.outline.approval = was.approval; note = 'The topic was not changed, because it could not be saved: ' + research.why() + '.' + research.hint(); undoStep(); }
+    renderResearch();
   }
   function outlineCheck(r){
     const c = Q.checkOutline(r, library()), ok = Q.isApproved(r), box = h('input', {type:'checkbox', id:'res-read'});
@@ -504,9 +573,15 @@
     return [c.errors.length ? [h('b', {}, 'Fix before approving'), list(c.errors, 'dpub-warn')] : null, c.warnings.length ? [h('b', {}, 'Worth a look'), list(c.warnings)] : null,
       h('div', {class:ok ? 'dpub-open' : 'dpub-locked', id:'researchApproval'}, h('b', {}, ok ? 'You approved this outline on ' + day(r.outline.approval.at) : 'Book steps are locked until you approve the outline'),
         !ok && !c.errors.length && [h('p', {class:'dpub-note'}, 'You are approving “' + c.outline.title + '”: ' + c.outline.chapters.length + ' chapters, ' + c.outline.chapters.filter(x => x.sound).length + ' with a credible source. Chapters without one can’t be written until you add it.'), h('label', {class:'dpub-tick'}, box, ' I read this outline and want a book built from it.'), h('div', {class:'dpub-actions'}, button('Approve the outline', () => {
-          try{ const x = run(); Q.approve(x, library(), box.checked, new Date().toISOString()); editRun(() => {}); }catch(e){ showToast(e.message); }
+          try{
+            const x = run(), before = x.outline.approval; Q.approve(x, library(), box.checked, new Date().toISOString());
+            // An approval that isn't stored would be gone after a restart, while the book went on.
+            if(editRun(() => {}, false) === false && research.dirty()){ x.outline.approval = before; note = 'The approval was not saved, so the book steps stay locked: ' + research.why() + '.' + research.hint(); undoStep(); }
+            else note = '';
+            renderResearch();
+          }catch(e){ showToast(e.message); }
         }, {id:'res-approve', class:'gold-btn dpub-btn'}))],
-        h('div', {class:'dpub-actions'}, button('Load into Book plan', loadPlan, {id:'res-load', disabled:!ok}), button('Download the writing brief', downloadBrief, {id:'res-brief', disabled:!ok}),
+        h('div', {class:'dpub-actions'}, button('Load into Book plan', loadPlan, {id:'res-load', disabled:!ok || research.dirty()}), button('Download the writing brief', downloadBrief, {id:'res-brief', disabled:!ok || research.dirty()}),
           all.undo && button('Undo the last load', undoPlan, {id:'res-undo'})))];
   }
   function chosenCard(r){
@@ -523,34 +598,42 @@
       field('Outline', area, 'One line each: Title, Subtitle, Angle, then “Chapter 1: name | what it covers | S1, S2”.'), h('div', {id:'researchCheck', 'aria-live':'polite'}, outlineCheck(r)));
   }
   // ==================== Writing the book ====================
-  const approvedFor = b => { const r = research.load().weeks[b.week]; return Boolean(r && Q.isApproved(r) && Q.stamp(r) === b.stamp && !research.moved()); };
-  function saveBook(){ return book.save() && book.kept(); }
+  const approvedFor = b => { const r = research.load().weeks[b.week]; return Boolean(r && Q.isApproved(r) && Q.stamp(r) === b.stamp && !research.moved() && !research.dirty()); };
   function editBook(change, redraw){
     if(book.moved()){ showToast('This draft changed in another window. The newer copy is shown.'); return renderResearch(); }
     const b = book.load().run; if(!b || writing) return;
     change(b); b.updatedAt = new Date().toISOString();
-    if(!saveBook()) showToast('This change could not be saved on this device.');
+    if(!book.save()) showToast('This change isn’t saved: ' + book.why() + '.');
     if(redraw !== false) renderResearch();
   }
   function startBook(){
     try{
-      const r = run(), c = Q.checkOutline(r, library()); if(!Q.isApproved(r) || c.errors.length) throw Error('Approve the outline first. Nothing was written.');
+      mustBeSaved(); const r = run(), c = Q.checkOutline(r, library()); if(!Q.isApproved(r) || c.errors.length) throw Error('Approve the outline first. Nothing was written.');
       const plan = {...c, stamp:Q.stamp(r), topic:r.topics[r.chosen].title, week:r.week}, all = book.load(), lost = B.dropped(plan, all.run), at = 'book' + plan.stamp;
       if(lost.length && armed !== at){ armed = at; note = 'This leaves out drafts that aren’t in the approved outline: ' + lost.join(', ') + '. Download the draft first if you want to keep them. Press again to go ahead.'; return renderResearch(); }
-      all.run = B.start(plan, new Date().toISOString(), all.run); armed = ''; note = saveBook() ? '' : 'The writing plan could not be saved on this device.';
+      if(book.dirty() && !book.save()) throw Error('Your latest draft change isn’t saved, so the chapters were not set up again: ' + book.why() + '.' + book.hint());
+      all.run = B.start(plan, new Date().toISOString(), all.run); armed = ''; note = '';
+      if(!book.save()){ note = 'The chapters were not set up, because they could not be saved: ' + book.why() + '.' + book.hint(); if(book.dirty()) book.revert(); }
     }catch(e){ note = e.message; }
     renderResearch();
   }
   async function writeBook(){
-    const all = book.load(), b = all.run; if(writing || running || !b) return;
-    writing = true; stopWriting = false; note = ''; renderResearch();
+    if(writing || running) return;
+    if(book.dirty() && !book.save()){ note = 'Nothing was written, because your latest draft change isn’t saved: ' + book.why() + '.' + book.hint(); return renderResearch(); }
+    const all = book.load(), b = all.run; if(!b) return;
+    let stopped = ''; writing = true; stopWriting = false; note = ''; renderResearch();
     try{
       await B.write(b, {approved:approvedFor, ask:t => Q.askModel(root.LanguageModel, t), stopped:() => stopWriting, now:() => new Date().toISOString(), save(){
-        if(book.load() !== all || !saveBook()) return false;
+        if(book.load() !== all){ stopped = 'moved'; return false; }
+        if(!book.save()){ stopped = book.dirty() ? 'failed' : 'moved'; return false; }
+        stopped = '';
         const at = B.next(b); say('bookStatus', at ? 'Writing chapter ' + (at.chapter + 1) + ', ' + B.PARTS[at.part] + '. Every finished part is saved.' : ''); return true;
       }});
     }catch(e){ note = 'Writing stopped: ' + e.message; }
-    writing = false; renderResearch();
+    writing = false;
+    if(stopped === 'moved') note = 'The draft was changed in another window, so writing stopped. The newer copy is shown.';
+    else if(stopped){ note = 'Writing stopped, because the last part could not be saved: ' + book.why() + '. The parts before it are kept.' + book.hint(); if(book.dirty()) book.revert(); }
+    renderResearch();
   }
   function bookDraft(){
     const b = book.load().run;
@@ -558,6 +641,7 @@
   }
   function sendBook(){
     try{
+      if(book.dirty() && !book.save()) throw Error('Your latest draft change isn’t saved, so nothing went to Production: ' + book.why() + '.' + book.hint());
       const b = book.load().run; if(!approvedFor(b)) throw Error('Approve the outline again first.');
       const out = B.assemble(b), text = $('pubManuscript'), refs = $('pubReferences');
       if(S.titleKey(state.pkg.title) !== S.titleKey(b.title)) throw Error('Load this outline into the Book plan first, so the title matches.');
@@ -612,18 +696,19 @@
       const answer = await Q.askLocalAi(r, library(), root.LanguageModel);
       const x = run();
       if(!x || x.startedAt !== r.startedAt || x.chosen !== topic || x.outline.text.trim()) note = 'The outline changed meanwhile, so the answer was not used.';
-      else{ Q.setOutline(x, answer, 'built-in AI'); research.save(); note = 'The built-in AI drafted this. Check every line before you approve it.'; }
+      else{ Q.setOutline(x, answer, 'built-in AI'); note = 'The built-in AI drafted this. Check every line before you approve it.' + (research.save() ? '' : ' It isn’t saved yet: ' + research.why() + '.' + research.hint()); }
     }catch(e){ note = 'No outline was made: ' + e.message + '. Your research is saved, and you can paste or write one instead.'; }
     running = false; renderResearch();
   }
   function loadPlan(){
     try{
-      const r = run(), plan = Q.bookPlan(r, state.sources), all = research.load(), p = state.pkg, keep = {};
+      mustBeSaved(); const r = run(), plan = Q.bookPlan(r, state.sources), all = research.load(), p = state.pkg, keep = {};
       for(const k of ['title', 'subtitle', 'badge', 'chapters', 'keywords', 'categories', 'keywordResearch', 'description']) if(p[k] !== undefined) keep[k] = p[k];
       const added = plan.sources.map((s, i) => ({id:'research-' + Date.now() + '-' + i, ...s}));
       all.undo = {title:plan.pkg.title, pkg:keep, added:added.map(s => s.id)};
       r.planned = {title:plan.pkg.title, at:new Date().toISOString()};
-      research.save();
+      // The way back to the earlier Book plan is stored first. Without it, that plan is not replaced.
+      if(!research.save()){ const why = research.why(), tip = research.hint(); undoStep(); throw Error('The Book plan was not changed, because the way back to it could not be saved: ' + why + '.' + tip); }
       // Keywords, categories and evidence of the earlier book don't describe this one.
       delete p.keywordResearch; delete p.description;
       Object.assign(p, plan.pkg, {badge:'', keywords:[], categories:[]});
@@ -636,10 +721,11 @@
     if(state.pkg.title !== u.title){ note = 'The Book plan has a different title now, so nothing was undone.'; return renderResearch(); }
     delete state.pkg.keywordResearch; delete state.pkg.description;
     Object.assign(state.pkg, u.pkg); state.sources = state.sources.filter(s => !u.added.includes(s.id)); saveState();
-    all.undo = null; research.save(); showToast('The earlier Book plan is back.'); renderResearch(); renderHeaderAndBanner();
+    all.undo = null; if(!research.save() && research.dirty()) undoStep();
+    showToast('The earlier Book plan is back.'); renderResearch(); renderHeaderAndBanner();
   }
   function downloadBrief(){
-    try{ saveBlob(new Blob([Q.writingBrief(run(), library())], {type:'text/markdown'}), 'writing-brief.md', () => showToast('Writing brief saved.')); }
+    try{ mustBeSaved(); saveBlob(new Blob([Q.writingBrief(run(), library())], {type:'text/markdown'}), 'writing-brief.md', () => showToast('Writing brief saved.')); }
     catch(e){ note = e.message; renderResearch(); }
   }
   function renderResearch(){
@@ -653,7 +739,9 @@
     put(host, h('div', {class:'surface-card dpub-card'}, h('div', {class:'dampy-eyebrow'}, 'Free research helper'), h('h3', {}, 'Topics for the week of ' + shownWeek),
       h('p', {class:'dpub-note'}, 'Looks up Wikipedia, Wikimedia page views and Open Library, with no account, key or cost. It sends only public subjects, topic names and the public references of those topics. Your titles, manuscript and notes are never sent.'),
       h('p', {class:'dpub-note', id:'res-when'}, auto ? 'Runs by itself once a week, the first time DAMPY is open with a connection (weeks start on Monday, India time). While DAMPY is closed nothing runs, and an unfinished week goes on the next time you open it. This week’s areas: ' + (r?.auto ? r.area : Q.areasFor(week.index).join(', ')) + '.' : 'The weekly run is off. Nothing is looked up until you press a button.'),
-      h('label', {class:'dpub-tick'}, h('input', {type:'checkbox', id:'res-auto', checked:auto, on:{change:e => { research.load().auto = e.target.checked; research.save(); renderResearch(); if(e.target.checked) void autoWeek(); }}}), ' Find topics by itself every week'),
+      h('label', {class:'dpub-tick'}, h('input', {type:'checkbox', id:'res-auto', checked:auto, on:{change:e => { const on = e.target.checked; research.load().auto = on; note = '';
+        if(!research.save()){ note = 'The weekly switch was not changed: ' + research.why() + '.' + research.hint(); undoStep(); }
+        renderResearch(); if(on && !note) void autoWeek(); }}}), ' Find topics by itself every week'),
       names.length > 1 ? field('Week', select(names.map(w => [w, w + (w === week.date ? ' (this week)' : '')]), shownWeek, e => { shownWeek = e.target.value; note = ''; armed = ''; renderResearch(); }, {id:'res-week', disabled:running})) : null,
       now ? field('Your own subject (optional)', h('input', {type:'text', id:'res-area', maxlength:'120', autocomplete:'off', value:typed ?? (r && !r.auto ? r.area : '')}), 'Leave it blank to use the weekly run. Type a public subject, not your own title or text.') : null,
       h('div', {class:'dpub-actions'}, now && button('Look up my own subject', () => measure(true), {id:'res-start', disabled:running, class:'gold-btn dpub-btn'}), r && Q.pending(r) ? button('Resume and fetch what’s missing', () => measure(false), {id:'res-resume', disabled:running}) : null),
