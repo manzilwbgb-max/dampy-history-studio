@@ -85,12 +85,19 @@ run_offline_phase() {
   data_on="$(adb shell settings get global mobile_data 2>/dev/null | tr -d '\r' || echo unknown)"
   echo "OFFLINE CHECK [$phase]: airplane_mode_on=$apm wifi_on=$wifi_on mobile_data=$data_on"
   adb logcat -c
+  local rc=0
   adb shell am instrument -w -r -e dampyPhase "$phase" "$@" com.dampy.history.test/androidx.test.runner.AndroidJUnitRunner \
-    | tr -d '\r' | tee "$report"
-  grep -Eq 'OK \(1 test\)' "$report"
-  adb logcat -d -s DampyWeb:V chromium:E libc:F DampyQA:I > "$log"
+    | tr -d '\r' | tee "$report" || rc=$?
+  adb logcat -d -s DampyWeb:V chromium:E libc:F DampyQA:I > "$log" || true
+  if ! grep -Eq 'OK \(1 test\)' "$report"; then
+    echo "=== FAILURE LOGCAT [$phase] ==="
+    cat "$log" || true
+    if (( rc == 0 )); then rc=1; fi
+    return "$rc"
+  fi
   if grep -Eq 'DAMPY_RENDERER_GONE|DAMPY_UNCAUGHT_SCRIPT_ERROR|SIGTRAP' "$log"; then
     echo "WebView failed during $phase"
+    cat "$log" || true
     return 1
   fi
   grep 'DampyQA' "$log" || true

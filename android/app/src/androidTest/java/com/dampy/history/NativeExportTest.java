@@ -471,7 +471,14 @@ public class NativeExportTest {
                 dev.wait(Until.hasObject(By.pkg("com.dampy.history")), 15_000));
         dev.waitForIdle();
 
-        waitForJs(screen, "pubPendingDraftImages===0 && typeof pubCoverDataUrl==='string' && pubCoverDataUrl.startsWith('data:image/jpeg;base64,')");
+        long coverDeadline = SystemClock.elapsedRealtime() + 45_000;
+        while (!"true".equals(eval(screen, "pubPendingDraftImages===0 && typeof pubCoverDataUrl==='string' && pubCoverDataUrl.startsWith('data:image/jpeg;base64,')"))) {
+            if (SystemClock.elapsedRealtime() >= coverDeadline) {
+                String diag = eval(screen, "JSON.stringify({pending:pubPendingDraftImages,coverPrefix:String(pubCoverDataUrl||'').slice(0,32),coverLen:String(pubCoverDataUrl||'').length,filesLen:(document.getElementById('pubCoverUpload')?.files||[]).length,toast:document.getElementById('toast')?.textContent||'',active:document.activeElement?.id||document.activeElement?.tagName||''})");
+                throw new AssertionError("Timed out waiting for picked cover JPEG decode: " + diag);
+            }
+            SystemClock.sleep(250);
+        }
         waitForJs(screen, "(() => { const im=document.getElementById('pubCoverPreview'); return Boolean(im && !im.classList.contains('hidden') && im.complete && im.naturalWidth>=100 && im.naturalHeight>=100); })()");
         eval(screen, "(() => {"
                 + "window.__pickerQaResult='pending';"
