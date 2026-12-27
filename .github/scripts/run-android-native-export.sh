@@ -442,7 +442,7 @@ PY
   run_offline_phase aplus-picker-reopen -e dampyAplusSha256s "$aplus_hashes"
   adb shell -n "rm -f /sdcard/Pictures/dampy-aplus-*.jpg" >/dev/null 2>&1 || true
   adb shell -n "content delete --uri content://media/external/images/media --where \"_display_name LIKE 'dampy-aplus-%.jpg'\"" >/dev/null 2>&1 || true
-  echo "PASS: Real system picker selected 12 distinct A+ images in non-monotonic order and persisted them cleanly across restart."
+  echo "PASS: Real system picker selected 12 distinct A+ images and persisted the exact delivered order cleanly across restart."
 else
   echo "NOTICE: RUN_UPLOAD_PICKER_PHASE is not set to 1; real onShowFileChooser DocumentsUI upload-picker test was not run."
 fi
