@@ -5,7 +5,15 @@
 // when anything that confirmation rested on changes.
 (function(root){
   'use strict';
-  const TERM_DAYS = 90;
+  // The renewal rules, verified by Dot on Amazon's help pages. What those pages leave open is listed
+  // as open, never filled in.
+  const RULES = Object.freeze({
+    termDays:90, remindDays:14, verifiedBy:'Dot', verifiedOn:'2026-12-27',
+    text:'Each enrollment lasts 90 days and renews by itself for another 90, unless you switch renewal off in KDP before the next renewal.',
+    open:'Amazon’s help pages give no time of day for the last day, so don’t leave the change to that day.',
+    sources:Object.freeze([{title:'Amazon KDP help page on KDP Select (1)', url:'https://kdp.amazon.com/en_US/help/topic/GD9PMU58BV24QFZ7'}, {title:'Amazon KDP help page on KDP Select (2)', url:'https://kdp.amazon.com/en_US/help/topic/G202173620'}])
+  });
+  const TERM_DAYS = RULES.termDays;
   const DAY = 86400000;
   const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -21,17 +29,22 @@
   const titleKey = title => String(title || '').trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 200);
 
   function blankRecord(title){
-    return {title:String(title || '').trim(), status:'unset', start:'', end:'', autoRenew:'unsure', remindDays:14, released:null, wide:{}};
+    return {title:String(title || '').trim(), status:'unset', start:'', end:'', autoRenew:'unsure', remindDays:RULES.remindDays, endFrom:'', released:null, wide:{}};
   }
   // What a confirmation covers. If any of it changes later, the confirmation no longer applies.
   const basis = r => [titleKey(r.title), r.status, r.status === 'enrolled' ? r.start + '|' + r.end + '|' + r.autoRenew : ''].join('#');
 
+  // With renewal marked as on, a passed end date rolls into the next term by itself. These later
+  // terms are worked out, not read from KDP, so they are marked as expected and never open the lock.
   function phase(r, now){
-    const t = dayNo(now), start = dayNo(r.start), end = dayNo(r.end);
+    const t = dayNo(now), first = dayNo(r.start), entered = dayNo(r.end), days = TERM_DAYS;
     if(r.status === 'never') return {id:'never'};
     if(r.status !== 'enrolled') return {id:'unknown'};
-    if(start === null || end === null || end <= start) return {id:'dates'};
-    const left = end - t, info = {day:t - start, left, remindOn:isoDay(end - r.remindDays)};
+    if(first === null || entered === null || entered <= first) return {id:'dates'};
+    const renewals = r.autoRenew === 'on' && t > entered ? Math.ceil((t - entered) / days) : 0;
+    const start = renewals ? entered + (renewals - 1) * days : first, end = entered + renewals * days;
+    const left = end - t;
+    const info = {day:t - start, left, start:isoDay(start), end:isoDay(end), renewals, expected:renewals > 0, remindOn:isoDay(end - r.remindDays)};
     if(t < start) return {id:'scheduled', ...info};
     if(t > end) return {id:r.autoRenew === 'off' ? 'over' : 'renewed', ...info};
     return {id:left <= r.remindDays ? 'due' : 'active', ...info};
@@ -48,7 +61,7 @@
     if(p.id === 'unknown') why.push('Say whether this eBook has ever been in KDP Select.');
     if(p.id === 'dates') why.push('Enter a valid enrollment start and end date.');
     if(p.id === 'scheduled') why.push('KDP Select starts on ' + r.start + '.');
-    if(p.id === 'active' || p.id === 'due') why.push('This eBook is in KDP Select until ' + r.end + '.');
+    if(p.id === 'active' || p.id === 'due') why.push(p.expected ? 'You marked renewal as on, so this eBook is expected to be in KDP Select until ' + p.end + '. If you left, set renewal to Off and enter the real end date.' : 'This eBook is in KDP Select until ' + p.end + '.');
     if(plan.selectInPlan) why.push('Your Book plan still says KDP Select. Untick it there first.');
     if(plan.selectIntent) why.push('Production still includes Select preparation. Untick it there first.');
     if(!why.length && !(r.released && r.released.basis === basis(r))){
@@ -66,8 +79,8 @@
 
   function reminder(r, now){
     const p = phase(r, now), name = '“' + r.title + '”';
-    if(p.id === 'due') return {level:'due', text:name + ': KDP Select ends on ' + r.end + (p.left === 0 ? ' (today).' : ' (' + p.left + ' day' + (p.left === 1 ? '' : 's') + ' left).') +
-      (r.autoRenew === 'off' ? ' You marked auto-renewal as off.' : r.autoRenew === 'on' ? ' You marked auto-renewal as on, so decide before then if you want to leave.' : ' Check in KDP whether it renews by itself.')};
+    if(p.id === 'due') return {level:'due', text:name + ': KDP Select ' + (p.expected ? 'is expected to renew on ' : 'ends on ') + p.end + (p.left === 0 ? ' (today).' : ' (' + p.left + ' day' + (p.left === 1 ? '' : 's') + ' left).') +
+      (r.autoRenew === 'off' ? ' You marked auto-renewal as off.' : r.autoRenew === 'on' ? ' You marked auto-renewal as on, so another ' + TERM_DAYS + ' days start then unless you switch it off in KDP first.' : ' Check in KDP whether it renews by itself.')};
     if(p.id === 'renewed') return {level:'check', text:name + ': the KDP Select end date, ' + r.end + ', has passed and it may have renewed. Check your KDP Bookshelf, then update the dates.'};
     if(p.id === 'over' && !(r.released && r.released.basis === basis(r))) return {level:'check', text:name + ': the KDP Select end date, ' + r.end + ', has passed. Confirm in your KDP Bookshelf before selling the eBook elsewhere.'};
     return null;
@@ -91,11 +104,13 @@
     const stamp = now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''), d = n => isoDay(n).replace(/-/g, '');
     let h = 7; for(const ch of titleKey(r.title)) h = (Math.imul(h, 31) + ch.codePointAt(0)) | 0;
     const uid = (h >>> 0).toString(36);
+    // With renewal on, the alerts repeat for the next terms too, about a year ahead.
+    const repeat = r.autoRenew === 'on' ? ['RRULE:FREQ=DAILY;INTERVAL=' + TERM_DAYS + ';COUNT=4'] : [];
     const event = (id, day, summary, text) => ['BEGIN:VEVENT', 'UID:dampy-select-' + uid + '-' + r.start + '-' + id + '@dampy.local', 'DTSTAMP:' + stamp,
-      'DTSTART;VALUE=DATE:' + d(day), 'DTEND;VALUE=DATE:' + d(day + 1), 'SUMMARY:' + icsText(summary), 'DESCRIPTION:' + icsText(text), 'TRANSP:TRANSPARENT',
+      'DTSTART;VALUE=DATE:' + d(day), 'DTEND;VALUE=DATE:' + d(day + 1), ...repeat, 'SUMMARY:' + icsText(summary), 'DESCRIPTION:' + icsText(text), 'TRANSP:TRANSPARENT',
       'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + icsText(summary), 'TRIGGER:PT9H', 'END:VALARM', 'END:VEVENT'];
     const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//DAMPY History Studio//KDP Select reminder//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
-      ...event('remind', Math.max(start, end - r.remindDays), 'KDP Select: decide on renewal for ' + r.title, 'The enrollment ends on ' + r.end + '. Open KDP, choose whether it renews, and update DAMPY.'),
+      ...event('remind', Math.max(start, end - r.remindDays), 'KDP Select: decide on renewal for ' + r.title, (repeat.length ? 'The term ends in ' + r.remindDays + ' days' : 'The enrollment ends on ' + r.end) + '. Open KDP, choose whether it renews, and update DAMPY.'),
       ...event('end', end, 'KDP Select ends: ' + r.title, 'Check in your KDP Bookshelf whether it ended or renewed before selling the eBook in other stores.'),
       'END:VCALENDAR'];
     return lines.map(icsFold).join('\r\n') + '\r\n';
@@ -232,7 +247,7 @@
       'Store rules read from:', ...s.sources.map(x => '- ' + x.title + ', copy dated ' + x.copyDate + ': ' + x.url)].join('\r\n');
   }
 
-  const api = {TERM_DAYS, STORES, dayNo, isoDay, addDays, today, titleKey, blankRecord, basis, phase, isActive, guard, release, reminder, calendar, isbn13, sellerMentions, check, fileNames, readStoredZip, adaptEpub, metadataText};
+  const api = {RULES, TERM_DAYS, STORES, dayNo, isoDay, addDays, today, titleKey, blankRecord, basis, phase, isActive, guard, release, reminder, calendar, isbn13, sellerMentions, check, fileNames, readStoredZip, adaptEpub, metadataText};
   root.DampySelect = api;
   if(typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

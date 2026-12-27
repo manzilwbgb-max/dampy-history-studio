@@ -1,10 +1,10 @@
-// Screens for the royalty estimator, the KDP Select tracker with other-store packages, and the
-// weekly research helper. The rules and sums live in dampy-royalty.js, dampy-select.js and
-// dampy-research.js. This file only stores entries, draws the panels and calls the page's own
+// Screens for the royalty estimator, the KDP Select tracker with other-store packages, the weekly
+// research helper and chapter writing. The rules and sums live in dampy-royalty.js, dampy-select.js,
+// dampy-research.js and dampy-bookrun.js. This file only stores entries, draws the panels and calls the page's own
 // EPUB, cover, ZIP and save functions.
 (function(root){
   'use strict';
-  const R = root.DampyRoyalty, S = root.DampySelect, Q = root.DampyResearch;
+  const R = root.DampyRoyalty, S = root.DampySelect, Q = root.DampyResearch, B = root.DampyBookRun;
   const $ = id => document.getElementById(id);
 
   function h(tag, attrs, ...kids){
@@ -53,7 +53,9 @@
     }
     // True when storage no longer holds what the panel was drawn from.
     function moved(){ try{ return localStorage.getItem(key) !== raw; }catch(e){ return false; } }
-    return {load, save, moved};
+    // True when the last save really reached storage.
+    const kept = () => { try{ return localStorage.getItem(key) === JSON.stringify(data); }catch(e){ return false; } };
+    return {load, save, moved, kept};
   }
   const text = (v, n) => typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, n || 40) : '';
   const isObj = v => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
@@ -109,7 +111,11 @@
   const storeOf = s => s.stores[s.market] || (s.stores[s.market] = R.blankStore());
 
   function royaltyForm(){
-    const s = royalty.load(), x = {...R.blankStore(), ...s.stores[s.market]}, cur = R.STORES[s.market].currency, own = s.planning !== cur;
+    const s = royalty.load(), x = {...R.blankStore(), ...s.stores[s.market]}, cur = R.STORES[s.market].currency, own = s.planning !== cur, sells = k => R.offered(k, s.market);
+    // A print price typed here is without tax by its label, so it needs no question later.
+    const paper = (label, key, hint) => field(label, number(x[key], e => editRoyalty(r => { storeOf(r)[key] = e.target.value; storeOf(r)[key + 'Net'] = 'yes'; }), {id:'roy-' + key}), hint);
+    const ask = ['pb', 'hc'].filter(k => sells(k) && R.unsure(x, k, s.market));
+    const gone = [!R.EBOOK[s.market] && 'Kindle eBook', !sells('pb') && 'paperback', !sells('hc') && 'hardcover'].filter(Boolean);
     const top = (label, key, hint, attrs) => field(label, number(s[key], e => editRoyalty(r => { r[key] = e.target.value; }), {id:'roy-' + key, ...attrs}), hint);
     const mine = (label, key, hint, attrs) => field(label, number(x[key], e => editRoyalty(r => { storeOf(r)[key] = e.target.value; }), {id:'roy-' + key, ...attrs}), hint);
     const date = (label, key) => field(label, h('input', {type:'date', id:'roy-' + key, value:x[key], on:{change:e => editRoyalty(r => { storeOf(r)[key] = e.target.value; })}}));
@@ -129,10 +135,18 @@
       h('div', {class:'surface-card dpub-card'}, h('h3', {}, 'Prices and sales, store by store'),
         h('div', {class:'dpub-grid'}, field('Amazon store', select(Object.entries(R.STORES).map(([c, v]) => [c, v.name + ' (' + v.currency + ')' + (s.stores[c] ? ', entered' : '')]), s.market, e => editRoyalty(r => { r.market = e.target.value; }, true), {id:'roy-market'}))),
         h('h4', {}, 'List prices in ' + cur), h('div', {class:'dpub-grid'},
-          mine('Kindle eBook', 'ebook'), mine('VAT or GST inside that price (%)', 'vat', 'Leave blank if none is included.'), mine('Paperback', 'pb'), mine('Hardcover', 'hc')),
-        h('h4', {}, 'Rates to look up yourself'), h('div', {class:'dpub-grid'},
-          mine('Paperback: 60% starts at (' + cur + ')', 'pbCut', 'From KDP’s print royalty page for this store.'), mine('Hardcover: 60% starts at (' + cur + ')', 'hcCut'), date('Date you checked it', 'cutDate'),
-          mine('Payout per page read (' + cur + ')', 'kenpRate', 'From your own KDP report. It changes every month.'), date('Month it is from', 'kenpDate')),
+          R.EBOOK[s.market] && mine('Kindle eBook', 'ebook'), R.EBOOK[s.market] && mine('VAT or GST inside the eBook price (%)', 'vat', 'Leave blank if none is included.'),
+          sells('pb') && paper('Paperback list price, without tax', 'pb', 'The price you enter in KDP. VAT, GST or JCT is added to it for the customer.'), sells('hc') && paper('Hardcover list price, without tax', 'hc'),
+          (sells('pb') || sells('hc')) && mine('VAT, GST or JCT added for the customer (%)', 'printVat', 'Optional. It only shows what the customer pays. The print royalty doesn’t change.')),
+        ask.length ? h('div', {class:'dpub-locked', id:'roy-taxAsk'}, h('b', {}, 'Is this saved price without tax?'), h('p', {}, ask.map(k => FORMAT_NAMES[k] + ' ' + R.money(R.num(x[k]), cur)).join(', ') + '. It was saved before this field said “without tax”, so it isn’t counted until you confirm it. Nothing was changed.'),
+          h('div', {class:'dpub-actions'}, button('Yes, it is without tax', () => editRoyalty(r => { for(const k of ask) storeOf(r)[k + 'Net'] = 'yes'; }, true), {id:'roy-taxYes'}))) : null,
+        gone.length ? h('p', {class:'dpub-note', id:'roy-gone'}, 'Not available for ' + R.STORES[s.market].name + ': ' + gone.join(', ') + '. Amazon’s pages list no rates for ' + (gone.length > 1 ? 'them' : 'it') + ' here, so nothing is estimated.') : null,
+        h('h4', {}, 'Payout per page read'), h('p', {class:'dpub-note'}, 'Your own editable estimate. Amazon sets it every month, and no fixed rate is guaranteed.'), h('div', {class:'dpub-grid'},
+          mine('Payout per page (' + cur + ')', 'kenpRate', 'From your own KDP report.'), date('Month it is from', 'kenpDate'),
+          mine('Lower payout for the low scenario', 'kenpLow', 'Blank uses the payout above.'), mine('Higher payout for the high scenario', 'kenpHigh', 'Blank uses the payout above.')),
+        sells('pb') || sells('hc') ? h('details', {}, h('summary', {}, 'Print: where 60% starts in this store'), list(['pb', 'hc'].filter(k => sells(k) && R.cutFor(k, s.market)).map(k => { const c = R.cutFor(k, s.market), m = v => R.money(v, cur);
+          return [FORMAT_NAMES[k] + ': 50% below ' + m(c.from) + ', 60% from ' + m(c.from) + '. ', link('Amazon’s page', c.source.url), ', verified by ' + c.source.verifiedBy + ' on ' + c.source.verifiedOn]; })),
+          h('p', {class:'dpub-note'}, 'If Amazon changes a figure, type the new one here. Yours is used instead.'), h('div', {class:'dpub-grid'}, sells('pb') && mine('Paperback: 60% starts at (' + cur + ')', 'pbCut'), sells('hc') && mine('Hardcover: 60% starts at (' + cur + ')', 'hcCut'), date('Date you checked it', 'cutDate'))) : null,
         h('h4', {}, 'Tax and currency'), h('div', {class:'dpub-grid'},
           mine('Tax Amazon withholds (%)', 'wht', 'From your KDP tax interview. Not tax advice.', {max:'100'}),
           own && mine('1 ' + cur + ' in ' + s.planning, 'fx', 'Type today’s rate.'), own && date('Date of that rate', 'fxDate')),
@@ -147,7 +161,7 @@
         }, true)))),
       h('div', {class:'surface-card dpub-card', id:'royaltyResults', 'aria-live':'polite'}),
       h('div', {class:'surface-card dpub-card'}, h('h3', {}, 'Where the rates come from'),
-        list(Object.values(R.SOURCES).map(x => [link(x.title, x.url), ' · ' + (x.copyDate ? 'copy dated ' + x.copyDate + ', ' : 'copy undated, ') + 'read ' + x.readOn])),
+        list(Object.values(R.SOURCES).map(x => [link(x.title, x.url), ' · ' + (x.copyDate ? 'copy dated ' + x.copyDate + ', ' : 'copy undated, ') + 'read ' + x.readOn]).concat([...R.CUT_SOURCES, R.BELOW_RULE, R.TAX_RULE].map(x => [link(x.title, x.url), ' · verified ' + (x.verifiedBy ? 'by ' + x.verifiedBy + ' ' : '') + 'on ' + x.verifiedOn]))),
         h('h4', {}, 'Not confirmed on an official page'), list(R.MISSING.map(x => [h('b', {}, x.label + '. '), x.why + ' ', link('Open the page', x.url)]), 'dpub-warn'),
         h('p', {class:'dpub-note'}, R.FUND.label + ' for ' + R.FUND.month + ' were ' + R.FUND.amount + ', from Amazon’s page. That is the whole fund, not a rate per page, so no sum here uses it.'),
         h('p', {class:'dpub-note'}, 'Check a price in Amazon’s own calculator before you publish. ', link('KDP print calculator', 'https://kdp.amazon.com/en_US/royalty-calculator')))
@@ -156,13 +170,15 @@
   function unitLine(f, i, cur){
     const m = v => R.money(v, cur), bits = [];
     if(i.unit !== null) bits.push(h('b', {}, f === 'kenp' ? cur + ' ' + i.unit + ' a page' : m(i.unit) + ' a sale'));
-    if(i.rate) bits.push(i.rate + '%');
+    if(i.range && (i.range.low !== i.unit || i.range.high !== i.unit)) bits.push('low ' + i.range.low + ', high ' + i.range.high);
+    if(i.rate) bits.push(i.rate + '%' + (i.cutBy === 'you' ? ' (your price point)' : ''));
     if(i.fee) bits.push('delivery ' + m(i.fee));
     if(i.cost) bits.push('printing ' + m(i.cost));
-    if(i.min50) bits.push('lowest price ' + m(i.min50) + ' at 50%, ' + m(i.min60) + ' at 60%');
+    if(i.customer) bits.push('customer pays about ' + m(i.customer) + ' with tax');
+    if(i.min50) bits.push('lowest price before tax ' + m(i.min50) + ' at 50%, ' + m(i.min60) + ' at 60%');
     if(i.at50 !== undefined) bits.push('pays ' + m(i.at50) + ' at 50% or ' + m(i.at60) + ' at 60%');
     if(f === 'ebook' && i.unit !== null && i.why70) bits.push('no 70%: ' + i.why70);
-    if(i.problem) bits.push(h('span', {class:i.missing ? 'dpub-missing' : 'dpub-problem'}, (i.missing ? 'Missing: ' : '') + i.problem));
+    if(i.problem) bits.push(h('span', {class:i.missing ? 'dpub-missing' : 'dpub-problem'}, (i.unavailable ? 'Not available: ' : i.missing ? 'Missing: ' : '') + i.problem));
     if(!bits.length) bits.push('No price entered');
     return h('li', {}, h('span', {class:'dpub-k'}, FORMAT_NAMES[f] + ': '), bits.flatMap((b, n) => n ? [' · ', b] : [b]));
   }
@@ -213,7 +229,7 @@
       const b = S.blankRecord(text(r.title, 300));
       if(['unset', 'never', 'enrolled'].includes(r.status)) b.status = r.status;
       if(['unsure', 'on', 'off'].includes(r.autoRenew)) b.autoRenew = r.autoRenew;
-      b.start = text(r.start, 10); b.end = text(r.end, 10);
+      b.start = text(r.start, 10); b.end = text(r.end, 10); b.endFrom = r.endFrom === 'kdp' ? 'kdp' : '';
       if(Number.isInteger(r.remindDays) && r.remindDays >= 1 && r.remindDays <= 60) b.remindDays = r.remindDays;
       if(isObj(r.released) && S.dayNo(r.released.on) !== null) b.released = {basis:text(r.released.basis, 400), on:r.released.on, kind:r.released.kind === 'never' ? 'never' : 'ended'};
       for(const k of WIDE) if(isObj(r.wide) && text(r.wide[k], 300)) b.wide[k] = text(r.wide[k], 300);
@@ -256,11 +272,11 @@
         field('Has this eBook been in KDP Select?', select([['unset', 'Not answered'], ['never', 'Never enrolled'], ['enrolled', 'Enrolled now or before']], r.status, e => editRecord(x => ({...x, status:e.target.value, released:null}), true), {id:'sel-status'})),
         r.status === 'enrolled' && [
           field('Latest term started', h('input', {type:'date', id:'sel-start', value:r.start, on:{change:e => {
-            const start = e.target.value, was = record(), end = !was.end || was.end === S.addDays(was.start, S.TERM_DAYS) ? S.addDays(start, S.TERM_DAYS) : was.end;
+            const start = e.target.value, was = record(), end = was.endFrom !== 'kdp' ? S.addDays(start, S.TERM_DAYS) : was.end;
             setDates({start, end}); $('sel-end').value = record().end;
           }}})),
-          field('Term ends', h('input', {type:'date', id:'sel-end', value:r.end, on:{change:e => setDates({end:e.target.value})}}), 'Filled in as day 90. Correct it to the date in your KDP Bookshelf.'),
-          field('Automatic renewal in KDP', select([['unsure', 'Not sure'], ['on', 'On'], ['off', 'Off']], r.autoRenew, e => setDates({autoRenew:e.target.value}), {id:'sel-autoRenew'})),
+          field('Term ends', h('input', {type:'date', id:'sel-end', value:r.end, on:{change:e => setDates({end:e.target.value, endFrom:'kdp'})}}), 'Copy the end date your KDP Bookshelf shows. Until you do, it is worked out as the start plus 90 days.'),
+          field('Automatic renewal in KDP', select([['unsure', 'Not sure'], ['on', 'On'], ['off', 'Off']], r.autoRenew, e => setDates({autoRenew:e.target.value}), {id:'sel-autoRenew'}), 'It renews by itself unless you switch it off in KDP.'),
           field('Remind me this many days before', number(r.remindDays, e => { const n = Number(e.target.value); if(Number.isInteger(n) && n >= 1 && n <= 60) editRecord(x => ({...x, remindDays:n})); }, {id:'sel-remindDays', step:'1', min:'1', max:'60'}))]),
       h('div', {id:'selectStatus', 'aria-live':'polite'}),
       others.length ? [h('h4', {}, 'Other books you track'), list(others.map(b => b.title + ': ' + (b.status === 'enrolled' ? 'term ends ' + (b.end || 'not entered') : b.status === 'never' ? 'never enrolled' : 'not answered')))] : null);
@@ -268,16 +284,19 @@
   function selectStatus(){
     const r = record(), now = S.today(), p = S.phase(r, now), info = {
       unknown:'Answer the question above to start.', never:'Marked as never enrolled.', dates:'Enter the date the term started.', scheduled:'The term starts on ' + r.start + '.',
-      active:'Day ' + p.day + ' of the term. It ends on ' + r.end + ', and the reminder starts on ' + p.remindOn + '.',
-      due:'The term ends on ' + r.end + ', in ' + p.left + ' day' + (p.left === 1 ? '' : 's') + '. Decide on renewal in KDP before then.',
+      active:'Day ' + p.day + ' of the term. It ends on ' + p.end + ', and the reminder starts on ' + p.remindOn + '.',
+      due:'The term ends on ' + p.end + ', in ' + p.left + ' day' + (p.left === 1 ? '' : 's') + '. Decide on renewal in KDP before then.',
       renewed:'The end date has passed and the eBook may have renewed. Check your KDP Bookshelf.', over:'The end date has passed with renewal marked as off. Check your KDP Bookshelf.'}[p.id];
     const enrolled = r.status === 'enrolled' && !['dates', 'unknown'].includes(p.id);
     return [h('p', {class:'dpub-status'}, info),
+      p.expected && h('p', {class:'dpub-note'}, 'This is the next term, worked out because you marked renewal as on. Check it against your KDP Bookshelf and copy the end date from there.'),
+      enrolled && !p.expected && r.endFrom !== 'kdp' && h('p', {class:'dpub-note dpub-missing', id:'sel-estimate'}, 'The end date is worked out, not copied from KDP. Enter the date KDP shows.'),
       enrolled && h('div', {class:'dpub-actions'}, button('Download the calendar reminder', () => {
         try{ saveBlob(new Blob([S.calendar(record())], {type:'text/calendar'}), 'kdp-select-reminder.ics', () => showToast('Open the file to add it to your calendar.')); }
         catch(e){ showToast(e.message); }
-      }, {id:'sel-calendar'}), ['due', 'renewed'].includes(p.id) && button('It renewed: start the next 90 days', () => { const x = record(); setDates({start:x.end, end:S.addDays(x.end, S.TERM_DAYS)}); renderSelect(true); }, {id:'sel-renewed'})),
-      enrolled && h('p', {class:'dpub-note'}, 'DAMPY can only remind you while it is open: the notice shows at the top of every tab. When it is closed, nothing reaches you unless you add the calendar file, because then your phone’s own calendar alerts you.')];
+      }, {id:'sel-calendar'}), ['due', 'renewed'].includes(p.id) && button('It renewed: start the next 90 days', () => { const at = S.phase(record(), S.today()); setDates({start:at.end, end:S.addDays(at.end, S.TERM_DAYS), endFrom:''}); renderSelect(true); }, {id:'sel-renewed'})),
+      enrolled && h('p', {class:'dpub-note'}, 'DAMPY can only remind you while it is open: the notice shows at the top of every tab. When it is closed, nothing reaches you unless you add the calendar file, because then your phone’s own calendar alerts you.'),
+      h('details', {}, h('summary', {}, 'Renewal rules used'), h('p', {class:'dpub-note'}, S.RULES.text + ' ' + S.RULES.open), list(S.RULES.sources.map(x => [link(x.title, x.url), ' · verified by ' + S.RULES.verifiedBy + ' on ' + S.RULES.verifiedOn])))];
   }
   function guardBox(){
     const r = record(), now = S.today(), why = S.guard(r, now, planNow()), p = S.phase(r, now), name = '“' + state.pkg.title + '”';
@@ -299,7 +318,7 @@
   function wideForm(){
     const w = record().wide, put1 = (label, key, hint, attrs) => field(label, h('input', {type:'text', id:'wide-' + key, autocomplete:'off', maxlength:'300', ...attrs, value:w[key] || '', on:{change:e => editRecord(x => { x.wide[key] = e.target.value.trim(); return x; })}}), hint);
     return h('div', {class:'surface-card dpub-card'}, h('div', {class:'dampy-eyebrow'}, 'Other stores'), h('h3', {}, 'Google Play Books, Kobo and Apple Books'),
-      h('p', {class:'dpub-note'}, 'KDP Select asks for the eBook to be sold only on Amazon, so these files stay locked until you confirm it is free of it. Paperback and hardcover aren’t affected. Amazon’s current Select terms page wasn’t read again for this, so check it in KDP.'),
+      h('p', {class:'dpub-note'}, 'KDP Select asks for the eBook to be sold only on Amazon, so these files stay locked until you confirm it is free of it. A passed end date doesn’t unlock them, because the enrollment renews by itself. Paperback and hardcover aren’t affected.'),
       h('div', {id:'selectGuardHost'}),
       h('h4', {}, 'Details the stores ask for'), h('p', {class:'dpub-note'}, 'Title, author, categories, description, cover and text come from Book plan and Production.'),
       h('div', {class:'dpub-grid'}, put1('Language code', 'language', 'For example en, bn or hi.', {maxlength:'12'}), put1('Publisher', 'publisher', 'Your own name is fine if you self-publish.'), put1('Publication date', 'date', '', {type:'date'}),
@@ -365,15 +384,27 @@
       if(S.dayNo(w) === null || !isObj(r) || !Array.isArray(r.topics) || !isObj(r.outline) || typeof r.outline.text !== 'string') continue;
       const b = {...Q.newRun(w, text(r.area, 120), text(r.startedAt)), ...r, week:w, topics:r.topics.filter(t => isObj(t) && typeof t.title === 'string' && isObj(t.evidence) && Array.isArray(t.books))};
       if(!Number.isInteger(b.chosen) || !b.topics[b.chosen]) b.chosen = null;
+      b.topics.forEach(t => { if(!Array.isArray(t.leads)) delete t.leads; if(!isObj(t.ids)) delete t.ids; });
+      if(!isObj(b.found)) b.found = {}; if(!Array.isArray(b.areas)) b.areas = [];
       weeks[w] = b;
     }
-    return {v:1, weeks:Q.trimWeeks(weeks), undo:isObj(x.undo) && isObj(x.undo.pkg) && Array.isArray(x.undo.added) ? x.undo : null};
+    return {v:1, auto:x.auto !== false, weeks:Q.trimWeeks(weeks), undo:isObj(x.undo) && isObj(x.undo.pkg) && Array.isArray(x.undo.added) ? x.undo : null};
   }
-  const research = store('dampy_research_v1', () => ({v:1, weeks:{}, undo:null}), cleanResearch);
+  const research = store('dampy_research_v1', () => ({v:1, auto:true, weeks:{}, undo:null}), cleanResearch);
+  const book = store('dampy_book_run_v1', () => ({v:1, run:null}), x => { must(x); return {v:1, run:x.run ? B.restore(x.run) : null}; });
   const weekNow = () => dampyWeekStamp();
-  let shownWeek = '', running = false, armed = '', note = '';
+  const AUTO_WAIT = 3600000; // an unfinished weekly run is tried again after an hour, never in a loop
+  let shownWeek = '', running = false, armed = '', note = '', writing = false, stopWriting = false;
   const run = () => research.load().weeks[shownWeek] || null;
   const library = () => state.sources.filter(s => s.included && s.custom);
+  // The user's own words, compared on this device only, so that none of them is sent as a subject.
+  const ownWords = () => ({titles:[state.pkg.title, state.pkg.subtitle, ...Object.values(selects.load().books).flatMap(b => [b.title, b.wide.series]), book.load().run?.title].filter(Boolean), text:$('pubManuscript')?.value || ''});
+  // Numbers given to new sources are saved at once, because an outline refers to them.
+  function sourcesNow(r, lib){
+    const t = r.topics[r.chosen], had = Object.keys(t?.ids || {}).length, found = Q.sources(r, lib);
+    if(t && Object.keys(t.ids).length !== had && !research.moved()) research.save();
+    return found;
+  }
   function editRun(change, redraw){
     if(research.moved()){ showToast('This research changed in another window. The newer copy is shown.'); return renderResearch(); }
     const r = run(); if(!r) return;
@@ -389,31 +420,53 @@
       return await answer.json();
     }finally{ clearTimeout(timer); }
   }
-  async function measure(fresh){
+  // Starts or resumes this week by itself: when DAMPY opens, comes back to the screen or gets a
+  // connection. Nothing runs while it is closed.
+  async function autoWeek(){
+    const all = research.load(), week = weekNow(), r = all.weeks[week.date];
+    if(!all.auto || running || document.hidden || root.navigator.onLine === false) return;
+    if(r && (!Q.pending(r) || Date.now() - Date.parse(r.updatedAt) < AUTO_WAIT)) return;
+    if(!r){ all.weeks[week.date] = Q.newRun(week.date, Q.areasFor(week.index), new Date().toISOString()); all.weeks = Q.trimWeeks(all.weeks); research.save(); }
+    if(!shownWeek || !all.weeks[shownWeek]) shownWeek = week.date;
+    await measure(false, week.date);
+  }
+  // After a run that no source cut short: suggest the best supported topic, and draft an outline where a free AI is ready.
+  async function suggest(r){
+    const i = Q.recommend(r);
+    if(r.chosen === null && i !== null && !r.halted){ r.chosen = i; r.suggested = i; research.save(); }
+    if(r.chosen === null || r.chosen !== r.suggested || r.outline.text.trim() || r.week !== shownWeek) return;
+    try{ if(await root.LanguageModel?.availability?.() === 'available') await localAi(); }catch(e){ /* an outline can still be typed or pasted */ }
+  }
+  async function measure(fresh, only){
     if(running) return;
     const area = ($('res-area')?.value || '').trim(), old = run(), week = weekNow().date;
     if(fresh){
-      if(area.length < 3){ note = 'Type a subject first.'; return renderResearch(); }
+      const bad = Q.subjectProblem(area, ownWords());
+      if(bad){ note = bad; return renderResearch(); }
       if(old && (old.outline.text || old.chosen !== null) && armed !== area){ armed = area; note = 'This replaces this week’s topics and outline. Press again to go ahead.'; return renderResearch(); }
       shownWeek = week;
       const all = research.load(); all.weeks[week] = Q.newRun(week, area, new Date().toISOString()); all.weeks = Q.trimWeeks(all.weeks); research.save();
     }
-    const all = research.load(), r = all.weeks[shownWeek]; if(!r) return;
+    const all = research.load(), r = all.weeks[only || shownWeek]; if(!r) return;
+    const seen = Object.values(all.weeks).filter(x => x !== r).flatMap(x => x.topics.map(t => t.title));
     running = true; armed = ''; note = ''; renderResearch();
     let stopped = false;
     try{
-      await Q.measure(r, {fetchJson, now:() => Date.now(), pause:ms => new Promise(ok => setTimeout(ok, ms)), save(){
+      await Q.measure(r, {fetchJson, seen, now:() => Date.now(), pause:ms => new Promise(ok => setTimeout(ok, ms)), save(){
         // Stop if a restore, another tab or a new search replaced the record being filled.
         if(research.load() !== all || all.weeks[r.week] !== r || !research.save()){ stopped = true; return false; }
         progress(r); return true;
       }});
     }catch(e){ note = 'The research stopped: ' + e.message + ' What was saved is still here.'; }
     running = false; if(stopped) note = 'The research was changed elsewhere, so this run stopped.';
+    else await suggest(r);
     renderResearch();
   }
   function progress(r){
+    if(r.week !== shownWeek) return;
     const left = Q.pending(r), all = r.topics.length * Object.keys(Q.METRICS).length;
-    say('researchStatus', running ? (r.stage === 'discover' ? 'Looking for topics…' : 'Measuring: ' + (all - left) + ' of ' + all + ' figures. Each step is saved.') : r.problem || (left ? 'Some figures are missing. Resume to fetch the rest.' : 'All free figures were measured.'));
+    say('researchStatus', running ? (r.stage === 'discover' ? 'Looking for topics…' : left && r.topics.every(t => Object.keys(Q.METRICS).every(k => t.evidence[k])) ? 'Checking sources: ' + left + ' to go. Each step is saved.' : 'Measuring: ' + Math.max(0, all - left) + ' of ' + all + ' figures. Each step is saved.')
+      : r.problem || (left ? 'Some figures or source checks are missing. Resume to fetch the rest.' : 'All free figures were measured and the best topics’ sources were checked.' + (r.topics.length && Q.recommend(r) === null ? ' No topic has two confirmed sources from different sites yet, so none is suggested.' : '')));
   }
   const day = iso => String(iso || '').slice(0, 10);
   function evidence(t){
@@ -421,20 +474,30 @@
     return [h('ul', {class:'dpub-list'}, Object.entries(Q.METRICS).map(([k, m]) => { const e = t.evidence[k];
       return h('li', {}, h('span', {class:'dpub-k'}, m.label + ': '), Q.isDone(e) ? [e.detail + ' · ', link(e.source, e.url), ', ' + day(e.at)] : h('span', {class:'dpub-missing'}, 'Unmeasured' + (e ? ': ' + e.reason + ' (' + day(e.at) + ')' : '')));
     }), Q.NEVER_MEASURED.map(x => h('li', {}, h('span', {class:'dpub-k'}, x + ': '), h('span', {class:'dpub-missing'}, 'Unmeasured: no free official source')))),
+      t.leads?.some(l => l.check) ? h('details', {}, h('summary', {}, 'Sources looked up: ' + Q.confirmed(t).length + ' of ' + t.leads.filter(l => l.check).length + ' confirmed'), list(t.leads.filter(l => l.check).map(l => l.check.status === 'confirmed' ? [link(l.check.title, l.url), ' · ' + [l.check.where, l.check.year].filter(Boolean).join(', ') + ', record confirmed ' + day(l.check.at)] : [link(l.doi || l.host, l.url), ' · ', h('span', {class:'dpub-missing'}, 'Not confirmed: ' + l.check.reason)])),
+        h('p', {class:'dpub-note'}, 'Confirmed means that the page or DOI exists, is the work the link names, and mentions the topic. It doesn’t mean its claims were checked.')) : null,
       h('p', {class:'dpub-note'}, 'Look yourself: ', link('Amazon listings', 'https://' + launchStoreHost(market) + '/s?i=digital-text&k=' + q), ' ', link('Google Trends', launchTrendsUrl(market, q)))];
   }
   function topicCards(r){
-    return Q.rank(r.topics).map(({i, score}) => { const t = r.topics[i], on = r.chosen === i;
-      return h('div', {class:'dpub-store' + (on ? ' dpub-on' : '')}, h('h4', {}, link(t.title, t.url)), h('p', {class:'dpub-note'}, score === null ? 'Not ranked: figures are missing.' : 'Sorting score ' + score + ', from the measured figures below only.'), evidence(t),
-        h('div', {class:'dpub-actions'}, button(on ? 'Chosen' : 'Choose this topic', () => editRun(x => { x.chosen = i; }), {disabled:running || on, 'data-res-choose':String(i)})));
+    const best = Q.recommend(r);
+    return Q.rank(r.topics).map(({i, score, parts}, n) => { const t = r.topics[i], on = r.chosen === i;
+      return h('div', {class:'dpub-store' + (on ? ' dpub-on' : '')}, h('h4', {}, score === null ? '' : (n + 1) + '. ', link(t.title, t.url)), i === best ? h('p', {class:'dpub-status'}, 'Suggested: the best-ranked topic' + (Q.figuresLeft(r) ? ' measured so far' : '') + ' with two confirmed sources from different sites.') : null,
+        h('p', {class:'dpub-note'}, score === null ? 'Not ranked: figures are missing.' : 'Sorting score ' + score + ' of 100, from the measured figures below only: ' + parts.map(p => p.name + ' ' + p.points + ' of ' + p.max).join(', ') + '.'), evidence(t),
+        h('div', {class:'dpub-actions'}, button(on ? 'Chosen' : 'Choose this topic', () => chooseTopic(i), {disabled:running || on, 'data-res-choose':String(i)})));
     });
+  }
+  // An outline belongs to its topic, so changing the topic asks first and then keeps the text for editing.
+  function chooseTopic(i){
+    const r = run(); if(!r) return;
+    if(r.outline.text.trim() && armed !== 'topic' + i){ armed = 'topic' + i; note = 'You have an outline for ' + (r.topics[r.chosen]?.title || 'another topic') + '. Press again to switch. The text stays, but it needs approving again and its source numbers belong to the old topic.'; return renderResearch(); }
+    armed = ''; note = ''; editRun(x => { x.chosen = i; x.outline.approval = null; });
   }
   function outlineCheck(r){
     const c = Q.checkOutline(r, library()), ok = Q.isApproved(r), box = h('input', {type:'checkbox', id:'res-read'});
     const all = research.load();
     return [c.errors.length ? [h('b', {}, 'Fix before approving'), list(c.errors, 'dpub-warn')] : null, c.warnings.length ? [h('b', {}, 'Worth a look'), list(c.warnings)] : null,
       h('div', {class:ok ? 'dpub-open' : 'dpub-locked', id:'researchApproval'}, h('b', {}, ok ? 'You approved this outline on ' + day(r.outline.approval.at) : 'Book steps are locked until you approve the outline'),
-        !ok && !c.errors.length && [h('label', {class:'dpub-tick'}, box, ' I read this outline and want a book built from it.'), h('div', {class:'dpub-actions'}, button('Approve the outline', () => {
+        !ok && !c.errors.length && [h('p', {class:'dpub-note'}, 'You are approving “' + c.outline.title + '”: ' + c.outline.chapters.length + ' chapters, ' + c.outline.chapters.filter(x => x.sound).length + ' with a credible source. Chapters without one can’t be written until you add it.'), h('label', {class:'dpub-tick'}, box, ' I read this outline and want a book built from it.'), h('div', {class:'dpub-actions'}, button('Approve the outline', () => {
           try{ const x = run(); Q.approve(x, library(), box.checked, new Date().toISOString()); editRun(() => {}); }catch(e){ showToast(e.message); }
         }, {id:'res-approve', class:'gold-btn dpub-btn'}))],
         h('div', {class:'dpub-actions'}, button('Load into Book plan', loadPlan, {id:'res-load', disabled:!ok}), button('Download the writing brief', downloadBrief, {id:'res-brief', disabled:!ok}),
@@ -442,19 +505,101 @@
   }
   function chosenCard(r){
     const t = r.topics[r.chosen]; if(!t) return null;
-    const lib = library(), sources = Q.sources(r, lib), area = h('textarea', {id:'res-outline', rows:'14', maxlength:'12000', value:r.outline.text, on:{input:e => { editRun(x => Q.setOutline(x, e.target.value, 'typed'), false); put($('researchCheck'), outlineCheck(run())); }}});
+    const lib = library(), sources = sourcesNow(r, lib), area = h('textarea', {id:'res-outline', rows:'14', maxlength:'12000', value:r.outline.text, on:{input:e => { editRun(x => Q.setOutline(x, e.target.value, 'typed'), false); put($('researchCheck'), outlineCheck(run())); }}});
     const fill = (value, origin) => { if(r.outline.text.trim() && armed !== origin){ armed = origin; note = 'This replaces the outline you have. Press again to go ahead.'; return renderResearch(); } armed = ''; note = ''; editRun(x => Q.setOutline(x, value, origin)); };
     return h('div', {class:'surface-card dpub-card'}, h('h3', {}, 'Outline for ' + t.title),
       h('h4', {}, 'Sources to start from'), h('p', {class:'dpub-note'}, 'The label judges what kind of site it is, not whether the page is right. Add your own in the Sources tab.'),
-      list(sources.map(s => [h('b', {}, s.id + ' '), link(s.title, s.url), ' · ' + Q.LEVEL[s.level] + ': ' + s.why])),
+      list(sources.map(s => [h('b', {}, s.id + ' '), link(s.title, s.url), ' · ' + (s.check ? 'Record confirmed: read it before citing' : Q.LEVEL[s.level] + ': ' + s.why)])),
       field('What you saw yourself on Amazon or Google (optional)', h('textarea', {id:'res-observed', rows:'3', maxlength:'2000', value:r.observed || '', on:{change:e => editRun(x => { x.observed = e.target.value.slice(0, 2000); x.observedAt = new Date().toISOString(); })}}), r.observed ? 'Your own note, saved ' + day(r.observedAt) + '. It isn’t counted as measured.' : 'Kept as your own note, not as a measured figure.'),
       h('div', {class:'dpub-actions'}, button('Start from a blank outline', () => fill(Q.blankOutline(t), 'blank'), {id:'res-blank'}), button('Copy a prompt for your own AI', () => copyText(Q.prompt(run(), lib), 'Outline prompt'), {id:'res-prompt'}),
         button('Try the browser’s built-in AI', localAi, {id:'res-ai', disabled:running})),
       h('p', {class:'dpub-note'}, 'DAMPY has no paid AI. The built-in AI is free and stays on this device, where the browser has it. Otherwise paste an answer below or write your own.'),
       field('Outline', area, 'One line each: Title, Subtitle, Angle, then “Chapter 1: name | what it covers | S1, S2”.'), h('div', {id:'researchCheck', 'aria-live':'polite'}, outlineCheck(r)));
   }
+  // ==================== Writing the book ====================
+  const approvedFor = b => { const r = research.load().weeks[b.week]; return Boolean(r && Q.isApproved(r) && Q.stamp(r) === b.stamp && !research.moved()); };
+  function saveBook(){ return book.save() && book.kept(); }
+  function editBook(change, redraw){
+    if(book.moved()){ showToast('This draft changed in another window. The newer copy is shown.'); return renderResearch(); }
+    const b = book.load().run; if(!b || writing) return;
+    change(b); b.updatedAt = new Date().toISOString();
+    if(!saveBook()) showToast('This change could not be saved on this device.');
+    if(redraw !== false) renderResearch();
+  }
+  function startBook(){
+    try{
+      const r = run(), c = Q.checkOutline(r, library()); if(!Q.isApproved(r) || c.errors.length) throw Error('Approve the outline first. Nothing was written.');
+      const plan = {...c, stamp:Q.stamp(r), topic:r.topics[r.chosen].title, week:r.week}, all = book.load(), lost = B.dropped(plan, all.run), at = 'book' + plan.stamp;
+      if(lost.length && armed !== at){ armed = at; note = 'This leaves out drafts that aren’t in the approved outline: ' + lost.join(', ') + '. Download the draft first if you want to keep them. Press again to go ahead.'; return renderResearch(); }
+      all.run = B.start(plan, new Date().toISOString(), all.run); armed = ''; note = saveBook() ? '' : 'The writing plan could not be saved on this device.';
+    }catch(e){ note = e.message; }
+    renderResearch();
+  }
+  async function writeBook(){
+    const all = book.load(), b = all.run; if(writing || running || !b) return;
+    writing = true; stopWriting = false; note = ''; renderResearch();
+    try{
+      await B.write(b, {approved:approvedFor, ask:t => Q.askModel(root.LanguageModel, t), stopped:() => stopWriting, now:() => new Date().toISOString(), save(){
+        if(book.load() !== all || !saveBook()) return false;
+        const at = B.next(b); say('bookStatus', at ? 'Writing chapter ' + (at.chapter + 1) + ', ' + B.PARTS[at.part] + '. Every finished part is saved.' : ''); return true;
+      }});
+    }catch(e){ note = 'Writing stopped: ' + e.message; }
+    writing = false; renderResearch();
+  }
+  function bookDraft(){
+    const b = book.load().run;
+    return b.chapters.map((c, i) => '# Chapter ' + (i + 1) + ': ' + c.name + '\n\n' + (B.draft(c) || '[not written yet]')).join('\n\n');
+  }
+  function sendBook(){
+    try{
+      const b = book.load().run; if(!approvedFor(b)) throw Error('Approve the outline again first.');
+      const out = B.assemble(b), text = $('pubManuscript'), refs = $('pubReferences');
+      if(S.titleKey(state.pkg.title) !== S.titleKey(b.title)) throw Error('Load this outline into the Book plan first, so the title matches.');
+      if(text.value.trim()) throw Error('Production already holds a manuscript, so nothing was replaced. Download the draft instead.');
+      const fill = (el, value) => { el.value = value; el.dispatchEvent(new Event('input', {bubbles:true})); };
+      fill(text, out.manuscript); if(!refs.value.trim()) fill(refs, out.references);
+      showToast('The chapters are in Production. Read every page before you publish.'); switchTab('production');
+    }catch(e){ note = e.message; renderResearch(); }
+  }
+  const STATUS = {source:'Needs a credible source in the outline', notes:'Needs your notes', todo:'Ready to write', partial:'Partly written', done:'Written'};
+  function bookCard(r){
+    const b = book.load().run, approved = Q.isApproved(r), stale = b && !approvedFor(b);
+    if(!approved && !b) return null;
+    return h('div', {class:'surface-card dpub-card', id:'bookCard'}, h('h3', {}, b ? 'Writing “' + b.title + '”' : 'Write the book'),
+      h('p', {class:'dpub-note'}, 'Each chapter is written only from your notes for it, in three parts, and every part is saved as it is finished. If the free AI stops or DAMPY closes, resuming goes on with the next part. The AI is the browser’s own, where it has one, and nothing leaves this device. Without it, copy a chapter’s prompt or type the text yourself.'),
+      (!b || stale) && approved ? h('div', {class:'dpub-actions'}, button(b ? 'Use the newly approved outline' : 'Set up the chapters', startBook, {id:'book-start', class:'gold-btn dpub-btn', disabled:writing})) : null,
+      stale && !approved ? h('p', {class:'dpub-status dpub-missing'}, 'The outline isn’t approved any more, so writing is locked. The drafts below are kept.') : null,
+      b ? [h('div', {id:'bookHead'}, bookHead(b, stale)), b.chapters.map((c, i) => h('details', {class:'dpub-store', open:B.status(c) === 'partial' || flagsOf(b, i).length > 0}, h('summary', {id:'book-sum-' + i}, bookLine(b, i)),
+        h('p', {class:'dpub-note'}, c.about), list(c.sources.map(s => [link(s.title, s.url), s.confirmed ? ' · record confirmed' : ''])),
+        field('Your notes from these sources', h('textarea', {rows:'5', maxlength:'12000', id:'book-notes-' + i, disabled:writing, value:c.notes, on:{input:e => typeBook(i, x => B.setNotes(x, i, e.target.value))}}), 'The only facts the AI may use. Summaries from confirmed records are filled in where there are any.'),
+        field('Text', h('textarea', {rows:'8', maxlength:'60000', id:'book-text-' + i, disabled:writing, value:B.draft(c), on:{input:e => typeBook(i, x => B.setText(x, i, e.target.value, new Date().toISOString()))}}), c.origin === 'you' ? 'Your own text.' : c.origin ? 'Drafted by the built-in AI. Editing makes it yours.' : 'Type or paste here if you don’t use the built-in AI.'),
+        h('div', {id:'book-check-' + i, 'aria-live':'polite'}, bookFlags(b, i)),
+        h('div', {class:'dpub-actions'}, button('Copy this chapter’s prompt', () => copyText(B.chapterPrompt(book.load().run, i), 'Chapter prompt'), {id:'book-prompt-' + i}))))] : null);
+  }
+  const flagsOf = (b, i) => B.draft(b.chapters[i]) ? B.unsupported(b, i) : [];
+  function bookLine(b, i){
+    const c = b.chapters[i], st = B.status(c), n = flagsOf(b, i).length;
+    return 'Chapter ' + (i + 1) + ': ' + c.name + ' · ' + STATUS[st] + (st === 'partial' ? ' (' + c.parts.length + ' of ' + B.PARTS.length + ' parts)' : '') + (n ? ' · ' + n + ' to check' : '');
+  }
+  function bookFlags(b, i){
+    const flags = flagsOf(b, i);
+    return flags.length ? h('div', {class:'dpub-locked'}, h('b', {}, 'Not in your notes'), list(flags, 'dpub-warn'), h('p', {class:'dpub-note'}, 'Add the fact to your notes, change the text, or confirm that you checked it. This only spots names, numbers and quotes, so read the rest yourself.'),
+      h('div', {class:'dpub-actions'}, button('I checked these against my sources', () => editBook(x => B.clearFlags(x, i)), {id:'book-clear-' + i, disabled:writing}))) : null;
+  }
+  // Typing saves at once and refreshes only the lines around the text box.
+  function typeBook(i, change){
+    editBook(change, false);
+    const b = book.load().run; if(!b || !$('bookHead')) return;
+    put($('bookHead'), bookHead(b, !approvedFor(b))); say('book-sum-' + i, bookLine(b, i)); put($('book-check-' + i), bookFlags(b, i));
+  }
+  function bookHead(b, stale){
+    const at = B.next(b), left = B.problems(b);
+    return [h('div', {class:'dpub-actions'}, writing ? button('Stop after this part', () => { stopWriting = true; say('bookStatus', 'Stopping…'); }, {id:'book-stop'}) : button(b.chapters.some(c => c.parts.length) ? 'Resume writing' : 'Write with the free AI', writeBook, {id:'book-write', disabled:!at || stale || running, class:'gold-btn dpub-btn'}),
+          button('Download the draft', () => saveBlob(new Blob([bookDraft()], {type:'text/markdown'}), 'book-draft.md', () => showToast('Draft saved.')), {id:'book-download'}), button('Put it in Production', sendBook, {id:'book-send', disabled:Boolean(left.length) || stale || writing})),
+        h('p', {id:'bookStatus', class:'dpub-status', role:'status'}, writing ? 'Writing. Every finished part is saved.' : b.problem || (at ? 'Next: chapter ' + (at.chapter + 1) + ', ' + B.PARTS[at.part] + '.' : left.length ? left[0] : 'Every chapter is written and checked.'))];
+  }
   async function localAi(){
-    const r = run(); if(running || !r) return;
+    const r = run(); if(running || writing || !r) return;
     if(r.outline.text.trim()){ note = 'Clear the outline first, so the built-in AI doesn’t replace it.'; return renderResearch(); }
     const topic = r.chosen; running = true; note = 'Asking the built-in AI…'; renderResearch();
     try{
@@ -493,22 +638,31 @@
   }
   function renderResearch(){
     const host = $('researchPanel'); if(!host) return;
+    // A background run redraws this panel, so keep the place of someone who is typing in it.
+    const at = host.contains(document.activeElement) && /^(TEXTAREA|INPUT)$/.test(document.activeElement.tagName) ? document.activeElement : null;
+    const place = at && {id:at.id, value:at.value, from:at.selectionStart, to:at.selectionEnd, top:at.scrollTop, open:[...host.querySelectorAll('details')].map(d => d.open)};
     const week = weekNow(), weeks = research.load().weeks; if(!shownWeek || (!weeks[shownWeek] && shownWeek !== week.date)) shownWeek = week.date;
-    const r = run(), now = shownWeek === week.date, idea = Q.AREAS[((week.index % Q.AREAS.length) + Q.AREAS.length) % Q.AREAS.length], typed = $('res-area')?.value;
+    const r = run(), now = shownWeek === week.date, typed = $('res-area')?.value, auto = research.load().auto;
     const names = [...new Set([week.date, ...Object.keys(weeks)])].sort().reverse();
     put(host, h('div', {class:'surface-card dpub-card'}, h('div', {class:'dampy-eyebrow'}, 'Free research helper'), h('h3', {}, 'Topics for the week of ' + shownWeek),
-      h('p', {class:'dpub-note'}, 'Looks up Wikipedia, Wikimedia page views and Open Library, with no account, key or cost. Only the subject and topic names are sent.'),
+      h('p', {class:'dpub-note'}, 'Looks up Wikipedia, Wikimedia page views and Open Library, with no account, key or cost. It sends only public subjects, topic names and the public references of those topics. Your titles, manuscript and notes are never sent.'),
+      h('p', {class:'dpub-note', id:'res-when'}, auto ? 'Runs by itself once a week, the first time DAMPY is open with a connection (weeks start on Monday, India time). While DAMPY is closed nothing runs, and an unfinished week goes on the next time you open it. This week’s areas: ' + (r?.auto ? r.area : Q.areasFor(week.index).join(', ')) + '.' : 'The weekly run is off. Nothing is looked up until you press a button.'),
+      h('label', {class:'dpub-tick'}, h('input', {type:'checkbox', id:'res-auto', checked:auto, on:{change:e => { research.load().auto = e.target.checked; research.save(); renderResearch(); if(e.target.checked) void autoWeek(); }}}), ' Find topics by itself every week'),
       names.length > 1 ? field('Week', select(names.map(w => [w, w + (w === week.date ? ' (this week)' : '')]), shownWeek, e => { shownWeek = e.target.value; note = ''; armed = ''; renderResearch(); }, {id:'res-week', disabled:running})) : null,
-      now ? field('Subject to explore', h('input', {type:'text', id:'res-area', maxlength:'120', autocomplete:'off', value:typed ?? r?.area ?? idea}), 'This week’s suggestion is a starting point, not a measured trend.') : null,
-      h('div', {class:'dpub-actions'}, now && button(r ? 'Search again with this subject' : 'Find this week’s topics', () => measure(true), {id:'res-start', disabled:running, class:'gold-btn dpub-btn'}), r && Q.pending(r) ? button('Resume and fetch what’s missing', () => measure(false), {id:'res-resume', disabled:running}) : null),
+      now ? field('Your own subject (optional)', h('input', {type:'text', id:'res-area', maxlength:'120', autocomplete:'off', value:typed ?? (r && !r.auto ? r.area : '')}), 'Leave it blank to use the weekly run. Type a public subject, not your own title or text.') : null,
+      h('div', {class:'dpub-actions'}, now && button('Look up my own subject', () => measure(true), {id:'res-start', disabled:running, class:'gold-btn dpub-btn'}), r && Q.pending(r) ? button('Resume and fetch what’s missing', () => measure(false), {id:'res-resume', disabled:running}) : null),
       h('p', {id:'researchStatus', class:'dpub-status', role:'status'}), note && h('p', {class:'dpub-status dpub-missing', id:'researchNote', role:'status'}, note)),
-      r && r.topics.length ? h('div', {class:'surface-card dpub-card'}, h('h3', {}, 'Topics and evidence'), topicCards(r)) : null, r && chosenCard(r));
+      r && r.topics.length ? h('div', {class:'surface-card dpub-card'}, h('h3', {}, 'Topics and evidence'), topicCards(r)) : null, r && chosenCard(r), r && bookCard(r));
     if(r) progress(r); else say('researchStatus', 'Nothing has been looked up for this week yet.');
+    const back = place && place.id && $(place.id);
+    if(back && !back.disabled){ if(back.id !== 'res-auto' && back.value !== place.value && back.id !== 'res-area') back.value = place.value; back.focus({preventScroll:true}); try{ back.setSelectionRange(place.from, place.to); }catch(e){ /* not a text field */ } back.scrollTop = place.top; }
   }
 
   function init(){
     renderNotice(); renderResearch();
-    document.addEventListener('visibilitychange', () => { if(!document.hidden) renderNotice(); });
+    const wake = () => { if(!document.hidden){ renderNotice(); void autoWeek(); } };
+    document.addEventListener('visibilitychange', wake); root.addEventListener('online', wake);
+    root.setInterval(wake, 1800000); void autoWeek();
   }
-  root.DampyPublishing = {init, renderRoyalty, royaltyBanner, royaltyCsv, royaltySummary, renderSelect, renderNotice, renderResearch, buildStorePackage, measure, loadPlan, downloadBrief};
+  root.DampyPublishing = {init, renderRoyalty, royaltyBanner, royaltyCsv, royaltySummary, renderSelect, renderNotice, renderResearch, buildStorePackage, measure, autoWeek, loadPlan, downloadBrief, startBook, writeBook, sendBook};
 })(window);
