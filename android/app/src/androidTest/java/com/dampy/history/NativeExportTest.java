@@ -700,13 +700,56 @@ public class NativeExportTest {
             assertTrue("Expected all 12 distinct PhotoPicker thumbnails on screen for deterministic order verification, found "
                     + tiles.size() + " (pkg=" + pickerPkg + ", ui=" + dumpPickerHierarchy(dev) + ")",
                     tiles.size() == 12);
+            int w = dev.getDisplayWidth();
+            int h = dev.getDisplayHeight();
+            boolean scrolledToBottom = false;
+            BySelector addBarSel = By.res(Pattern.compile(".*:id/(button_add|action_done|button_select|button1|preview_button|selected_items_count)"));
             for (int step = 0; step < gridTapPlan.length; step++) {
                 int slot = gridTapPlan[step];
-                Rect r = tiles.get(slot);
+                int idx = scrolledToBottom ? (tiles.size() - (12 - slot)) : slot;
+                Rect r = tiles.get(idx);
+                if (!scrolledToBottom) {
+                    int addBarTop = h - 72;
+                    for (UiObject2 barNode : dev.findObjects(addBarSel)) {
+                        try {
+                            Rect bb = barNode.getVisibleBounds();
+                            if (bb.top > h / 2 && bb.top < addBarTop) addBarTop = bb.top;
+                        } catch (StaleObjectException e) {
+                            // Ignore transient animation state.
+                        }
+                    }
+                    if (r.centerY() >= addBarTop - 20 || r.bottom >= addBarTop - 8) {
+                        for (int swipe = 0; swipe < 3; swipe++) {
+                            dev.swipe(w / 2, (int) (h * 0.62), w / 2, (int) (h * 0.22), 18);
+                            SystemClock.sleep(700);
+                            tiles = collectPickerThumbnailRects(dev);
+                            addBarTop = h - 72;
+                            for (UiObject2 barNode : dev.findObjects(addBarSel)) {
+                                try {
+                                    Rect bb = barNode.getVisibleBounds();
+                                    if (bb.top > h / 2 && bb.top < addBarTop) addBarTop = bb.top;
+                                } catch (StaleObjectException e) {
+                                    // Ignore transient animation state.
+                                }
+                            }
+                            if (tiles.size() >= 3 && tiles.get(tiles.size() - 1).centerY() < addBarTop - 20) {
+                                break;
+                            }
+                        }
+                        scrolledToBottom = true;
+                        Log.i("DampyQA", "APLUS_PICKER scrolledToBottom visibleTiles=" + tiles.size()
+                                + " addBarTop=" + addBarTop + " bounds=" + tiles);
+                        idx = tiles.size() - (12 - slot);
+                        assertTrue("Expected bottom-row PhotoPicker thumbnails after scroll (idx=" + idx
+                                + ", size=" + tiles.size() + ", ui=" + dumpPickerHierarchy(dev) + ")",
+                                idx >= 0 && idx < tiles.size());
+                        r = tiles.get(idx);
+                    }
+                }
                 dev.click(r.centerX(), r.centerY());
                 int expectedSelected = step + 1;
                 assertTrue("PhotoPicker did not register selection count " + expectedSelected
-                        + " after tapping slot " + slot + " " + r
+                        + " after tapping slot " + slot + " (idx=" + idx + ") " + r
                         + " (ui=" + dumpPickerHierarchy(dev) + ")",
                         waitForPhotoPickerCount(dev, expectedSelected, 6_000));
             }
