@@ -129,7 +129,7 @@ assert directives.get("frame-src") == ["'none'"]
 assert directives.get("object-src") == ["'none'"]
 assert directives.get("base-uri") == ["'none'"]
 assert directives.get("form-action") == ["'none'"]
-assert set(directives.get("connect-src", [])) == {"'self'", "https://www.googleapis.com", "https://openlibrary.org"}
+assert set(directives.get("connect-src", [])) == {"'self'", "https://www.googleapis.com", "https://openlibrary.org", "https://en.wikipedia.org", "https://wikimedia.org"}
 assert set(directives.get("script-src", [])) == {"'self'", "'unsafe-inline'"}
 for expected in ('setAllowFileAccess(false)', 'setAllowContentAccess(false)', 'setAllowFileAccessFromFileURLs(false)', 'setAllowUniversalAccessFromFileURLs(false)', 'MIXED_CONTENT_NEVER_ALLOW', 'uri.getUserInfo() == null', 'uri.getPort() == 443', '!request.isForMainFrame()', 'MAX_EXPORT_BYTES', 'setWebContentsDebuggingEnabled(debuggable)', 'EXTRA_MIME_TYPES', 'SecurityException', 'setUnsavedEdits'):
     assert expected in java, "Missing native protection: " + expected
