@@ -9,6 +9,11 @@ const APP_FILES = [
   'icon-192.png',
   'icon-512.png',
   'vendor/tailwind.css',
+  'vendor/dampy-publishing.css',
+  'vendor/dampy-royalty.js',
+  'vendor/dampy-select.js',
+  'vendor/dampy-research.js',
+  'vendor/dampy-publishing-ui.js',
   'vendor/chart.umd.js',
   'vendor/lucide.min.js'
 ];
