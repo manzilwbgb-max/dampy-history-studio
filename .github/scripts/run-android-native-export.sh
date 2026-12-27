@@ -231,18 +231,22 @@ PY
   fi
   adb shell am force-stop com.dampy.history
   run_offline_phase upload-picker -e dampyPickerFile "$picker_name" -e dampyPickerSha256 "$picker_sha256"
-  adb shell rm -f "/sdcard/Download/$picker_name" "/sdcard/Pictures/$picker_name" >/dev/null 2>&1 || true
-  adb shell content delete --uri content://media/external/images/media --where "_display_name='$picker_name'" >/dev/null 2>&1 || true
+  adb shell -n rm -f "/sdcard/Download/$picker_name" "/sdcard/Pictures/$picker_name" >/dev/null 2>&1 || true
+  adb shell -n "content delete --uri content://media/external/images/media --where \"_display_name='$picker_name'\"" >/dev/null 2>&1 || true
   for picker_remote in "/storage/emulated/0/Download/$picker_name" "/storage/emulated/0/Pictures/$picker_name"; do
-    adb shell content call --uri content://media --method scan_file --arg "$picker_remote" >/dev/null 2>&1 || true
+    adb shell -n content call --uri content://media --method scan_file --arg "$picker_remote" >/dev/null 2>&1 || true
   done
   for ((i=0; i<10; i++)); do
-    stale_rows="$(adb shell content query --uri content://media/external/images/media --projection '_id:_display_name' 2>/dev/null | tr -d '\r' || true)"
+    stale_rows="$(adb shell -n content query --uri content://media/external/images/media --projection _id:_display_name 2>/dev/null | tr -d '\r' || true)"
     if ! grep -q "$picker_name" <<< "$stale_rows"; then
       break
     fi
     sleep 1
   done
+  if grep -q "$picker_name" <<< "${stale_rows:-}"; then
+    echo "NOTICE: MediaStore still listed $picker_name after cleanup:" >&2
+    printf '%s\n' "$stale_rows" >&2
+  fi
   echo "PASS: Real onShowFileChooser picker cancellation, image selection, and autosave verified."
 
   echo "=== SEEDING 12 DISTINCT SYNTHETIC A+ JPEGs FOR REAL MULTI-SELECT PICKER QA ==="
@@ -397,21 +401,22 @@ for idx in range(1, 13):
 manifest_path.write_text("\n".join(rows) + "\n")
 print(f"Prepared 12 distinct pure-Python synthetic A+ JPEGs (480x360) in {out_dir}")
 PY
-  adb shell rm -f '/sdcard/Pictures/dampy-aplus-'*.jpg >/dev/null 2>&1 || true
-  adb shell content delete --uri content://media/external/images/media --where "_display_name LIKE 'dampy-aplus-%.jpg'" >/dev/null 2>&1 || true
+  adb shell -n "rm -f /sdcard/Pictures/dampy-aplus-*.jpg" >/dev/null 2>&1 || true
+  adb shell -n "content delete --uri content://media/external/images/media --where \"_display_name LIKE 'dampy-aplus-%.jpg'\"" >/dev/null 2>&1 || true
   aplus_names=""
   aplus_hashes=""
-  while IFS=$'\t' read -r fname fhash fbytes fts; do
+  while IFS=$'\t' read -r fname fhash fbytes fts <&3; do
     aplus_names="${aplus_names:+$aplus_names,}$fname"
     aplus_hashes="${aplus_hashes:+$aplus_hashes,}$fhash"
     remote="/storage/emulated/0/Pictures/$fname"
     adb push "$aplus_dir/$fname" "/sdcard/Pictures/$fname" >/dev/null
-    adb shell touch -d "@$fts" "/sdcard/Pictures/$fname" >/dev/null 2>&1 || true
-    adb shell content call --uri content://media --method scan_file --arg "$remote" >/dev/null 2>&1 || true
-    adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file://$remote" >/dev/null 2>&1 || true
+    adb shell -n "touch -d @$fts /sdcard/Pictures/$fname" >/dev/null 2>&1 || true
+    adb shell -n content call --uri content://media --method scan_file --arg "$remote" >/dev/null 2>&1 || true
+    adb shell -n am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file://$remote" >/dev/null 2>&1 || true
     indexed=0
-    for ((i=0; i<15; i++)); do
-      row_check="$(adb shell content query --uri content://media/external/images/media --projection '_id:_display_name:date_modified' --where "_display_name='$fname'" 2>/dev/null | tr -d '\r' || true)"
+    row_check=""
+    for ((i=0; i<20; i++)); do
+      row_check="$(adb shell -n content query --uri content://media/external/images/media --projection _id:_display_name:date_modified 2>&1 | tr -d '\r' || true)"
       if grep -q "$fname" <<< "$row_check"; then
         indexed=1
         break
@@ -420,21 +425,23 @@ PY
     done
     if (( indexed != 1 )); then
       echo "FAIL: MediaStore did not index $fname" >&2
+      echo "Last MediaStore query output: $row_check" >&2
+      adb shell -n ls -la /sdcard/Pictures >&2 || true
       exit 1
     fi
     echo "Seeded $fname ($fbytes bytes, ts=$fts, sha256=${fhash:0:12}...)"
-  done < "$aplus_manifest"
+  done 3< "$aplus_manifest"
   echo "MediaStore images (DESC by date_modified, _id):"
-  media_all="$(adb shell content query --uri content://media/external/images/media --projection '_id:_display_name:date_modified:relative_path:width:height' --sort 'date_modified DESC, _id DESC' 2>/dev/null | tr -d '\r' || true)"
+  media_all="$(adb shell -n "content query --uri content://media/external/images/media --projection _id:_display_name:date_modified:relative_path:width:height --sort \"date_modified DESC, _id DESC\"" 2>&1 | tr -d '\r' || true)"
   printf '%s\n' "$media_all"
   media_count="$(printf '%s\n' "$media_all" | grep -c 'dampy-aplus-' || true)"
   test "$media_count" -eq 12 || { echo "FAIL: Expected exactly 12 MediaStore A+ rows, got $media_count" >&2; exit 1; }
-  adb shell am force-stop com.dampy.history
+  adb shell -n am force-stop com.dampy.history
   run_offline_phase aplus-picker -e dampyAplusNames "$aplus_names" -e dampyAplusSha256s "$aplus_hashes"
-  adb shell am force-stop com.dampy.history
+  adb shell -n am force-stop com.dampy.history
   run_offline_phase aplus-picker-reopen -e dampyAplusSha256s "$aplus_hashes"
-  adb shell rm -f '/sdcard/Pictures/dampy-aplus-'*.jpg >/dev/null 2>&1 || true
-  adb shell content delete --uri content://media/external/images/media --where "_display_name LIKE 'dampy-aplus-%.jpg'" >/dev/null 2>&1 || true
+  adb shell -n "rm -f /sdcard/Pictures/dampy-aplus-*.jpg" >/dev/null 2>&1 || true
+  adb shell -n "content delete --uri content://media/external/images/media --where \"_display_name LIKE 'dampy-aplus-%.jpg'\"" >/dev/null 2>&1 || true
   echo "PASS: Real system picker selected 12 distinct A+ images in non-monotonic order and persisted them cleanly across restart."
 else
   echo "NOTICE: RUN_UPLOAD_PICKER_PHASE is not set to 1; real onShowFileChooser DocumentsUI upload-picker test was not run."
