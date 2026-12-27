@@ -1,0 +1,245 @@
+// KDP royalty estimator: Amazon's published rate tables plus the arithmetic. No page access here.
+//
+// Every table carries the official page it came from, the date of the copy that was read and the
+// date it was read. A figure that could not be confirmed on an official page is null and shows in
+// the app as missing. Sales numbers, exchange rates, VAT, tax and the subscription payout per page
+// are never filled in: they are what the user types, and blank stays blank.
+(function(root){
+  'use strict';
+
+  const SOURCES = Object.freeze({
+    listPrice: {title:'KDP Help: eBook List Price Requirements', url:'https://kdp.amazon.com/en_US/help/topic/G200634560', copyDate:'2026-10-27', readOn:'2026-12-27'},
+    ebookRoyalty: {title:'KDP Help: eBook Royalties', url:'https://kdp.amazon.com/en_US/help/topic/G200644210', copyDate:'2026-10-27', readOn:'2026-12-27'},
+    // The copy of this page carried no date, so only the day it was read is known.
+    delivery: {title:'KDP Digital Book Pricing Page', url:'https://kdp.amazon.com/help?topicId=A29FL26OKE7R7B', copyDate:null, readOn:'2026-12-27'},
+    paperback: {title:'KDP Help: Paperback Printing Cost', url:'https://kdp.amazon.com/en_US/help/topic/G201834340', copyDate:'2026-10-27', readOn:'2026-12-27'},
+    hardcover: {title:'KDP Help: Hardcover Printing Cost', url:'https://kdp.amazon.com/en_US/help/topic/GHT976ZKSKUXBB6H', copyDate:'2026-10-27', readOn:'2026-12-27'},
+    kenp: {title:'KDP Help: Royalties in Kindle+', url:'https://kdp.amazon.com/en_US/help/topic/G201541130', copyDate:'2026-10-27', readOn:'2026-12-27'}
+  });
+  const MISSING = Object.freeze([
+    {id:'printRateCut', label:'List price where the print royalty changes from 50% to 60%, for each store',
+      why:'Amazon’s printing cost pages say the rate depends on list price and store, but the page with the price points could not be read.', url:'https://kdp.amazon.com/en_US/help/topic/G201834330'},
+    {id:'kenpRate', label:'Kindle Unlimited payout per page read',
+      why:'Amazon’s page gives the monthly fund total, not a rate per page. Your own rate is in KDP under Reports, Prior Months’ Royalties.', url:'https://kdp.amazon.com/en_US/help/topic/G201541130'}
+  ]);
+  // The only dated subscription figure on Amazon's page. Shown for context, never used in a sum.
+  const FUND = Object.freeze({label:'Total KDP Select author earnings', amount:'$69.3 million', month:'September 2026', source:'kenp'});
+
+  const STORES = Object.freeze({
+    US:{name:'Amazon.com', currency:'USD'}, GB:{name:'Amazon.co.uk', currency:'GBP'}, IN:{name:'Amazon.in', currency:'INR'},
+    CA:{name:'Amazon.ca', currency:'CAD'}, AU:{name:'Amazon.com.au', currency:'AUD'}, DE:{name:'Amazon.de', currency:'EUR'},
+    FR:{name:'Amazon.fr', currency:'EUR'}, ES:{name:'Amazon.es', currency:'EUR'}, IT:{name:'Amazon.it', currency:'EUR'},
+    NL:{name:'Amazon.nl', currency:'EUR'}, IE:{name:'Amazon.ie', currency:'EUR'}, BE:{name:'Amazon.com.be', currency:'EUR'},
+    JP:{name:'Amazon.co.jp', currency:'JPY'}, BR:{name:'Amazon.com.br', currency:'BRL'}, MX:{name:'Amazon.com.mx', currency:'MXN'},
+    PL:{name:'Amazon.pl', currency:'PLN'}, SE:{name:'Amazon.se', currency:'SEK'}
+  });
+
+  // min35: lowest 35% price for files under 3 MB, 3 to under 10 MB, and 10 MB or more.
+  const EUR_EBOOK = {min35:[0.89,1.79,2.69], max35:215, min70:2.69, max70:12.99, perMb:0.12, minFee:0.01};
+  const EBOOK = Object.freeze({
+    US:{min35:[0.99,1.99,2.99], max35:200, min70:2.99, max70:12.99, perMb:0.15, minFee:0.01},
+    IN:{min35:[49,69,99], max35:10999, min70:99, max70:599, perMb:7, minFee:1, selectFor70:true},
+    CA:{min35:[0.99,1.99,2.99], max35:200, min70:2.99, max70:12.99, perMb:0.15, minFee:0.01},
+    BR:{min35:[1.99,3.99,5.99], max35:400, min70:5.99, max70:31.99, perMb:0.30, minFee:0.01, selectFor70:true},
+    GB:{min35:[0.77,1.25,1.49], max35:150, min70:1.77, max70:12.99, perMb:0.10, minFee:0.01},
+    DE:EUR_EBOOK, FR:EUR_EBOOK, ES:EUR_EBOOK, IT:EUR_EBOOK, NL:EUR_EBOOK,
+    JP:{min35:[99,99,99], max35:20000, min70:250, max70:1650, perMb:1, minFee:1, selectFor70:true, noFeeFromMb:10},
+    MX:{min35:[11.99,23.99,34.99], max35:2500, min70:34.99, max70:199.99, perMb:1, minFee:1, selectFor70:true},
+    AU:{min35:[0.99,1.99,3.99], max35:220, min70:3.99, max70:15.99, perMb:0.15, minFee:0.01}
+  });
+
+  // Print cost bands: [first page, last page, regular fixed, regular per page, large fixed, large per page].
+  // Amazon charges a flat cost for short books, then a fixed cost plus a cost per page.
+  const PB = {
+    black:{US:[[24,108,2.30,0,2.84,0],[110,828,1.00,0.012,1.00,0.017]], CA:[[24,108,2.99,0,3.53,0],[110,828,1.26,0.016,1.26,0.021]],
+      GB:[[24,108,1.93,0,2.15,0],[110,828,0.85,0.010,0.85,0.012]], EUR:[[24,108,2.05,0,2.48,0],[110,828,0.75,0.012,0.75,0.016]],
+      PL:[[24,108,9.58,0,11.61,0],[110,828,3.51,0.056,3.51,0.075]], SE:[[24,108,22.84,0,27.67,0],[110,828,8.37,0.134,8.37,0.179]],
+      AU:[[24,108,4.74,0,5.28,0],[110,828,2.42,0.022,2.42,0.027]], JP:[[24,108,422,0,530,0],[110,828,206,2,206,3]]},
+    groundwood:{US:[[24,112,2.23,0,2.75,0],[114,828,1.00,0.0114,1.00,0.0162]], CA:[[24,112,2.90,0,3.42,0],[114,828,1.26,0.0152,1.26,0.0200]],
+      GB:[[24,112,1.88,0,2.08,0],[114,828,0.85,0.0095,0.85,0.0114]], EUR:[[24,112,1.98,0,2.39,0],[114,828,0.75,0.0114,0.75,0.0152]],
+      PL:[[24,112,9.26,0,11.21,0],[114,828,3.51,0.0532,3.51,0.0713]], SE:[[24,112,22.12,0,26.74,0],[114,828,8.37,0.1273,8.37,0.1701]],
+      AU:[[24,112,4.62,0,5.14,0],[114,828,2.42,0.0209,2.42,0.0257]], JP:[[24,112,411.20,0,513.80,0],[114,828,206,1.9,206,2.85]]},
+    standard:{US:[[72,600,1.00,0.0255,1.00,0.0402]], CA:[[72,600,1.26,0.037,1.26,0.052]], GB:[[72,600,0.85,0.020,0.85,0.027]],
+      EUR:[[72,600,0.75,0.024,0.75,0.035]], PL:[[72,600,3.51,0.112,3.51,0.164]], SE:[[72,600,8.37,0.268,8.37,0.3691]],
+      JP:[[72,600,206,3.5,206,4.5]]},
+    premium:{US:[[24,40,3.60,0,4.20,0],[42,828,1.00,0.065,1.00,0.08]], CA:[[24,40,4.66,0,5.26,0],[42,828,1.26,0.085,1.26,0.10]],
+      GB:[[24,40,2.59,0,3.24,0],[42,828,0.85,0.0435,0.85,0.0598]], EUR:[[24,40,2.85,0,3.61,0],[42,828,0.75,0.0525,0.75,0.0715]],
+      PL:[[24,40,12.86,0,15.32,0],[42,828,3.51,0.267,3.51,0.337]], SE:[[24,40,30.65,0,36.51,0],[42,828,8.37,0.636,8.37,0.804]],
+      AU:[[24,40,5.82,0,6.42,0],[42,828,2.42,0.085,2.42,0.100]], JP:[[24,40,475,0,475,0],[42,828,206,4,206,5]]}
+  };
+  const HC = {
+    black:{US:[[75,108,6.80,0,7.49,0],[110,550,5.65,0.012,5.65,0.017]], GB:[[75,108,5.23,0,5.45,0],[110,550,4.15,0.010,4.15,0.012]],
+      EUR:[[75,108,5.95,0,6.35,0],[110,550,4.65,0.012,4.65,0.016]], PL:[[75,108,27.85,0,29.87,0],[110,550,20.34,0.056,20.34,0.075]],
+      SE:[[75,108,66.38,0,71.21,0],[110,550,48.49,0.134,48.49,0.179]]},
+    premium:{US:[[75,550,5.65,0.065,5.65,0.080]], GB:[[75,550,4.15,0.045,4.15,0.060]], EUR:[[75,550,4.65,0.057,4.65,0.072]],
+      PL:[[75,550,21.78,0.267,21.78,0.337]], SE:[[75,550,51.91,0.636,51.91,0.804]]}
+  };
+  const HC_MAX = {USD:250, GBP:250, EUR:250, PLN:1200, SEK:2500};
+  const INKS = Object.freeze({black:'Black ink, cream or white paper', groundwood:'Black ink, groundwood paper', standard:'Standard colour', premium:'Premium colour'});
+  const FORMATS = Object.freeze(['ebook','kenp','pb','hc']);
+  const SCENARIOS = Object.freeze(['low','base','high']);
+
+  // Blank, negative and unreadable entries are "not entered", never zero.
+  function num(v){
+    if(v === null || v === undefined || String(v).trim() === '') return null;
+    const n = Number(String(v).trim());
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  }
+  const digits = cur => cur === 'JPY' ? 0 : 2;
+  function round(value, cur){ const f = 10 ** digits(cur); return Math.round((value + Number.EPSILON) * f) / f; }
+  function money(value, cur){
+    if(value === null || value === undefined) return '—';
+    return new Intl.NumberFormat('en-US', {style:'currency', currency:cur, minimumFractionDigits:digits(cur), maximumFractionDigits:digits(cur)}).format(value);
+  }
+
+  function ebook({store, price, vatPct = null, fileMb, option = 'auto', select = false, publicDomain = false, printPrice = null}){
+    const t = EBOOK[store], cur = STORES[store].currency;
+    if(!t) return {unit:null, problem:'No official eBook price table was found for ' + STORES[store].name + '.', missing:true};
+    if(price === null) return {unit:null};
+    if(fileMb === null || fileMb <= 0) return {unit:null, problem:'Enter the eBook file size: price limits and delivery cost depend on it.'};
+    const tier = fileMb < 3 ? 0 : fileMb < 10 ? 1 : 2;
+    const net = price / (1 + (vatPct || 0) / 100);
+    const ok35 = price >= t.min35[tier] && price <= t.max35;
+    const why70 = publicDomain ? 'public domain books get 35% only'
+      : price < t.min70 || price > t.max70 ? 'the 70% price range here is ' + money(t.min70, cur) + ' to ' + money(t.max70, cur)
+      : t.selectFor70 && !select ? 'in this store 70% needs KDP Select'
+      : printPrice !== null && price > printPrice * 0.8 + 1e-9 ? 'the eBook must cost at least 20% less than the print edition'
+      : null;
+    // Amazon rounds the file size up to the next kilobyte.
+    const fee = t.noFeeFromMb && fileMb >= t.noFeeFromMb ? 0 : round(Math.max(t.minFee, Math.ceil(fileMb * 1024) / 1024 * t.perMb), cur);
+    const at35 = ok35 ? round(net * 0.35, cur) : null;
+    const at70 = why70 ? null : round((net - fee) * 0.70, cur);
+    const pick = option === '35' ? 35 : option === '70' ? 70 : at70 !== null && (at35 === null || at70 >= at35) ? 70 : 35;
+    const unit = pick === 70 ? at70 : at35;
+    if(unit === null) return {unit:null, at35, at70, why70, problem: pick === 70 ? 'No 70% royalty: ' + why70 + '.'
+      : 'Amazon accepts ' + money(t.min35[tier], cur) + ' to ' + money(t.max35, cur) + ' for a file this size in this store.'};
+    if(unit <= 0) return {unit:null, at35, at70, why70, fee, problem:'The delivery cost is more than the price leaves. Shrink the file or use the 35% option.'};
+    return {unit, rate:pick, fee: pick === 70 ? fee : 0, at35, at70, why70};
+  }
+
+  const tableKey = store => STORES[store].currency === 'EUR' ? 'EUR' : store;
+  // Sheets have two sides, so an odd count prints as the next even one.
+  function printCost(kind, {store, ink, trim, pages}){
+    const cur = STORES[store].currency, books = kind === 'hc' ? HC : PB, what = kind === 'hc' ? 'hardcover' : 'paperback';
+    const bands = books[ink] && books[ink][tableKey(store)];
+    if(!books[ink]) return {cost:null, problem:'Amazon lists no ' + INKS[ink].toLowerCase() + ' ' + what + '.'};
+    if(!bands) return {cost:null, problem:'Amazon’s page has no ' + INKS[ink].toLowerCase() + ' ' + what + ' cost for ' + STORES[store].name + '.', missing:true};
+    if(pages === null) return {cost:null, problem:'Enter the page count.'};
+    const n = Math.ceil(pages / 2) * 2, first = bands[0][0], last = bands[bands.length - 1][1];
+    if(pages < first || n > last) return {cost:null, problem:'A ' + what + ' with this ink needs ' + first + ' to ' + last + ' pages.'};
+    const b = bands.find(x => n <= x[1]), large = trim === 'large';
+    return {cost: round((large ? b[4] : b[2]) + n * (large ? b[5] : b[3]), cur), pages:n};
+  }
+  // cut: the list price from which this store pays 60%. It is not in the tables (see MISSING), so
+  // without the user's own entry both rates are shown and neither is counted.
+  function print(kind, {store, ink, trim, pages, price, cut = null}){
+    const cur = STORES[store].currency, c = printCost(kind, {store, ink, trim, pages});
+    if(c.cost === null) return {unit:null, ...c};
+    const out = {cost:c.cost, min50:round(c.cost / 0.5, cur), min60:round(c.cost / 0.6, cur)};
+    if(price === null) return {unit:null, ...out};
+    if(kind === 'hc' && HC_MAX[cur] && price > HC_MAX[cur]) return {unit:null, ...out, problem:'The highest hardcover price here is ' + money(HC_MAX[cur], cur) + '.'};
+    const at = r => round(price * r - c.cost, cur);
+    if(cut === null){
+      if(at(0.6) < 0) return {unit:null, ...out, problem:'Too low to cover printing. Even at 60% the minimum is ' + money(out.min60, cur) + '.'};
+      return {unit:null, ...out, at50:at(0.5), at60:at(0.6), missing:true, problem:'Enter the price where 60% starts in this store. Until then this format is left out of the totals.'};
+    }
+    const rate = price >= cut ? 0.6 : 0.5, unit = at(rate);
+    if(unit < 0) return {unit:null, ...out, rate:rate * 100, problem:'Below Amazon’s minimum of ' + money(rate === 0.6 ? out.min60 : out.min50, cur) + ' for this book.'};
+    return {unit, rate:rate * 100, ...out};
+  }
+
+  function blankStore(){
+    return {ebook:'', vat:'', pb:'', hc:'', pbCut:'', hcCut:'', cutDate:'', fx:'', fxDate:'', kenpRate:'', kenpDate:'', wht:'',
+      sales:{low:{}, base:{}, high:{}}};
+  }
+  function blankState(){
+    return {v:1, market:'US', planning:'USD', fileMb:'', option:'auto', publicDomain:false, select:'auto', trim:'', pages:'', pbInk:'premium', hcInk:'premium', otherTax:'', stores:{}};
+  }
+  const hasSales = s => SCENARIOS.some(k => FORMATS.some(f => num(s.sales?.[k]?.[f]) !== null));
+
+  // book: {pages, trim, selectActive}; costs: {ads, other, startup} in the planning currency.
+  function estimate(state, book, costs = {}){
+    const select = state.select === 'yes' || (state.select !== 'no' && Boolean(book.selectActive));
+    const pages = num(state.pages) ?? num(book.pages), trim = state.trim || book.trim || 'regular';
+    const monthly = (num(costs.ads) || 0) + (num(costs.other) || 0), startup = num(costs.startup) || 0;
+    const missing = [], stores = [];
+    for(const code of Object.keys(STORES)){
+      const s = state.stores?.[code];
+      if(!s && code !== state.market) continue;
+      const x = {...blankStore(), ...s}, cur = STORES[code].currency;
+      const pbPrice = num(x.pb), hcPrice = num(x.hc);
+      const physical = [pbPrice, hcPrice].filter(v => v !== null);
+      const items = {
+        ebook: ebook({store:code, price:num(x.ebook), vatPct:num(x.vat), fileMb:num(state.fileMb), option:state.option, select, publicDomain:state.publicDomain, printPrice:physical.length ? Math.min(...physical) : null}),
+        kenp: !select ? {unit:null, problem:'Counted only while the eBook is in KDP Select.'}
+          : num(x.kenpRate) === null ? {unit:null, missing:true, problem:'Enter your payout per page read for this store.'} : {unit:num(x.kenpRate)},
+        pb: print('pb', {store:code, ink:state.pbInk, trim, pages, price:pbPrice, cut:num(x.pbCut)}),
+        hc: print('hc', {store:code, ink:state.hcInk, trim, pages, price:hcPrice, cut:num(x.hcCut)})
+      };
+      const fx = cur === state.planning ? 1 : num(x.fx), wht = num(x.wht), scenarios = {};
+      for(const k of SCENARIOS){
+        let gross = 0, entered = false; const by = {}, left = [];
+        for(const f of FORMATS){
+          const q = num(x.sales?.[k]?.[f]);
+          if(q === null) continue;
+          entered = true;
+          if(q === 0){ by[f] = 0; continue; }
+          if(items[f].unit === null){ left.push(f); continue; }
+          by[f] = q * items[f].unit; gross += by[f];
+        }
+        const tax = wht === null ? 0 : gross * Math.min(wht, 100) / 100;
+        scenarios[k] = {entered, by, left, gross:round(gross, cur), withheld:round(tax, cur), net:round(gross - tax, cur), planning: fx === null ? null : (gross - tax) * fx};
+      }
+      if(hasSales(x) || code === state.market){
+        stores.push({code, name:STORES[code].name, currency:cur, items, fx, wht, scenarios});
+      }
+      if(hasSales(x)){
+        const names = {ebook:'Kindle sales', kenp:'pages read', pb:'paperback sales', hc:'hardcover sales'};
+        const left = new Set(SCENARIOS.flatMap(k => scenarios[k].left));
+        left.forEach(f => missing.push(STORES[code].name + ' ' + names[f] + ' are not counted: ' + (items[f].problem || 'enter a price.')));
+        if(fx === null) missing.push(STORES[code].name + ' is not in the ' + state.planning + ' total: enter an exchange rate.');
+        if(wht === null) missing.push('No withholding tax is entered for ' + STORES[code].name + ', so its royalties are before tax.');
+      }
+    }
+    const otherTax = num(state.otherTax), totals = {};
+    for(const k of SCENARIOS){
+      const used = stores.filter(s => s.scenarios[k].entered);
+      const royalties = used.reduce((a, s) => a + (s.scenarios[k].planning ?? 0), 0);
+      const before = royalties - monthly, tax = otherTax === null ? 0 : Math.max(0, before) * Math.min(otherTax, 100) / 100;
+      const after = before - tax;
+      totals[k] = {entered:used.length > 0, partial:used.some(s => s.fx === null || s.scenarios[k].left.length), royalties:round(royalties, state.planning), after:round(after, state.planning),
+        payback: used.length && startup > 0 && after > 0 ? startup / after : null};
+    }
+    const active = stores.find(s => s.code === state.market), breakEven = {};
+    for(const f of FORMATS){
+      const unit = active.items[f].unit;
+      if(!unit || active.fx === null) continue;
+      const net = unit * (1 - Math.min(active.wht || 0, 100) / 100) * active.fx;
+      if(net > 0) breakEven[f] = {perMonth:monthly > 0 ? Math.ceil(monthly / net - 1e-9) : null, startup:startup > 0 ? Math.ceil(startup / net - 1e-9) : null};
+    }
+    return {planning:state.planning, select, pages, trim, monthly, startup, stores, active, totals, breakEven, missing:[...new Set(missing)], otherTax};
+  }
+
+  const csvCell = v => { const t = String(v ?? ''); return /[",\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : /^[=+\-@]/.test(t) && !/^-?[\d.]+$/.test(t) ? "'" + t : t; };
+  function csv(state, r){
+    const names = {ebook:'Kindle eBook', kenp:'Kindle Unlimited pages read', pb:'Paperback', hc:'Hardcover'};
+    const rows = [['Store','Currency','Format','List price','Royalty rate','Print or delivery cost','Royalty per unit','Low per month','Base per month','High per month','Note']];
+    for(const s of r.stores){
+      const x = {...blankStore(), ...state.stores?.[s.code]};
+      for(const f of FORMATS){
+        const i = s.items[f];
+        rows.push([s.name, s.currency, names[f], f === 'kenp' ? '' : x[f], i.rate ? i.rate + '%' : '', i.cost ?? i.fee ?? '', i.unit ?? 'MISSING',
+          ...SCENARIOS.map(k => x.sales?.[k]?.[f] ?? ''), i.problem || '']);
+      }
+      if(s.code !== state.planning) rows.push([s.name, s.currency, 'Exchange rate to ' + r.planning, s.fx ?? 'MISSING', '', '', '', '', '', '', x.fxDate ? 'dated ' + x.fxDate : '']);
+    }
+    rows.push(['TOTAL AFTER COSTS', r.planning, '', '', '', '', '', ...SCENARIOS.map(k => r.totals[k].entered ? r.totals[k].after : ''), r.missing.join(' ')]);
+    rows.push([], ['Scenario sales numbers were typed by the user. They are not forecasts.']);
+    for(const src of Object.values(SOURCES)) rows.push([src.title, src.url, 'copy dated ' + (src.copyDate || 'unknown'), 'read ' + src.readOn]);
+    return rows.map(row => row.map(csvCell).join(',')).join('\r\n');
+  }
+
+  const api = {SOURCES, MISSING, FUND, STORES, EBOOK, PB, HC, INKS, FORMATS, SCENARIOS, num, round, money, ebook, printCost, print, blankStore, blankState, estimate, csv};
+  root.DampyRoyalty = api;
+  if(typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);
