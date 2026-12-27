@@ -115,7 +115,8 @@
     // A print price typed here is without tax by its label, so it needs no question later.
     const paper = (label, key, hint) => field(label, number(x[key], e => editRoyalty(r => { storeOf(r)[key] = e.target.value; storeOf(r)[key + 'Net'] = 'yes'; }), {id:'roy-' + key}), hint);
     const ask = ['pb', 'hc'].filter(k => sells(k) && R.unsure(x, k, s.market));
-    const gone = [!R.EBOOK[s.market] && 'Kindle eBook', !sells('pb') && 'paperback', !sells('hc') && 'hardcover'].filter(Boolean);
+    const gone = [!R.EBOOK[s.market] && 'Kindle eBook', !sells('pb') && 'paperback', !sells('hc') && !R.HC_SOLD[s.market] && 'hardcover'].filter(Boolean);
+    const inside = R.EBOOK_TAX[s.market], askEbook = R.unsureEbook(x, s.market), hardcover = !sells('hc') && R.HC_SOLD[s.market];
     const top = (label, key, hint, attrs) => field(label, number(s[key], e => editRoyalty(r => { r[key] = e.target.value; }), {id:'roy-' + key, ...attrs}), hint);
     const mine = (label, key, hint, attrs) => field(label, number(x[key], e => editRoyalty(r => { storeOf(r)[key] = e.target.value; }), {id:'roy-' + key, ...attrs}), hint);
     const date = (label, key) => field(label, h('input', {type:'date', id:'roy-' + key, value:x[key], on:{change:e => editRoyalty(r => { storeOf(r)[key] = e.target.value; })}}));
@@ -135,11 +136,15 @@
       h('div', {class:'surface-card dpub-card'}, h('h3', {}, 'Prices and sales, store by store'),
         h('div', {class:'dpub-grid'}, field('Amazon store', select(Object.entries(R.STORES).map(([c, v]) => [c, v.name + ' (' + v.currency + ')' + (s.stores[c] ? ', entered' : '')]), s.market, e => editRoyalty(r => { r.market = e.target.value; }, true), {id:'roy-market'}))),
         h('h4', {}, 'List prices in ' + cur), h('div', {class:'dpub-grid'},
-          R.EBOOK[s.market] && mine('Kindle eBook', 'ebook'), R.EBOOK[s.market] && mine('VAT or GST inside the eBook price (%)', 'vat', 'Leave blank if none is included.'),
+          R.EBOOK[s.market] && (inside ? field('Kindle eBook list price, with ' + inside, number(x.ebook, e => editRoyalty(r => { storeOf(r).ebook = e.target.value; storeOf(r).ebookTax = 'yes'; }), {id:'roy-ebook'}), inside + ' is part of this price, unlike print. Amazon’s price limits use it.') : mine('Kindle eBook', 'ebook')),
+          R.EBOOK[s.market] && (inside ? mine(inside + ' rate inside the eBook price (%)', 'vat', 'Your own entry, taken off once before the royalty. Type 0 if none applies.') : mine('Tax inside the eBook price (%)', 'vat', 'Leave blank if none is included.')),
           sells('pb') && paper('Paperback list price, without tax', 'pb', 'The price you enter in KDP. VAT, GST or JCT is added to it for the customer.'), sells('hc') && paper('Hardcover list price, without tax', 'hc'),
           (sells('pb') || sells('hc')) && mine('VAT, GST or JCT added for the customer (%)', 'printVat', 'Optional. It only shows what the customer pays. The print royalty doesn’t change.')),
         ask.length ? h('div', {class:'dpub-locked', id:'roy-taxAsk'}, h('b', {}, 'Is this saved price without tax?'), h('p', {}, ask.map(k => FORMAT_NAMES[k] + ' ' + R.money(R.num(x[k]), cur)).join(', ') + '. It was saved before this field said “without tax”, so it isn’t counted until you confirm it. Nothing was changed.'),
           h('div', {class:'dpub-actions'}, button('Yes, it is without tax', () => editRoyalty(r => { for(const k of ask) storeOf(r)[k + 'Net'] = 'yes'; }, true), {id:'roy-taxYes'}))) : null,
+        askEbook ? h('div', {class:'dpub-locked', id:'roy-ebookAsk'}, h('b', {}, 'Does this saved eBook price include ' + inside + '?'), h('p', {}, R.money(R.num(x.ebook), cur) + ' was saved before this field said so, and it isn’t counted until you confirm it. If it leaves the tax out, type the price with tax instead. Nothing was changed.'),
+          h('div', {class:'dpub-actions'}, button('Yes, it includes ' + inside, () => editRoyalty(r => { storeOf(r).ebookTax = 'yes'; }, true), {id:'roy-ebookYes'}))) : null,
+        hardcover ? h('div', {id:'roy-hcFacts'}, h('h4', {}, 'Hardcover: no estimate'), list([[h('b', {}, 'Where it is sold: '), hardcover.text], [h('b', {}, 'Printing cost: '), R.noCost('hc', s.market)]])) : null,
         gone.length ? h('p', {class:'dpub-note', id:'roy-gone'}, 'Not available for ' + R.STORES[s.market].name + ': ' + gone.join(', ') + '. Amazon’s pages list no rates for ' + (gone.length > 1 ? 'them' : 'it') + ' here, so nothing is estimated.') : null,
         h('h4', {}, 'Payout per page read'), h('p', {class:'dpub-note'}, 'Your own editable estimate. Amazon sets it every month, and no fixed rate is guaranteed.'), h('div', {class:'dpub-grid'},
           mine('Payout per page (' + cur + ')', 'kenpRate', 'From your own KDP report.'), date('Month it is from', 'kenpDate'),
@@ -161,7 +166,7 @@
         }, true)))),
       h('div', {class:'surface-card dpub-card', id:'royaltyResults', 'aria-live':'polite'}),
       h('div', {class:'surface-card dpub-card'}, h('h3', {}, 'Where the rates come from'),
-        list(Object.values(R.SOURCES).map(x => [link(x.title, x.url), ' · ' + (x.copyDate ? 'copy dated ' + x.copyDate + ', ' : 'copy undated, ') + 'read ' + x.readOn]).concat([...R.CUT_SOURCES, R.BELOW_RULE, R.TAX_RULE].map(x => [link(x.title, x.url), ' · verified ' + (x.verifiedBy ? 'by ' + x.verifiedBy + ' ' : '') + 'on ' + x.verifiedOn]))),
+        list(Object.values(R.SOURCES).map(x => [link(x.title, x.url), ' · ' + (x.copyDate ? 'copy dated ' + x.copyDate + ', ' : 'copy undated, ') + 'read ' + x.readOn]).concat(R.VERIFIED.map(x => [link(x.title, x.url), ' · verified ' + (x.verifiedBy ? 'by ' + x.verifiedBy + ' ' : '') + 'on ' + x.verifiedOn]))),
         h('h4', {}, 'Not confirmed on an official page'), list(R.MISSING.map(x => [h('b', {}, x.label + '. '), x.why + ' ', link('Open the page', x.url)]), 'dpub-warn'),
         h('p', {class:'dpub-note'}, R.FUND.label + ' for ' + R.FUND.month + ' were ' + R.FUND.amount + ', from Amazon’s page. That is the whole fund, not a rate per page, so no sum here uses it.'),
         h('p', {class:'dpub-note'}, 'Check a price in Amazon’s own calculator before you publish. ', link('KDP print calculator', 'https://kdp.amazon.com/en_US/royalty-calculator')))

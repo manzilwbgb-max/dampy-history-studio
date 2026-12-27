@@ -108,8 +108,8 @@ test('R1', 'royalties and print costs match the official tables and their condit
   near(e.unit, 3.63, 'US eBook at 70%'); near(e.fee, 1.8, 'US delivery for 12 MB'); same(e.rate, 70, 'Rate');
   near(R.ebook({ store: 'US', price: 2.99, fileMb: 12 }).unit, 1.05, '35% wins on a heavy cheap file');
   same(R.ebook({ store: 'US', price: 14.99, fileMb: 2 }).rate, 35, 'Above the 70% price range');
-  same(R.ebook({ store: 'IN', price: 299, fileMb: 2, select: false }).rate, 35, 'India without KDP Select');
-  same(R.ebook({ store: 'IN', price: 299, fileMb: 2, select: true }).rate, 70, 'India with KDP Select');
+  same(R.ebook({ store: 'IN', price: 299, vatPct: 0, fileMb: 2, select: false }).rate, 35, 'India without KDP Select');
+  same(R.ebook({ store: 'IN', price: 299, vatPct: 0, fileMb: 2, select: true }).rate, 70, 'India with KDP Select');
   same(R.ebook({ store: 'US', price: 9.99, fileMb: 2, printPrice: 10 }).rate, 35, 'Less than 20% below print');
   ok(R.ebook({ store: 'US', price: 0.99, fileMb: 12 }).unit === null, 'Below the lowest price for a large file');
   near(R.ebook({ store: 'GB', price: 6, vatPct: 20, fileMb: 1 }).unit, 3.43, 'VAT comes off before the royalty');
@@ -174,9 +174,34 @@ test('R8', 'the print rate and royalty use the list price without tax, whatever 
   for (const [store, kinds] of [['GB', ['pb', 'hc']], ['JP', ['pb']], ['AU', ['pb']], ['CA', ['pb']], ['SE', ['pb', 'hc']]]) for (const kind of kinds) { const [low, high] = POINTS[kind][store], at = (price) => R.print(kind, { store, ink: 'black', trim: 'regular', pages: 110, price, taxPct: 25, cut: R.cutFor(kind, store) }); same([at(low).rate, at(high).rate], [50, 60], kind + ' ' + store + ' with 25% added'); ok(at(low).customer === undefined || at(low).customer > high, 'Retail price is above the point'); }
   const own = pb(12, '', { pbCut: '13' }); same([own.rate, own.cutBy], [50, 'you'], 'The user’s own price point is used and named'); ok(!/[?#]/.test(R.TAX_RULE.url) && R.TAX_RULE.verifiedOn === '2026-12-27', 'Source of the rule');
 });
-test('R10', 'eBooks don’t take the print tax rule, and a limit that depends on tax is left unconfirmed', () => {
-  const R = load('royalty'), e = (price, vatPct, more) => R.ebook({ store: 'GB', price, vatPct, fileMb: 1, ...more }); near(e(6, 20).unit, (5 - 0.1) * 0.7, 'Tax inside the eBook price comes off first'); near(e(6, null).unit, (6 - 0.1) * 0.7, 'No tax entered');
-  const top = e(13.5, 20); ok(top.unit === null && top.missing && /which one counts for eBooks isn’t confirmed/.test(top.problem), 'Above the 70% limit with tax, below it without'); ok(e(1.8, 20).missing, 'The lower limit too'); same(e(13.5, null).rate, 35, 'Without tax there is no doubt'); ok(R.MISSING.some((m) => m.id === 'ebookTax'), 'Listed as not confirmed');
+test('R10', 'eBook limits use the price with VAT or GST, and the royalty comes off the price without it, once', () => {
+  const R = load('royalty'), e = (store, price, vatPct, more) => R.ebook({ store, price, vatPct, fileMb: 1, select: true, ...more }), r2 = (v) => Math.round(Number((v * 100).toPrecision(12))) / 100;
+  same([['DE', 2.69, 12.99], ['GB', 1.77, 12.99], ['US', 2.99, 12.99]].filter(([s, lo, hi]) => R.EBOOK[s].min70 !== lo || R.EBOOK[s].max70 !== hi), [], 'The 70% limits Dot confirmed match the table');
+  same(Object.keys(R.EBOOK_TAX).sort(), ['AU', 'DE', 'ES', 'FR', 'GB', 'IN', 'IT', 'NL'], 'Stores the rule was confirmed for');
+  for (const store of Object.keys(R.EBOOK_TAX)) { const t = R.EBOOK[store], step = 0.01;
+    for (const tax of [0, 7, 20]) { same([t.min70 - step, t.min70, t.max70, t.max70 + step].map((p) => e(store, r2(p), tax).why70 === null), [false, true, true, false], store + ' 70% limits with ' + tax + '% tax inside'); same([t.min35[0] - step, t.min35[0], t.max35, t.max35 + step].map((p) => e(store, r2(p), tax, { option: '35' }).unit !== null), [false, true, true, false], store + ' 35% limits with ' + tax + '% tax inside'); } }
+  same([e('GB', 12.99, 20).rate, e('GB', 13.5, 20).rate, e('GB', 1.8, 20).rate], [70, 35, 70], 'GBP 13.50 is 11.25 without VAT and still over the limit, and GBP 1.80 is 1.50 without it and still inside');
+  near(e('GB', 6, 20).unit, 3.43, '(6.00 / 1.20 - 0.10) x 70%'); near(e('GB', 6, 20, { option: '35' }).unit, 1.75, '6.00 / 1.20 x 35%'); near(e('GB', 6, 0).unit, 4.13, 'No VAT'); near(e('AU', 11, 10, { option: '35' }).unit, 3.5, 'GST in Australia'); near(e('IN', 118, 18, { option: '35' }).unit, 35, 'GST in India');
+  for (const store of Object.keys(R.EBOOK_TAX)) { const r = e(store, R.EBOOK[store].min70, null); ok(r.unit === null && r.missing && /rate inside this price/.test(r.problem), store + ' has no built-in tax rate'); }
+  const jp = e('JP', 1700, 10); ok(jp.missing && /isn’t confirmed/.test(jp.problem), 'A store the rule doesn’t name stays unconfirmed where tax decides'); same(e('JP', 1000, null).rate, 70, 'And needs no tax entry otherwise');
+  const close = (more) => e('GB', 9, 20, { printPrice: 10, ...more }); ok(close().missing && /only without the tax/.test(close().problem), 'The 20% rule against a print price without tax'); near(close({ option: '35' }).unit, 2.63, 'Doesn’t touch 35%'); same([e('GB', 8, 20, { printPrice: 10 }).rate, e('GB', 9.99, 20, { printPrice: 10 }).rate], [70, 35], 'No doubt where tax changes nothing');
+  const s = R.blankState(); s.market = 'GB'; s.fileMb = '1'; s.option = '70'; s.stores.GB = Object.assign(R.blankStore(), { ebook: '6', ebookTax: 'yes', vat: '20', printVat: '20', wht: '0', sales: { low: {}, base: { ebook: '10' }, high: {} } }); const est = R.estimate(s, { pages: 110, trim: 'regular' }); near(est.active.scenarios.base.net, 34.3, 'Ten sales, with the tax off once');
+  ok(R.EBOOK_RULES.length === 4 && R.VERIFIED.every((x) => x.verifiedOn === '2026-12-27' && !/utm_/.test(x.url)) && [...R.EBOOK_RULES, ...R.HC_RULES].every((x) => x.verifiedBy === 'Dot' && !/[?#]/.test(x.url)), 'Sources and dates');
+});
+test('R13', 'an eBook price saved before the field said “with VAT” is kept, and asked about before it counts', async () => {
+  const sales = { low: {}, base: { ebook: '10' }, high: {} }, old = { v: 1, market: 'GB', planning: 'GBP', fileMb: '1', stores: { GB: { ebook: '6', sales }, DE: { ebook: '6', vat: '7', sales }, US: { ebook: '6', sales } } }, dev = device({ dampy_royalty_v1: JSON.stringify(old) });
+  let s = await dev.open(); s.tab('revenue'); same(s.$('roy-ebook').value, '6', 'Kept'); ok(/£6\.00 was saved before/.test(s.text('roy-ebookAsk')) && /may leave out the VAT/.test(s.text('royaltyResults')) && /\*/.test(s.text('profitBase')), 'Asked and not counted'); same(s.read('dampy_royalty_v1').stores.GB.ebookTax, undefined, 'Opening the page answers nothing');
+  s.press('roy-ebookYes'); ok(!s.$('roy-ebookAsk') && /Enter the VAT rate/.test(s.text('royaltyResults')), 'Then the rate is asked for, not filled in'); same([s.$('roy-ebook').value, s.$('roy-vat').value], ['6', ''], 'Nothing changed'); s.set('roy-vat', '20'); ok(/£3\.43 a sale/.test(s.text('royaltyResults')), 'Counted'); s.close();
+  s = await dev.open(); s.tab('revenue'); ok(!s.$('roy-ebookAsk'), 'Not asked twice'); s.set('roy-market', 'DE', 'change'); ok(!s.$('roy-ebookAsk') && /70%/.test(s.text('royaltyResults')), 'A saved rate already said the tax was inside'); s.set('roy-market', 'US', 'change'); ok(!s.$('roy-ebookAsk') && /a sale/.test(s.text('royaltyResults')), 'Amazon.com needs no question');
+  s.set('roy-market', 'AU', 'change'); ok(/with GST/.test(s.$('roy-ebook').closest('label').textContent), 'The label names the tax'); s.set('roy-ebook', '6'); same(s.read('dampy_royalty_v1').stores.AU.ebookTax, 'yes', 'A newly typed price includes it by its label'); s.close();
+});
+test('R14', 'hardcover shows where it is sold apart from a missing printing cost, and nothing stands in for the cost', async () => {
+  const R = load('royalty'), hc = (store, more) => R.print('hc', { store, ink: 'black', trim: 'regular', pages: 110, price: 40, cut: { from: 13.99 }, ...more });
+  for (const ink of ['black', 'premium']) for (const store of ['CA', 'AU']) { const r = hc(store, { ink }); ok(r.unit === null && r.cost === null && r.unavailable && !r.rate, store + ' has no estimate, even with a price point'); ok(r.problem.includes('no hardcover figure in ' + R.STORES[store].currency), 'The reason is the cost'); }
+  ok(R.HC_SOLD.CA.sold && /through Amazon\.com/.test(hc('CA').problem) && !R.HC_SOLD.AU.sold && /isn’t on Amazon’s hardcover distribution list/.test(hc('AU').problem), 'Where it is sold is its own fact');
+  const s = R.blankState(); s.market = 'CA'; s.planning = 'USD'; const sales = { low: {}, base: { hc: '10' }, high: {} }; s.stores = { CA: Object.assign(R.blankStore(), { hc: '40', hcNet: 'yes', fx: '0.7', sales }), US: Object.assign(R.blankStore(), { hc: '40', sales: { low: {}, base: {}, high: {} } }) };
+  const est = R.estimate(s, { pages: 110, trim: 'regular' }); same([est.active.items.hc.unit, est.active.scenarios.base.gross, est.totals.base.partial], [null, 0, true], 'No US cost and no exchange rate is used'); ok(est.missing.some((m) => /hardcover sales are not counted/.test(m)), 'And the gap is named');
+  const d = await device().open(); d.tab('revenue'); d.set('roy-market', 'CA', 'change'); ok(/Where it is sold: Sold in Canada through Amazon\.com/.test(d.text('roy-hcFacts')) && /Printing cost: Amazon’s cost table has no hardcover figure in CAD/.test(d.text('roy-hcFacts')) && !d.$('roy-hc') && d.$('roy-pb'), 'Two facts on screen'); d.set('roy-market', 'AU', 'change'); ok(/isn’t on Amazon’s hardcover distribution list/.test(d.text('roy-hcFacts')), 'Australia'); d.set('roy-market', 'US', 'change'); ok(!d.$('roy-hcFacts') && d.$('roy-hc'), 'Not shown where it can be estimated'); d.close();
 });
 test('R11', 'a print price saved before the field said “without tax” is kept, and asked about before it counts', async () => {
   const old = { v: 1, market: 'DE', planning: 'EUR', pbInk: 'black', pages: '110', stores: { DE: { pb: '10.68', sales: { low: {}, base: { pb: '10' }, high: {} } }, US: { pb: '12', sales: { low: {}, base: { pb: '10' }, high: {} } } } }, dev = device({ dampy_royalty_v1: JSON.stringify(old) });
@@ -490,7 +515,14 @@ const BREAKS = [
   { name: 'Canadian hardcover offered without a cost table', test: 'R7', file: roy, find: "hc:cutRows(HC_CUT, [['US','USD',9.99],", put: "hc:cutRows(HC_CUT, [['US','USD',9.99], ['CA','CAD',13.99]," },
   { name: 'royalty on the price with tax', test: 'R8', file: roy, find: 'at = r => round(price * r', put: 'at = r => round(price * (1 + (taxPct || 0) / 100) * r' },
   { name: 'rate chosen by the price the customer pays', test: 'R8', file: roy, find: 'const typed = units(price, cur)', put: 'const typed = units(round(price * (1 + (taxPct || 0) / 100), cur), cur)' },
-  { name: 'eBook limit guessed', test: 'R10', file: roy, find: 'if(vatPct && (fits35(bare)', put: 'if(false && (fits35(bare)' },
+  { name: 'eBook limits checked without the tax', test: 'R10', file: roy, find: 'ok35 = fits35(price);', put: 'ok35 = fits35(price / (1 + (vatPct || 0) / 100));' },
+  { name: '70% limits checked without the tax', test: 'R10', file: roy, find: 'const why70 = block70(price)', put: 'const why70 = block70(net)' },
+  { name: 'eBook tax taken off twice', test: 'R10', file: roy, find: 'round((net - fee) * 0.70, cur)', put: 'round((net / (1 + (vatPct || 0) / 100) - fee) * 0.70, cur)' },
+  { name: 'eBook royalty on the price with tax', test: 'R10', file: roy, find: 'round(net * 0.35, cur)', put: 'round(price * 0.35, cur)' },
+  { name: 'missing eBook tax taken as none', test: 'R10', file: roy, find: 'if(inside && vatPct === null)', put: 'if(false)' },
+  { name: 'tax rule used for a store it doesn’t name', test: 'R10', file: roy, find: 'if(!inside && vatPct && (', put: 'if(false && (' },
+  { name: 'old eBook price taken as with tax', test: 'R13', file: roy, find: "x.ebookTax !== 'yes' && !num(x.vat)", put: "x.ebookTax === 'no' && !num(x.vat)" },
+  { name: 'US hardcover cost used for Canada', test: 'R14', file: roy, find: "const tableKey = store => STORES[store].currency === 'EUR' ? 'EUR' : store;", put: "const tableKey = store => STORES[store].currency === 'EUR' ? 'EUR' : store === 'CA' ? 'US' : store;" },
   { name: 'old price taken as without tax', test: 'R11', file: roy, find: "x[kind + 'Net'] !== 'yes' &&", put: "x[kind + 'Net'] === 'no' &&" },
   { name: 'built-in page payout', test: 'R9', file: roy, find: 'const kenp = {base:num(x.kenpRate),', put: 'const kenp = {base:num(x.kenpRate) ?? 0.0045,' },
   { name: 'renewal forgotten', test: 'S8', file: sel, find: "r.autoRenew === 'on' && t > entered ?", put: 'false ?' },
