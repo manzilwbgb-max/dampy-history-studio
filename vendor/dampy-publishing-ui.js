@@ -51,7 +51,9 @@
         return true;
       }catch(e){ stateSaveBlocked(true); return true; }
     }
-    return {load, save};
+    // True when storage no longer holds what the panel was drawn from.
+    function moved(){ try{ return localStorage.getItem(key) !== raw; }catch(e){ return false; } }
+    return {load, save, moved};
   }
   const text = (v, n) => typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, n || 40) : '';
   const isObj = v => Boolean(v) && typeof v === 'object' && !Array.isArray(v);
@@ -99,9 +101,9 @@
     return R.estimate(royalty.load(), {pages:state.pkg.pages, trim:state.pkg.trim, selectActive:kindleSelectNow()}, {ads:state.sim.profitAds, other:state.sim.profitCosts, startup:state.sim.profitStartup});
   }
   function editRoyalty(change, redraw){
-    change(royalty.load());
-    if(!royalty.save()){ showToast('These figures changed in another window. The newer copy is shown.'); redraw = true; }
-    if(redraw) renderRoyalty(true); else renderRoyalty(false);
+    if(royalty.moved()){ showToast('These figures changed in another window. The newer copy is shown.'); redraw = true; }
+    else{ change(royalty.load()); royalty.save(); }
+    renderRoyalty(Boolean(redraw));
     renderHeaderAndBanner();
   }
   const storeOf = s => s.stores[s.market] || (s.stores[s.market] = R.blankStore());
@@ -223,11 +225,11 @@
   const record = () => selects.load().books[S.titleKey(state.pkg.title)] || S.blankRecord(state.pkg.title);
   const planNow = () => ({title:state.pkg.title, selectInPlan:Boolean(state.pkg.kdpSelect), selectIntent:Boolean($('pubSelectIntent')?.checked)});
   function editRecord(change, redraw){
-    const all = selects.load(), key = S.titleKey(state.pkg.title);
+    const key = S.titleKey(state.pkg.title), moved = selects.moved(), all = selects.load();
     if(!key){ showToast('Give the book a title first.'); return; }
     const r = all.books[key] || S.blankRecord(state.pkg.title);
-    all.books[key] = change({...r, wide:{...r.wide}});
-    if(!selects.save()){ showToast('This record changed in another window. The newer copy is shown.'); redraw = true; }
+    if(moved){ showToast('This record changed in another window. The newer copy is shown.'); redraw = true; }
+    else{ all.books[key] = change({...r, wide:{...r.wide}}); selects.save(); }
     renderSelect(redraw); renderNotice(); renderHeaderAndBanner();
   }
   const setDates = patch => editRecord(r => ({...r, ...patch, released:null}));
@@ -373,9 +375,9 @@
   const run = () => research.load().weeks[shownWeek] || null;
   const library = () => state.sources.filter(s => s.included && s.custom);
   function editRun(change, redraw){
+    if(research.moved()){ showToast('This research changed in another window. The newer copy is shown.'); return renderResearch(); }
     const r = run(); if(!r) return;
-    change(r); r.updatedAt = new Date().toISOString();
-    if(!research.save()) showToast('This research changed in another window. The newer copy is shown.');
+    change(r); r.updatedAt = new Date().toISOString(); research.save();
     if(redraw !== false) renderResearch();
   }
   async function fetchJson(url){

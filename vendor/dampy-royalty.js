@@ -86,7 +86,7 @@
     return Number.isFinite(n) && n >= 0 ? n : null;
   }
   const digits = cur => cur === 'JPY' ? 0 : 2;
-  function round(value, cur){ const f = 10 ** digits(cur); return Math.round((value + Number.EPSILON) * f) / f; }
+  function round(value, cur){ const f = 10 ** digits(cur); return Math.round(Number((value * f).toPrecision(12))) / f; }
   function money(value, cur){
     if(value === null || value === undefined) return '—';
     return new Intl.NumberFormat('en-US', {style:'currency', currency:cur, minimumFractionDigits:digits(cur), maximumFractionDigits:digits(cur)}).format(value);
