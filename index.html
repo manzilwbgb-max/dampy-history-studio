@@ -292,6 +292,42 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
 .dampy-title{line-height:1.17;}
 .dampy-main input,.dampy-main select,.dampy-main textarea{font-size:16px;}
 }
+/* Manuscript lab and workspace backup */
+.dampy-btn{padding:10px 13px;border-radius:10px;font-size:12px;font-weight:650;display:inline-flex;align-items:center;gap:7px;}
+.dampy-btn svg{width:16px;height:16px;flex:none;}
+.dampy-lab-summary{grid-template-columns:repeat(4,minmax(0,1fr));margin:0;}
+.dampy-lab-summary .dampy-check span{display:block;font-size:20px;font-weight:750;letter-spacing:-.02em;}
+.dampy-lab-summary .dampy-check small{display:block;margin-top:4px;font-size:11px;line-height:1.45;color:#b5c4c4;}
+.dampy-meter{height:8px;margin-top:8px;border-radius:999px;background:#0b1417;border:1px solid #35474a;overflow:hidden;}
+.dampy-meter i{display:block;height:100%;background:#7fd5c3;}
+.dampy-issues{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;}
+.dampy-issue{padding:10px 12px;border:1px solid #35474a;border-left:4px solid #7fd5c3;border-radius:10px;background:#101b1e;font-size:13px;line-height:1.55;color:#dce6e4;}
+.dampy-issue.is-high{border-left-color:#f08a7e;}
+.dampy-issue.is-medium{border-left-color:#e6bc79;}
+.dampy-issue small{display:block;margin-top:5px;font-size:12px;color:#aebebe;}
+.dampy-rows{display:flex;flex-direction:column;gap:8px;}
+.dampy-row{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;padding:10px 12px;border:1px solid #2f3f43;border-radius:10px;background:#111c1f;font-size:12px;color:#c6d4d0;}
+.dampy-row b{flex:1 1 220px;min-width:0;font-size:13px;color:#f4f1e9;}
+.dampy-lab details{padding:10px 12px;border:1px solid #2f3f43;border-radius:10px;background:#111c1f;font-size:12px;line-height:1.55;color:#c6d4d0;}
+.dampy-lab summary{cursor:pointer;font-size:13px;font-weight:650;color:#dce6e4;}
+.dampy-lab details ol{margin:8px 0 0;padding-left:22px;list-style:decimal;}
+.dampy-event{display:grid;grid-template-columns:auto 8.5rem minmax(0,1fr);gap:6px 10px;align-items:start;padding:10px 12px;border:1px solid #2f3f43;border-radius:10px;background:#111c1f;}
+.dampy-event.is-on{border-color:#7fd5c3;}
+.dampy-event input[type=checkbox]{width:20px;height:20px;margin-top:11px;accent-color:#7fd5c3;}
+.dampy-event-date{padding-top:10px;font-size:13px;font-weight:750;color:#f0cb8b;overflow-wrap:anywhere;}
+.dampy-event-body input{width:100%;min-height:42px;padding:9px 10px;border:1px solid #425357;font-size:13px;}
+.dampy-event-body small{display:block;margin-top:5px;font-size:11px;line-height:1.45;color:#9fb0b1;}
+.dampy-backup{display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid #344548;border-radius:14px;background:#152125;color:#dce6e4;font-size:13px;line-height:1.6;}
+.dampy-backup-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;}
+.dampy-backup label{font-size:12px;color:#c8d5d3;max-width:100%;}
+.dampy-backup input[type=file]{display:block;max-width:100%;margin-top:6px;font-size:12px;}
+@media(max-width:800px){
+.dampy-lab-summary{grid-template-columns:repeat(2,minmax(0,1fr));}
+.dampy-event{grid-template-columns:auto minmax(0,1fr);}
+.dampy-event-body{grid-column:1/-1;}
+}
+
+
 </style>
 </head>
 <body class="min-h-screen flex flex-col">
@@ -310,7 +346,8 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
 <button type="button" data-tab="production" class="tab-pill" aria-current="false"><i data-lucide="package-check" aria-hidden="true"></i><span>Production</span></button><button id="dampyMore" class="dampy-more" type="button" aria-expanded="false" aria-label="More publishing tools"><i data-lucide="grid-2x2" aria-hidden="true"></i><span>More</span></button><button type="button" data-tab="sources" class="tab-pill dampy-secondary" aria-current="false"><i data-lucide="library" aria-hidden="true"></i><span>Sources</span><span id="sourceCountBadge" class="ml-1 text-[10px]">7</span></button>
 <button type="button" data-tab="hype" class="tab-pill dampy-secondary" aria-current="false"><i data-lucide="megaphone" aria-hidden="true"></i><span>Marketing</span></button>
 <button type="button" data-tab="revenue" class="tab-pill dampy-secondary" aria-current="false"><i data-lucide="calculator" aria-hidden="true"></i><span>Royalties</span></button>
-<button type="button" data-tab="weekly" class="tab-pill dampy-secondary" aria-current="false"><i data-lucide="calendar-days" aria-hidden="true"></i><span>Pipeline</span></button></nav>
+<button type="button" data-tab="weekly" class="tab-pill dampy-secondary" aria-current="false"><i data-lucide="calendar-days" aria-hidden="true"></i><span>Pipeline</span></button>
+<button type="button" data-tab="lab" class="tab-pill dampy-secondary" aria-current="false"><i data-lucide="flask-conical" aria-hidden="true"></i><span>Lab</span></button></nav>
 
   <!-- Main Workspace -->
   <main id="mainContent" tabindex="-1" class="dampy-main">
@@ -348,8 +385,13 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
 
 <section id="view-home" class="space-y-5">
 <div class="dampy-hero"><div class="dampy-eyebrow">Research → production → review</div><h2>Bring history to the page.</h2><p>Use a guided documentary publishing workflow, then verify the actual manuscript, images and print files before submitting to Amazon.</p><button type="button" class="gold-btn" data-dampy-go="production">Open production workspace <i data-lucide="arrow-right"></i></button></div>
-<div class="dampy-steps"><button type="button" class="dampy-tile" data-dampy-go="trends"><i data-lucide="search" aria-hidden="true"></i><strong>Discover topics</strong><span>Explore research leads and catalogue results.</span></button><button type="button" class="dampy-tile" data-dampy-go="sources"><i data-lucide="library" aria-hidden="true"></i><strong>Collect evidence</strong><span>Organize historical sources and references.</span></button><button type="button" class="dampy-tile" data-dampy-go="builder"><i data-lucide="book-open" aria-hidden="true"></i><strong>Build your book</strong><span>Develop the title, outline, description and keywords.</span></button><button type="button" class="dampy-tile" data-dampy-go="production"><i data-lucide="package-check" aria-hidden="true"></i><strong>Prepare files</strong><span>Import manuscript, artwork, illustrations and A+ assets.</span></button><button type="button" class="dampy-tile" data-dampy-go="hype"><i data-lucide="megaphone" aria-hidden="true"></i><strong>Plan your launch</strong><span>Prepare promotional copy and A+ module plans.</span></button><button type="button" class="dampy-tile" data-dampy-go="revenue"><i data-lucide="calculator" aria-hidden="true"></i><strong>Model royalties</strong><span>Compare illustrative format and KU scenarios.</span></button><button type="button" class="dampy-tile" data-dampy-go="weekly"><i data-lucide="calendar-days" aria-hidden="true"></i><strong>Manage pipeline</strong><span>Organize the next publishing projects.</span></button></div>
-<div class="dampy-readiness"><strong>Production readiness</strong><br>Planning exports and proof PDFs are available; final print files, rights verification, official cover templates and previewer approval are still required. No Amazon upload or submission is performed by this app. Use the official KDP Bookshelf on a desktop or laptop.</div></section>
+<div class="dampy-steps"><button type="button" class="dampy-tile" data-dampy-go="trends"><i data-lucide="search" aria-hidden="true"></i><strong>Discover topics</strong><span>Explore research leads and catalogue results.</span></button><button type="button" class="dampy-tile" data-dampy-go="sources"><i data-lucide="library" aria-hidden="true"></i><strong>Collect evidence</strong><span>Organize historical sources and references.</span></button><button type="button" class="dampy-tile" data-dampy-go="builder"><i data-lucide="book-open" aria-hidden="true"></i><strong>Build your book</strong><span>Develop the title, outline, description and keywords.</span></button><button type="button" class="dampy-tile" data-dampy-go="production"><i data-lucide="package-check" aria-hidden="true"></i><strong>Prepare files</strong><span>Import manuscript, artwork, illustrations and A+ assets.</span></button><button type="button" class="dampy-tile" data-dampy-go="hype"><i data-lucide="megaphone" aria-hidden="true"></i><strong>Plan your launch</strong><span>Prepare promotional copy and A+ module plans.</span></button><button type="button" class="dampy-tile" data-dampy-go="revenue"><i data-lucide="calculator" aria-hidden="true"></i><strong>Model royalties</strong><span>Compare illustrative format and KU scenarios.</span></button><button type="button" class="dampy-tile" data-dampy-go="weekly"><i data-lucide="calendar-days" aria-hidden="true"></i><strong>Manage pipeline</strong><span>Organize the next publishing projects.</span></button><button type="button" class="dampy-tile" data-dampy-go="lab"><i data-lucide="flask-conical" aria-hidden="true"></i><strong>Check the manuscript</strong><span>Test citations, wording and dates before export.</span></button></div>
+<div class="dampy-readiness"><strong>Production readiness</strong><br>Planning exports and proof PDFs are available; final print files, rights verification, official cover templates and previewer approval are still required. No Amazon upload or submission is performed by this app. Use the official KDP Bookshelf on a desktop or laptop.</div>
+<div class="dampy-backup" id="dampyBackup"><div><strong>Workspace backup</strong><br>Your book plan, research list, manuscript, sources, cover and A+ images are kept only in this browser or app. Download a backup before clearing app data or changing devices. Illustration plates are not stored by the app, so keep your original image files.</div>
+<div class="dampy-backup-actions"><button type="button" id="backupExport" class="gold-btn dampy-btn"><i data-lucide="database-backup" aria-hidden="true"></i>Download backup</button><label>Restore from a backup file<input id="backupImport" type="file" accept=".json,application/json"></label></div>
+<div id="backupReview" class="dampy-check hidden"><b id="backupSummary"></b><span>Restoring replaces the book plan, manuscript, sources, cover and A+ images on this device with the backup. The current workspace is kept, so you can undo the restore.</span><div class="dampy-backup-actions mt-2"><button type="button" id="backupApply" class="gold-btn dampy-btn">Replace workspace</button><button type="button" id="backupCancel" class="dampy-outline dampy-btn">Cancel</button></div></div>
+<button type="button" id="backupUndo" class="dampy-outline dampy-btn hidden">Undo the last restore</button>
+<p id="backupStatus" class="text-xs" role="status"></p></div></section>
     <!-- ==================== TAB 1: TREND RADAR ==================== -->
     <section id="view-trends" class="space-y-6">
 <div class="surface-card rounded-2xl p-4 sm:p-6 space-y-4" id="dampyBookChat">
@@ -1003,6 +1045,41 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       </div>
     </section>
 
+    <!-- ==================== MANUSCRIPT LAB (ON-DEVICE CHECKS) ==================== -->
+    <section id="view-lab" class="hidden space-y-5 dampy-lab">
+      <div class="surface-card rounded-2xl p-4 sm:p-6 space-y-4">
+        <div class="dampy-eyebrow">Runs on this device · nothing is uploaded</div>
+        <h2 class="text-xl font-extrabold text-white">Manuscript lab</h2>
+        <p class="text-sm text-slate-300">Checks the manuscript and chapter sources you entered in Production. The lab reads the text only: it cannot tell whether a source really supports a claim, so verify each citation yourself.</p>
+        <div class="dampy-backup-actions"><button type="button" id="labRunBtn" class="gold-btn dampy-btn"><i data-lucide="list-checks" aria-hidden="true"></i>Run all checks</button><button type="button" class="dampy-outline dampy-btn" data-dampy-go="production"><i data-lucide="file-pen-line" aria-hidden="true"></i>Edit manuscript and sources</button></div>
+        <p id="labInputStatus" class="text-xs text-slate-300" role="status"></p>
+        <div class="dampy-checks dampy-lab-summary" aria-live="polite">
+          <div class="dampy-check"><b>Manuscript</b><span id="labWords">—</span><small id="labWordsNote"></small></div>
+          <div class="dampy-check"><b>Readability</b><span id="labReadability">—</span><small id="labReadabilityNote"></small><div class="dampy-meter" aria-hidden="true"><i id="labReadabilityMeter" style="width:0%"></i></div></div>
+          <div class="dampy-check"><b>Citations</b><span id="labCitationCount">—</span><small id="labCitationNote"></small></div>
+          <div class="dampy-check"><b>Timeline</b><span id="labEventCount">—</span><small id="labEventNote"></small></div>
+        </div>
+      </div>
+      <div class="surface-card rounded-2xl p-4 sm:p-6 space-y-3">
+        <h3 class="font-bold text-amber-200">1. Citation check</h3>
+        <p class="text-xs text-slate-300">Uses the same rules as the KDP review ZIP: one line per source, written as Chapter index | citation | HTTPS URL, and at least one source for every section.</p>
+        <ul id="labCitationIssues" class="dampy-issues"></ul>
+        <div id="labCitationRows" class="dampy-rows"></div>
+      </div>
+      <div class="surface-card rounded-2xl p-4 sm:p-6 space-y-3">
+        <h3 class="font-bold text-amber-200">2. Writing check</h3>
+        <p class="text-xs text-slate-300">Flags typos such as doubled words, very long sentences, leftover placeholders, vague attributions and absolute claims. Treat each flag as a prompt to reread, not a rule.</p>
+        <ul id="labWritingIssues" class="dampy-issues"></ul>
+        <details id="labLongSentencesBox" class="hidden"><summary>Longest sentences</summary><ol id="labLongSentences"></ol></details>
+      </div>
+      <div class="surface-card rounded-2xl p-4 sm:p-6 space-y-3">
+        <h3 class="font-bold text-amber-200">3. Timeline builder</h3>
+        <p class="text-xs text-slate-300">Finds years, dates, centuries and "million years ago" in the manuscript and lists them in time order. Untick what you don't need, edit the wording, then copy or download the timeline. It is not added to the manuscript.</p>
+        <div class="dampy-backup-actions"><button type="button" id="labTimelineCopy" class="gold-btn dampy-btn"><i data-lucide="copy" aria-hidden="true"></i>Copy timeline</button><button type="button" id="labTimelineDownload" class="dampy-outline dampy-btn"><i data-lucide="download" aria-hidden="true"></i>Download .txt</button><button type="button" id="labTimelineReset" class="dampy-outline dampy-btn"><i data-lucide="rotate-ccw" aria-hidden="true"></i>Reset edits</button></div>
+        <div id="labTimeline" class="dampy-rows"></div>
+      </div>
+    </section>
+
     <!-- ==================== COMPLETE KDP PUBLISHING PRODUCTION STUDIO ==================== -->
     <section id="publishing-production-studio" inert class="hidden surface-card-gold rounded-2xl p-4 sm:p-6 space-y-5">
       <div>
@@ -1652,9 +1729,8 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
     let toastTimer = null;
 
     // ==================== PERSISTENCE (SAFE) ====================
-    function saveState() {
-      try {
-        localStorage.setItem('dampy_kdp_studio_v1', JSON.stringify({
+    function dampyStateSnapshot() {
+      return {
           pkg: state.pkg,
           sim: state.sim,
           sources: state.sources,
@@ -1663,7 +1739,11 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
           activeWeekNumber: state.activeWeekNumber,
           completedWeeks: state.completedWeeks,
           mockupMode: state.mockupMode
-        }));
+      };
+    }
+    function saveState() {
+      try {
+        localStorage.setItem('dampy_kdp_studio_v1', JSON.stringify(dampyStateSnapshot()));
         stateSaveBlocked(false);
       } catch (e) {
         // Storage can be full (for example with an older saved draft and its images), so say so
@@ -2416,6 +2496,520 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
     }
 
 
+    // ==================== MANUSCRIPT LAB (ON-DEVICE) ====================
+    // Reads the Production manuscript and sources and reports problems. Nothing leaves the device.
+    const LAB_TIMELINE_KEY = 'dampy_lab_timeline_v1';
+    let labTimelineEdits = {};
+    let labEvents = [];
+    const LAB_MONTHS = ['january','february','march','april','may','june','july','august','september','october','november','december'];
+    const LAB_ABBREV = /\b(Mr|Mrs|Ms|Dr|Prof|St|Mt|Ft|Gen|Col|Capt|Lt|Sgt|Rev|Jr|Sr|No|Nos|Vol|Fig|pp|p|c|ca|cf|vs|etc|e\.g|i\.e|approx|est|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\./g;
+
+    function labSentences(text) {
+      const protectedText = String(text || '')
+        .replace(LAB_ABBREV, (m) => m.slice(0, -1) + '\u2024')
+        .replace(/\b([A-Z])\.(?=\s*[A-Z]\.)/g, '$1\u2024')
+        .replace(/\b(B\.C|A\.D|B\.C\.E|C\.E)\./g, (m) => m.replace(/\./g, '\u2024'));
+      return protectedText
+        .split(/\n\s*\n/)
+        .flatMap((para) => para.replace(/\s+/g, ' ').trim().split(/(?<=[.!?\u2026])["'\u201d\u2019)\]]*\s+(?=["'\u201c\u2018(\[]?[A-Z0-9])/))
+        .map((s) => s.replace(/\u2024/g, '.').trim())
+        .filter((s) => /[A-Za-z]/.test(s));
+    }
+    function labWords(text) {
+      return String(text || '').replace(/[#*_\x60]/g, ' ').replace(/\s+/g, ' ').trim().split(' ').filter((w) => /[A-Za-z0-9]/.test(w));
+    }
+    function labSyllables(word) {
+      let w = word.toLowerCase().replace(/[^a-z]/g, '');
+      if (!w) return 0;
+      if (w.length <= 3) return 1;
+      w = w.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '').replace(/^y/, '');
+      const groups = w.match(/[aeiouy]{1,2}/g);
+      return Math.max(1, groups ? groups.length : 1);
+    }
+    function labClip(s, n = 180) {
+      s = String(s || '').trim();
+      return s.length > n ? s.slice(0, n - 1).trimEnd() + '\u2026' : s;
+    }
+    function labIssue(level, text, detail = '') {
+      return { level, text, detail };
+    }
+
+    function labCheckCitations(manuscript, references) {
+      const issues = [];
+      const rows = [];
+      if (!manuscript.trim()) {
+        issues.push(labIssue('high', 'Add the manuscript in Production first.', 'The citation check needs the chapters to match sources against.'));
+        return { issues, rows, valid: 0, lines: 0 };
+      }
+      const chapters = pubSplitChapters(manuscript);
+      const grouped = chapters.map(() => []);
+      const seenUrl = new Map();
+      const seenLine = new Map();
+      let lines = 0;
+      let valid = 0;
+      String(references || '').split(/\r?\n/).forEach((text, i) => {
+        if (!text.trim()) return;
+        lines++;
+        const n = i + 1;
+        const row = text.split('|').map((x) => x.trim());
+        const ch = Number(row[0]);
+        if (row.length !== 3 || !Number.isInteger(ch) || row[1].length < 6) {
+          issues.push(labIssue('high', 'Source line ' + n + ' is not in the format Chapter index | citation | HTTPS URL.', labClip(text, 140)));
+          return;
+        }
+        if (ch < 1 || ch > chapters.length) {
+          issues.push(labIssue('high', 'Source line ' + n + ' points to section ' + ch + ', but the manuscript has ' + chapters.length + ' section' + (chapters.length === 1 ? '' : 's') + '.', labClip(row[1], 140)));
+          return;
+        }
+        let u;
+        try { u = new URL(row[2]); } catch (e) {
+          issues.push(labIssue('high', 'Source line ' + n + ' has an address that is not a valid URL.', labClip(row[2], 140)));
+          return;
+        }
+        if (u.protocol !== 'https:' || u.username || u.password) {
+          issues.push(labIssue('high', 'Source line ' + n + ' needs a public https:// address.', labClip(row[2], 140)));
+          return;
+        }
+        valid++;
+        grouped[ch - 1].push({ line: n, citation: row[1], url: u.href });
+        const lineKey = ch + '|' + row[1].toLowerCase() + '|' + u.href;
+        if (seenLine.has(lineKey)) issues.push(labIssue('medium', 'Source line ' + n + ' repeats line ' + seenLine.get(lineKey) + '.', labClip(row[1], 140)));
+        else seenLine.set(lineKey, n);
+        const urlKey = u.href.replace(/[#?].*$/, '').replace(/\/$/, '');
+        if (seenUrl.has(urlKey) && seenUrl.get(urlKey).citation.toLowerCase() !== row[1].toLowerCase()) {
+          issues.push(labIssue('low', 'Lines ' + seenUrl.get(urlKey).line + ' and ' + n + ' use the same address with different citations.', 'Check that both citations describe the same work.'));
+        } else if (!seenUrl.has(urlKey)) seenUrl.set(urlKey, { line: n, citation: row[1] });
+        if (!/\b(1[0-9]{3}|20[0-9]{2})\b|\bn\.d\./i.test(row[1])) {
+          issues.push(labIssue('medium', 'Source line ' + n + ' has no year.', 'Add the publication year, or n.d. if the source has none. ' + labClip(row[1], 120)));
+        }
+        const host = u.hostname.replace(/^www\./, '');
+        if (/(^|\.)google\.[a-z.]+$/.test(host) && /\/search/.test(u.pathname) || /^(bing\.com|duckduckgo\.com|search\.yahoo\.com)$/.test(host)) {
+          issues.push(labIssue('medium', 'Source line ' + n + ' links to a search results page, not a source.', 'Open the result you used and cite that page.'));
+        } else if (/^(bit\.ly|tinyurl\.com|t\.co|goo\.gl|share\.google|ow\.ly|rb\.gy|is\.gd)$/.test(host)) {
+          issues.push(labIssue('medium', 'Source line ' + n + ' uses a short link.', 'Readers can\u2019t see where it goes. Use the full address of the source.'));
+        } else if (/(^|\.)wikipedia\.org$/.test(host)) {
+          issues.push(labIssue('low', 'Source line ' + n + ' cites Wikipedia.', 'Where you can, cite the original source that the article relies on.'));
+        } else if (/^(facebook\.com|m\.facebook\.com|instagram\.com|x\.com|twitter\.com|tiktok\.com|threads\.net)$/.test(host)) {
+          issues.push(labIssue('low', 'Source line ' + n + ' cites a social media post.', 'A post is weak evidence for a historical fact. Prefer a book, archive or museum page.'));
+        }
+      });
+      const vague = /\b(studies (?:show|suggest|have shown)|research (?:shows|suggests)|historians (?:say|believe|agree)|experts (?:say|believe|agree)|scientists (?:say|believe|agree)|it is (?:said|believed|thought) that|some (?:say|believe)|many (?:believe|say)|legend has it|according to (?:some|many|experts|historians|sources))\b/i;
+      const figure = /\d+(?:[.,]\d+)?\s*(?:%|per ?cent|million|billion|thousand)\b|\u201c[^\u201d]{40,}\u201d|"[^"]{40,}"|\baccording to\b/i;
+      let vagueCount = 0;
+      chapters.forEach((c, i) => {
+        const sentences = labSentences(c.body);
+        const claims = sentences.filter((s) => figure.test(s)).length;
+        const words = labWords(c.body).length;
+        sentences.forEach((s) => {
+          if (vague.test(s) && vagueCount < 8) {
+            vagueCount++;
+            issues.push(labIssue('medium', 'Vague attribution in \u201c' + labClip(c.title, 60) + '\u201d.', 'Name who said it and add their source: \u201c' + labClip(s, 150) + '\u201d'));
+          }
+        });
+        const count = grouped[i].length;
+        if (!count) {
+          issues.push(labIssue('high', 'Section ' + (i + 1) + ', \u201c' + labClip(c.title, 70) + '\u201d, has no source.', claims ? claims + ' sentence' + (claims === 1 ? '' : 's') + ' in it quote someone or give figures. The KDP review ZIP needs at least one source per section.' : 'The KDP review ZIP needs at least one source per section.'));
+        }
+        rows.push({ index: i + 1, title: c.title, words, sources: count, claims });
+      });
+      const used = new Set([].concat(...grouped).map((e) => e.url.replace(/[#?].*$/, '').replace(/\/$/, '')));
+      const unused = (state.sources || []).filter((s) => s.included && s.url && !used.has(String(s.url).replace(/[#?].*$/, '').replace(/\/$/, '')));
+      if (unused.length) {
+        issues.push(labIssue('low', unused.length + ' source' + (unused.length === 1 ? ' is' : 's are') + ' marked \u201cIn Bibliography\u201d in Sources but not listed in Production.', 'Only the Production source list goes into the book. Examples: ' + unused.slice(0, 3).map((s) => labClip(s.title, 60)).join('; ')));
+      }
+      if (!lines) issues.unshift(labIssue('high', 'No chapter sources entered yet.', 'Add one line per source in Production: Chapter index | citation | HTTPS URL.'));
+      return { issues, rows, valid, lines };
+    }
+
+    function labCheckWriting(manuscript) {
+      const issues = [];
+      const text = String(manuscript || '');
+      const words = labWords(text);
+      const body = text.split('\n').filter((l) => !/^\s*#{1,3}\s/.test(l)).join('\n');
+      const sentences = labSentences(body);
+      if (!words.length) return { issues: [labIssue('high', 'Add the manuscript in Production first.')], words: 0, sentences: 0, flesch: null, long: [] };
+      const syllables = words.reduce((sum, w) => sum + labSyllables(w), 0);
+      const avg = words.length / Math.max(1, sentences.length);
+      const flesch = Math.max(0, Math.min(100, 206.835 - 1.015 * avg - 84.6 * (syllables / words.length)));
+      const placeholder = text.match(/\b(TODO|TBD|TKTK|XXX|FIXME|lorem ipsum)\b|\[(?:citation needed|source|cite|insert[^\]]*|image[^\]]*)\]|\?\?\?/gi) || [];
+      if (placeholder.length) issues.push(labIssue('high', placeholder.length + ' placeholder' + (placeholder.length === 1 ? '' : 's') + ' left in the text.', 'Found: ' + Array.from(new Set(placeholder.map((x) => x.trim()))).slice(0, 6).join(', ')));
+      const doubled = [];
+      body.replace(/\b([A-Za-z']+)\s+\1\b/gi, (m, w, offset) => {
+        if (!/^(had|that|is|do|very|bye|no|knock|tut|so|blah)$/i.test(w) && doubled.length < 8) doubled.push(labClip(body.slice(Math.max(0, offset - 40), offset + m.length + 40).replace(/\s+/g, ' '), 110));
+        return m;
+      });
+      doubled.forEach((d) => issues.push(labIssue('high', 'Doubled word.', '\u2026' + d + '\u2026')));
+      const scored = sentences.map((s) => ({ s, n: labWords(s).length })).sort((a, b) => b.n - a.n);
+      const long = scored.filter((x) => x.n > 35);
+      const veryLong = long.filter((x) => x.n > 50).length;
+      if (long.length) issues.push(labIssue(veryLong ? 'high' : 'medium', long.length + ' sentence' + (long.length === 1 ? ' runs' : 's run') + ' past 35 words' + (veryLong ? ', ' + veryLong + ' past 50' : '') + '.', 'Long sentences are harder to follow, especially on a phone or Kindle. The longest are listed below.'));
+      const passive = /\b(am|is|are|was|were|be|been|being)\s+(?:\w+ly\s+)?(\w+ed|built|made|known|found|seen|taken|given|written|done|held|thought|born|shown|told|kept|lost|won|led|sold|brought|caught|taught|fought|bought|chosen|drawn|driven|eaten|fallen|forgotten|hidden|risen|spoken|stolen|thrown|worn|buried|destroyed)\b/i;
+      const passiveCount = sentences.filter((s) => passive.test(s)).length;
+      if (sentences.length >= 10 && passiveCount / sentences.length > 0.25) issues.push(labIssue('medium', Math.round(100 * passiveCount / sentences.length) + '% of sentences look passive.', 'Passive voice hides who did what. Where it matters, name the person or group acting.'));
+      const filler = words.filter((w) => /^(very|really|just|actually|basically|quite|rather|somewhat|literally|truly)$/i.test(w.replace(/[^A-Za-z]/g, ''))).length;
+      if (filler / words.length > 0.01) issues.push(labIssue('low', filler + ' filler words (very, really, just, actually\u2026).', 'Cutting most of them makes the prose firmer.'));
+      const absolute = sentences.filter((s) => /\b(undoubtedly|unquestionably|without (?:a|any) doubt|proved|proven|proves|everyone knows|the first ever|the greatest|the most important|definitely|certainly|always|never)\b/i.test(s));
+      absolute.slice(0, 6).forEach((s) => issues.push(labIssue('low', 'Absolute claim: check it is supported.', '\u201c' + labClip(s, 160) + '\u201d')));
+      if (absolute.length > 6) issues.push(labIssue('low', (absolute.length - 6) + ' more sentences with absolute words like \u201calways\u201d or \u201cproved\u201d.'));
+      const openQ = (text.match(/\u201c/g) || []).length, closeQ = (text.match(/\u201d/g) || []).length, straight = (text.match(/"/g) || []).length;
+      const openP = (text.match(/\(/g) || []).length, closeP = (text.match(/\)/g) || []).length;
+      if (openQ !== closeQ || straight % 2) issues.push(labIssue('medium', 'Quotation marks don\u2019t pair up.', 'Opening \u201c ' + openQ + ', closing \u201d ' + closeQ + ', straight " ' + straight + '. A quote may be left open.'));
+      if (openP !== closeP) issues.push(labIssue('medium', 'Brackets don\u2019t pair up.', '( ' + openP + ' and ) ' + closeP + '.'));
+      let run = 1;
+      for (let i = 1; i < sentences.length; i++) {
+        const a = (sentences[i - 1].match(/^[\W]*(\w+)/) || [])[1], b = (sentences[i].match(/^[\W]*(\w+)/) || [])[1];
+        run = a && b && a.toLowerCase() === b.toLowerCase() ? run + 1 : 1;
+        if (run === 3) { issues.push(labIssue('low', 'Three sentences in a row start with \u201c' + b + '\u201d.', '\u201c' + labClip(sentences[i], 120) + '\u201d')); }
+      }
+      const spacing = (body.match(/ {2,}\S| [,.;:!?](?!\.)/g) || []).length;
+      if (spacing) issues.push(labIssue('low', spacing + ' spacing slip' + (spacing === 1 ? '' : 's') + ' (double spaces or a space before punctuation).'));
+      return { issues, words: words.length, sentences: sentences.length, flesch, long: long.slice(0, 8) };
+    }
+
+    function labFindEvents(manuscript) {
+      const events = [];
+      const seen = new Set();
+      const monthRe = LAB_MONTHS.join('|');
+      const patterns = [
+        { re: new RegExp('\\b(\\d+(?:\\.\\d+)?)\\s*(million|billion|thousand)\\s+years\\s+ago\\b', 'gi'), key: (m) => -Number(m[1]) * ({ thousand: 1e3, million: 1e6, billion: 1e9 })[m[2].toLowerCase()], label: (m) => m[1] + ' ' + m[2].toLowerCase() + ' years ago' },
+        { re: /\b(\d{1,3}(?:,\d{3})+|\d+)\s*years\s+ago\b/gi, key: (m) => -Number(m[1].replace(/,/g, '')), label: (m) => m[1] + ' years ago' },
+        { re: new RegExp('\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(' + monthRe + ')\\s+(\\d{3,4})\\b', 'gi'), key: (m) => Number(m[3]) + LAB_MONTHS.indexOf(m[2].toLowerCase()) / 12 + Number(m[1]) / 372, label: (m) => m[1] + ' ' + m[2][0].toUpperCase() + m[2].slice(1).toLowerCase() + ' ' + m[3] },
+        { re: new RegExp('\\b(' + monthRe + ')\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{3,4})\\b', 'gi'), key: (m) => Number(m[3]) + LAB_MONTHS.indexOf(m[1].toLowerCase()) / 12 + Number(m[2]) / 372, label: (m) => m[1][0].toUpperCase() + m[1].slice(1).toLowerCase() + ' ' + m[2] + ', ' + m[3] },
+        { re: new RegExp('\\b(' + monthRe + ')\\s+(\\d{4})\\b', 'gi'), key: (m) => Number(m[2]) + LAB_MONTHS.indexOf(m[1].toLowerCase()) / 12, label: (m) => m[1][0].toUpperCase() + m[1].slice(1).toLowerCase() + ' ' + m[2] },
+        { re: /\b(\d{1,2})(?:st|nd|rd|th)\s+century(\s+(?:BCE|BC|B\.C\.))?/gi, key: (m) => (m[2] ? -1 : 1) * ((Number(m[1]) - 1) * 100 + 50), label: (m) => m[0].replace(/\s+/g, ' ').trim() },
+        { re: /\b(\d{1,5})\s*(BCE|BC|B\.C\.E\.|B\.C\.)(?=[\s,.;:)]|$)/g, key: (m) => -Number(m[1]), label: (m) => m[1] + ' ' + m[2] },
+        { re: /\b(?:AD|A\.D\.)\s*(\d{1,4})\b|\b(\d{1,4})\s*(?:CE|AD|A\.D\.)(?=[\s,.;:)]|$)/g, key: (m) => Number(m[1] || m[2]), label: (m) => m[0].trim() },
+        { re: /\bthe\s+((?:1\d|20)\d0)s\b/g, key: (m) => Number(m[1]) + 5, label: (m) => 'the ' + m[1] + 's' },
+        { re: /\b(1[0-9]{3}|20[0-9]{2})\b(?!\s*(?:%|km|kilomet|miles?|metres?|meters?|feet|ft|kg|tons?|tonnes|people|soldiers|men|women|pages|words|years ago))/g, key: (m) => Number(m[1]), label: (m) => m[1] }
+      ];
+      pubSplitChapters(manuscript).forEach((c) => {
+        labSentences(c.body).forEach((s) => {
+          const taken = [];
+          for (const p of patterns) {
+            p.re.lastIndex = 0;
+            let m;
+            while ((m = p.re.exec(s))) {
+              const start = m.index, end = start + m[0].length;
+              if (taken.some(([a, b]) => start < b && end > a)) continue;
+              if (/^\d{4}$/.test(m[0]) && /[$\u20ac\u00a3\u20b9]\s*$/.test(s.slice(0, start))) continue;
+              taken.push([start, end]);
+              const label = p.label(m);
+              const id = 'e' + Array.from(c.title + '|' + label + '|' + s).reduce((h, ch) => (Math.imul(h, 31) + ch.charCodeAt(0)) | 0, 7).toString(36);
+              if (seen.has(id)) continue;
+              seen.add(id);
+              events.push({ id, label, sort: p.key(m), text: labClip(s, 220), chapter: c.title, order: events.length });
+            }
+          }
+        });
+      });
+      return events.sort((a, b) => a.sort - b.sort || a.order - b.order);
+    }
+
+    function labRenderIssues(el, issues, okText) {
+      const order = { high: 0, medium: 1, low: 2 };
+      const sorted = issues.slice().sort((a, b) => order[a.level] - order[b.level]);
+      el.innerHTML = sorted.length ? sorted.map((x) => '<li class="dampy-issue is-' + x.level + '"><b>' + escapeHtml(x.level === 'high' ? 'Fix' : x.level === 'medium' ? 'Check' : 'Note') + ':</b> ' + escapeHtml(x.text) + (x.detail ? '<small>' + escapeHtml(x.detail) + '</small>' : '') + '</li>').join('') : '<li class="dampy-issue">' + escapeHtml(okText) + '</li>';
+    }
+    function labTimelineLines() {
+      return labEvents.filter((e) => (labTimelineEdits[e.id] || {}).on !== false).map((e) => e.label + ' \u2014 ' + ((labTimelineEdits[e.id] || {}).text ?? e.text));
+    }
+    function labSaveTimeline() {
+      try { localStorage.setItem(LAB_TIMELINE_KEY, JSON.stringify(labTimelineEdits)); } catch (e) { /* storage full */ }
+    }
+    function labRenderTimeline() {
+      const box = document.getElementById('labTimeline');
+      const chosen = labEvents.filter((e) => (labTimelineEdits[e.id] || {}).on !== false).length;
+      document.getElementById('labEventCount').textContent = labEvents.length ? labEvents.length + ' dated' : 'None found';
+      document.getElementById('labEventNote').textContent = labEvents.length ? chosen + ' in the timeline' : 'Years, dates and centuries are picked up';
+      if (!labEvents.length) { box.innerHTML = '<div class="dampy-row">No dates found yet. Add the manuscript in Production, then come back.</div>'; return; }
+      box.innerHTML = labEvents.map((e) => {
+        const ed = labTimelineEdits[e.id] || {};
+        const on = ed.on !== false;
+        return '<div class="dampy-event' + (on ? ' is-on' : '') + '" data-event="' + escapeHtml(e.id) + '"><input type="checkbox" aria-label="Include ' + escapeHtml(e.label) + '"' + (on ? ' checked' : '') + '><div class="dampy-event-date">' + escapeHtml(e.label) + '</div><div class="dampy-event-body"><input type="text" maxlength="300" aria-label="Timeline text for ' + escapeHtml(e.label) + '" value="' + escapeHtml(ed.text ?? e.text) + '"><small>From \u201c' + escapeHtml(labClip(e.chapter, 70)) + '\u201d</small></div></div>';
+      }).join('');
+    }
+
+    function dampyLabRun() {
+      const manuscript = document.getElementById('pubManuscript').value;
+      const references = document.getElementById('pubReferences').value;
+      const w = labCheckWriting(manuscript);
+      const c = labCheckCitations(manuscript, references);
+      labEvents = labFindEvents(manuscript);
+      document.getElementById('labInputStatus').textContent = manuscript.trim() ? 'Checked ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' from the text in Production. Run again after edits.' : 'No manuscript yet. Paste it in Production, then run the checks.';
+      document.getElementById('labWords').textContent = w.words ? w.words.toLocaleString() + ' words' : 'Not added';
+      document.getElementById('labWordsNote').textContent = w.words ? w.sentences.toLocaleString() + ' sentences \u00b7 ' + (w.words / Math.max(1, w.sentences)).toFixed(1) + ' words each' : '';
+      const f = w.flesch;
+      document.getElementById('labReadability').textContent = f == null ? '\u2014' : Math.round(f) + ' / 100';
+      document.getElementById('labReadabilityNote').textContent = f == null ? '' : f >= 70 ? 'Easy to read' : f >= 50 ? 'Fairly easy, general adult level' : f >= 30 ? 'Demanding, close to academic' : 'Very hard going';
+      document.getElementById('labReadabilityMeter').style.width = (f == null ? 0 : Math.round(f)) + '%';
+      const high = c.issues.filter((x) => x.level === 'high').length;
+      document.getElementById('labCitationCount').textContent = high ? high + ' to fix' : c.issues.length ? c.issues.length + ' to check' : 'All clear';
+      document.getElementById('labCitationNote').textContent = c.valid + ' valid source line' + (c.valid === 1 ? '' : 's') + (c.lines > c.valid ? ' of ' + c.lines : '');
+      labRenderIssues(document.getElementById('labCitationIssues'), c.issues, 'Every section has a source and every line is in the right format. The lab cannot confirm that the sources say what the text claims.');
+      document.getElementById('labCitationRows').innerHTML = c.rows.map((r) => '<div class="dampy-row"><b>' + r.index + '. ' + escapeHtml(labClip(r.title, 80)) + '</b><span>' + r.words.toLocaleString() + ' words</span><span>' + r.sources + ' source' + (r.sources === 1 ? '' : 's') + '</span><span>' + r.claims + ' quote' + (r.claims === 1 ? '' : 's') + ' or figure' + (r.claims === 1 ? '' : 's') + '</span></div>').join('');
+      labRenderIssues(document.getElementById('labWritingIssues'), w.issues, 'No writing problems flagged.');
+      const longBox = document.getElementById('labLongSentencesBox');
+      longBox.classList.toggle('hidden', !w.long.length);
+      document.getElementById('labLongSentences').innerHTML = w.long.map((x) => '<li>' + x.n + ' words: ' + escapeHtml(labClip(x.s, 260)) + '</li>').join('');
+      labRenderTimeline();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function dampyLabInit() {
+      try { const v = JSON.parse(localStorage.getItem(LAB_TIMELINE_KEY) || '{}'); if (v && typeof v === 'object' && !Array.isArray(v)) labTimelineEdits = v; } catch (e) { /* ignore */ }
+      document.getElementById('labRunBtn').addEventListener('click', () => { dampyLabRun(); showToast('Checks updated.'); });
+      const box = document.getElementById('labTimeline');
+      box.addEventListener('change', (e) => {
+        const row = e.target.closest('[data-event]');
+        if (!row || e.target.type !== 'checkbox') return;
+        const id = row.dataset.event;
+        labTimelineEdits[id] = Object.assign({}, labTimelineEdits[id], { on: e.target.checked });
+        row.classList.toggle('is-on', e.target.checked);
+        labSaveTimeline();
+        const chosen = labEvents.filter((x) => (labTimelineEdits[x.id] || {}).on !== false).length;
+        document.getElementById('labEventNote').textContent = chosen + ' in the timeline';
+      });
+      box.addEventListener('input', (e) => {
+        const row = e.target.closest('[data-event]');
+        if (!row || e.target.type !== 'text') return;
+        const id = row.dataset.event;
+        labTimelineEdits[id] = Object.assign({}, labTimelineEdits[id], { text: e.target.value });
+        labSaveTimeline();
+      });
+      document.getElementById('labTimelineCopy').addEventListener('click', () => {
+        const lines = labTimelineLines();
+        if (!lines.length) { showToast('Nothing selected in the timeline.'); return; }
+        copyText(lines.join('\n'), 'Timeline');
+      });
+      document.getElementById('labTimelineDownload').addEventListener('click', () => {
+        const lines = labTimelineLines();
+        if (!lines.length) { showToast('Nothing selected in the timeline.'); return; }
+        const title = state.pkg.title || 'DAMPY book';
+        const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'dampy-book';
+        saveBlob(new Blob([title + ' \u2014 timeline\n\n' + lines.join('\n') + '\n'], { type: 'text/plain;charset=utf-8' }), slug + '-timeline.txt');
+      });
+      document.getElementById('labTimelineReset').addEventListener('click', () => {
+        labTimelineEdits = {};
+        labSaveTimeline();
+        labRenderTimeline();
+        showToast('Timeline edits cleared.');
+      });
+    }
+
+    // ==================== WORKSPACE BACKUP (ON-DEVICE) ====================
+    // One JSON file holds the book plan and other dampy_* settings (localStorage) and the editor
+    // draft (IndexedDB: fields, cover, A+ images in their order). Restoring checks the whole file
+    // first, asks before replacing anything, keeps the current workspace under 'before-workspace-restore'
+    // for Undo, and changes nothing if any part cannot be written.
+    // dampy_pub_inputs (the pre-IndexedDB copy) is neither backed up nor touched.
+    const DAMPY_BACKUP_KIND = 'dampy-workspace-backup';
+    const DAMPY_BACKUP_VERSION = 2;
+    const DAMPY_KEY_RE = /^dampy_[a-z0-9_]{1,60}$/;
+    const DAMPY_BACKUP_SKIP = new Set(['dampy_pub_inputs']);
+    const DAMPY_IMAGE_RE = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/;
+    const DAMPY_BACKUP_STASH = 'before-workspace-restore';
+    let dampyPendingBackup = null;
+
+    function dampyWorkspaceKeys() {
+      const keys = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && DAMPY_KEY_RE.test(k) && !DAMPY_BACKUP_SKIP.has(k)) keys.push(k);
+      }
+      return keys.sort();
+    }
+    function dampyDraftStore(mode, key, value) {
+      return new Promise((resolve, reject) => {
+        const opening = indexedDB.open('dampy_publishing_draft', 1);
+        opening.onupgradeneeded = () => opening.result.createObjectStore('drafts');
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+          const db = opening.result;
+          db.onversionchange = () => db.close();
+          try {
+            const tx = db.transaction('drafts', mode), store = tx.objectStore('drafts');
+            const result = mode === 'readonly' ? store.get(key) : value === null ? store.delete(key) : store.put(value, key);
+            tx.oncomplete = () => { db.close(); resolve(result.result); };
+            tx.onabort = () => { db.close(); reject(tx.error || Error('Storage transaction aborted.')); };
+          } catch (error) { db.close(); reject(error); }
+        };
+      });
+    }
+    // The editor's current inputs, as the backup stores them (images as data URLs).
+    function dampyBackupDraft() {
+      const draft = Object.fromEntries(pubDraftFields.map(([id, key]) => [key, document.getElementById(id).value]));
+      draft.coverPassthrough = Boolean(document.getElementById('pubCoverPassthrough')?.checked);
+      draft.cover = pubCoverDataUrl || '';
+      draft.aplusAssets = (Array.isArray(pubAplusAssets) ? pubAplusAssets : []).map(({ name, data, layout, module, alt }) => ({ name: String(name || ''), data, layout: String(layout || ''), module: String(module || '1'), alt: String(alt || '') }));
+      return draft;
+    }
+    function dampyBackupCollect() {
+      if (pubPendingDraftImages) throw Error('Wait for cover and A+ images to finish loading, then download the backup.');
+      const keys = {};
+      dampyWorkspaceKeys().forEach((k) => { keys[k] = localStorage.getItem(k); });
+      keys.dampy_kdp_studio_v1 = JSON.stringify(dampyStateSnapshot());
+      if (Object.keys(labTimelineEdits).length) keys[LAB_TIMELINE_KEY] = JSON.stringify(labTimelineEdits);
+      return { app: 'DAMPY History Studio', kind: DAMPY_BACKUP_KIND, version: DAMPY_BACKUP_VERSION, createdAt: new Date().toISOString(), keys, draft: dampyBackupDraft() };
+    }
+    function dampyBackupSummary(b) {
+      let studio = {};
+      try { studio = JSON.parse(b.keys.dampy_kdp_studio_v1 || '{}') || {}; } catch (e) { studio = {}; }
+      const draft = b.draft || {};
+      const words = labWords(draft.manuscript || '').length;
+      const refs = String(draft.references || '').split(/\r?\n/).filter((x) => x.trim()).length;
+      const when = new Date(b.createdAt);
+      const parts = [
+        studio.pkg && studio.pkg.title ? '\u201c' + labClip(studio.pkg.title, 70) + '\u201d' : 'Untitled book plan',
+        words ? words.toLocaleString() + ' manuscript words' : 'no manuscript',
+        refs + ' chapter source' + (refs === 1 ? '' : 's'),
+        (Array.isArray(studio.sources) ? studio.sources.length : 0) + ' research sources',
+        draft.cover ? 'a cover image' : 'no cover image',
+        draft.aplusAssets.length + ' A+ image' + (draft.aplusAssets.length === 1 ? '' : 's')
+      ];
+      return 'Backup from ' + (isNaN(when) ? 'an unknown date' : when.toLocaleString()) + ': ' + parts.join(', ') + '.';
+    }
+    function dampyBackupValidate(text) {
+      let b;
+      try { b = JSON.parse(text); } catch (e) { throw Error('This file is not a DAMPY backup (it is not valid JSON). Nothing was changed.'); }
+      const bad = (why) => Error(why + ' Nothing was changed.');
+      if (!b || typeof b !== 'object' || b.kind !== DAMPY_BACKUP_KIND) throw bad('This file is not a DAMPY workspace backup.');
+      if (b.version !== DAMPY_BACKUP_VERSION) throw bad('This backup was made by a different version of DAMPY.');
+      if (!b.keys || typeof b.keys !== 'object' || Array.isArray(b.keys)) throw bad('This backup is missing the book plan.');
+      for (const k of Object.keys(b.keys)) {
+        if (!DAMPY_KEY_RE.test(k) || DAMPY_BACKUP_SKIP.has(k) || typeof b.keys[k] !== 'string') throw bad('This backup contains an unexpected item (' + labClip(k, 40) + ').');
+        try { JSON.parse(b.keys[k]); } catch (e) { throw bad('Part of this backup is damaged (' + k + ').'); }
+      }
+      if (typeof b.keys.dampy_kdp_studio_v1 !== 'string') throw bad('This backup is missing the book plan.');
+      const d = b.draft;
+      if (!d || typeof d !== 'object' || Array.isArray(d)) throw bad('This backup is missing the editor draft.');
+      for (const [, key] of pubDraftFields) if (d[key] != null && typeof d[key] !== 'string') throw bad('Part of this backup is damaged (' + key + ').');
+      if (typeof d.coverPassthrough !== 'boolean') throw bad('Part of this backup is damaged (coverPassthrough).');
+      if (d.cover !== '' && !(typeof d.cover === 'string' && DAMPY_IMAGE_RE.test(d.cover))) throw bad('The cover image in this backup is damaged.');
+      if (!Array.isArray(d.aplusAssets) || d.aplusAssets.length > 200) throw bad('The A+ images in this backup are damaged.');
+      d.aplusAssets.forEach((a, i) => {
+        if (!a || typeof a !== 'object' || typeof a.data !== 'string' || !DAMPY_IMAGE_RE.test(a.data)) throw bad('A+ image ' + (i + 1) + ' in this backup is damaged.');
+        for (const f of ['name', 'layout', 'module', 'alt']) if (typeof a[f] !== 'string') throw bad('A+ image ' + (i + 1) + ' in this backup is damaged.');
+      });
+      // Decode every image now, so a cut-short file is refused before anything is replaced.
+      try {
+        if (d.cover) pubDraftImageBlob(d.cover);
+        d.aplusAssets.forEach((a) => pubDraftImageBlob(a.data));
+      } catch (e) { throw bad('An image in this backup is damaged.'); }
+      return b;
+    }
+    // Writes a workspace (localStorage keys and the stored draft object). If either part fails,
+    // both are put back as they were.
+    async function dampyWorkspaceWrite(keys, draftRecord) {
+      const beforeKeys = {};
+      dampyWorkspaceKeys().forEach((k) => { beforeKeys[k] = localStorage.getItem(k); });
+      const beforeDraft = await dampyDraftStore('readonly', 'current');
+      const putKeys = (set) => {
+        dampyWorkspaceKeys().forEach((k) => localStorage.removeItem(k));
+        Object.entries(set).forEach(([k, v]) => localStorage.setItem(k, v));
+      };
+      try {
+        putKeys(keys);
+        await dampyDraftStore('readwrite', 'current', draftRecord);
+      } catch (e) {
+        try { putKeys(beforeKeys); } catch (x) { /* best effort */ }
+        try { await dampyDraftStore('readwrite', 'current', beforeDraft === undefined ? null : beforeDraft); } catch (x) { /* the draft write failed, so it is unchanged */ }
+        throw Error('There is not enough storage on this device to restore this. Your current workspace was kept.');
+      }
+    }
+    function dampyDraftRecord(d) {
+      const record = Object.fromEntries(pubDraftFields.map(([, key]) => [key, d[key] == null ? '' : d[key]]));
+      record.coverPassthrough = Boolean(d.coverPassthrough);
+      record.cover = d.cover ? pubDraftImageBlob(d.cover) : null;
+      record.aplusAssets = d.aplusAssets.map(({ data, ...fields }) => ({ ...fields, blob: pubDraftImageBlob(data) }));
+      return record;
+    }
+    async function dampyBackupApply(b) {
+      if (!pubDraftReadable) throw Error('The saved draft on this device could not be opened, so restoring is paused to protect it. Nothing was changed.');
+      if (pubPendingDraftImages) throw Error('Wait for cover and A+ images to finish loading, then restore again. Nothing was changed.');
+      const record = dampyDraftRecord(b.draft);
+      const current = dampyBackupCollect();
+      const currentRecord = dampyDraftRecord(current.draft);
+      // Pause autosave, so it can't write the old editor inputs over the restored draft, and let a
+      // save already under way finish first.
+      pubDraftReadable = false;
+      try { await pubDraftWrite; } catch (e) { /* the copy below holds the editor's inputs */ }
+      try {
+        // Keep the current workspace for Undo before replacing it.
+        await dampyDraftStore('readwrite', DAMPY_BACKUP_STASH, { keys: current.keys, draft: currentRecord, savedAt: current.createdAt });
+        try { await dampyWorkspaceWrite(b.keys, record); }
+        catch (e) { await dampyDraftStore('readwrite', DAMPY_BACKUP_STASH, null).catch(() => {}); throw e; }
+      } catch (e) {
+        pubDraftReadable = true;
+        throw Error(/Nothing was changed|was kept/.test(e.message) ? e.message : 'The backup could not be restored. Nothing was changed.');
+      }
+    }
+    async function dampyBackupUndo() {
+      if (!pubDraftReadable) throw Error('The saved draft on this device could not be opened, so undo is paused to protect it. Nothing was changed.');
+      const stash = await dampyDraftStore('readonly', DAMPY_BACKUP_STASH);
+      if (!stash) throw Error('There is no earlier workspace to go back to.');
+      pubDraftReadable = false;
+      try { await pubDraftWrite; } catch (e) { /* replaced below */ }
+      try {
+        await dampyWorkspaceWrite(stash.keys, stash.draft);
+        await dampyDraftStore('readwrite', DAMPY_BACKUP_STASH, null);
+      } catch (e) { pubDraftReadable = true; throw e; }
+    }
+    function dampyBackupInit() {
+      const status = document.getElementById('backupStatus');
+      const review = document.getElementById('backupReview');
+      const input = document.getElementById('backupImport');
+      const undo = document.getElementById('backupUndo');
+      const closeReview = () => { dampyPendingBackup = null; review.classList.add('hidden'); input.value = ''; };
+      dampyDraftStore('readonly', DAMPY_BACKUP_STASH).then((x) => { if (x) undo.classList.remove('hidden'); }, () => {});
+      document.getElementById('backupExport').addEventListener('click', () => {
+        let b;
+        try { b = dampyBackupCollect(); } catch (e) { status.textContent = e.message; return; }
+        const json = JSON.stringify(b);
+        const day = new Date().toISOString().slice(0, 10);
+        saveBlob(new Blob([json], { type: 'application/json' }), 'dampy-workspace-backup-' + day + '.json');
+        status.textContent = 'Backup prepared (' + (json.length / 1048576).toFixed(json.length < 1048576 ? 2 : 1) + ' MB). Keep the file somewhere safe, such as Google Drive.';
+      });
+      input.addEventListener('change', () => {
+        const file = input.files && input.files[0];
+        if (!file) return;
+        if (file.size > 80 * 1024 * 1024) { status.textContent = 'That file is larger than 80 MB, so it is not a DAMPY backup. Nothing was changed.'; input.value = ''; return; }
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            dampyPendingBackup = dampyBackupValidate(String(reader.result));
+            document.getElementById('backupSummary').textContent = dampyBackupSummary(dampyPendingBackup);
+            review.classList.remove('hidden');
+            status.textContent = '';
+          } catch (e) { closeReview(); status.textContent = e.message; }
+        };
+        reader.onerror = () => { closeReview(); status.textContent = 'The file could not be read. Nothing was changed.'; };
+        reader.readAsText(file);
+      });
+      document.getElementById('backupCancel').addEventListener('click', () => { closeReview(); status.textContent = 'Restore cancelled. Nothing changed.'; });
+      const apply = document.getElementById('backupApply');
+      apply.addEventListener('click', async () => {
+        if (!dampyPendingBackup || apply.disabled) return;
+        apply.disabled = true;
+        try {
+          await dampyBackupApply(dampyPendingBackup);
+          closeReview();
+          status.textContent = 'Workspace restored. Reloading\u2026';
+          setTimeout(() => location.reload(), 400);
+        } catch (e) { closeReview(); status.textContent = e.message; }
+        finally { apply.disabled = false; }
+      });
+      undo.addEventListener('click', async () => {
+        if (undo.disabled) return;
+        undo.disabled = true;
+        try {
+          await dampyBackupUndo();
+          status.textContent = 'The earlier workspace is back. Reloading\u2026';
+          setTimeout(() => location.reload(), 400);
+        } catch (e) { status.textContent = e.message; }
+        finally { undo.disabled = false; }
+      });
+    }
+
     const dampySections = {
       home:['Your studio','Publishing dashboard','Plan, prepare and validate a documentary book from one private workspace.'],
       trends:['01 / Research','Discover book topics','Explore sample concepts and public catalogue results. Verify demand independently.'],
@@ -2424,7 +3018,8 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       production:['04 / Production','Prepare publishing files','Import original content and artwork, export proofs and check the readiness report.'],
       hype:['05 / Marketing','Launch toolkit','Prepare A+ content plans, promotional scripts and a launch checklist.'],
       revenue:['06 / Finance','Royalty scenarios','Explore illustrative sales and Kindle Unlimited scenarios, not guaranteed income.'],
-      weekly:['07 / Projects','Publishing pipeline','Organize and prioritize your next projects.']
+      weekly:['07 / Projects','Publishing pipeline','Organize and prioritize your next projects.'],
+      lab:['08 / Quality','Manuscript lab','Check citations, wording and dates on this device before you export.']
     };
     function dampyRefreshReadiness() {
       const manuscript=document.getElementById('pubManuscript'), count=document.getElementById('dampyManuscriptStatus');
@@ -2446,13 +3041,14 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       });
       ['dampySectionLabel','dampySectionTitle','dampySectionDescription'].forEach((id,i)=>document.getElementById(id).textContent=dampySections[tabId][i]);
       const nav=document.getElementById('dampyNav'), more=document.getElementById('dampyMore');
-      if(nav&&more){const secondary=['sources','hype','revenue','weekly'].includes(tabId);nav.classList.toggle('expanded',secondary);more.setAttribute('aria-expanded',String(secondary));}
+      if(nav&&more){const secondary=['sources','hype','revenue','weekly','lab'].includes(tabId);nav.classList.toggle('expanded',secondary);more.setAttribute('aria-expanded',String(secondary));}
       if (tabId === 'trends') renderTrends();
       if (tabId === 'sources') renderSources();
       if (tabId === 'builder') renderBuilder();
       if (tabId === 'hype') renderHypeKit();
       if (tabId === 'revenue') renderRevenueSimulator();
       if (tabId === 'weekly') renderWeeklyPipeline();
+      if (tabId === 'lab') dampyLabRun();
       if (tabId === 'production') dampyRefreshReadiness();
       renderHeaderAndBanner();
       if(window.lucide)lucide.createIcons();
@@ -3183,6 +3779,8 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       dampyProfitInit();
       dampyLaunchAdvisorInit();
       dampyBookChatInit();
+      dampyLabInit();
+      dampyBackupInit();
       document.querySelectorAll('[data-dampy-go]').forEach(btn=>btn.addEventListener('click',()=>switchTab(btn.dataset.dampyGo)));
       const more=document.getElementById('dampyMore'),nav=document.getElementById('dampyNav');
       more.addEventListener('click',()=>{const open=nav.classList.toggle('expanded');more.setAttribute('aria-expanded',String(open));});
