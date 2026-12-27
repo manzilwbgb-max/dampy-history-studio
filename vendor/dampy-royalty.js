@@ -17,10 +17,10 @@
     kenp: {title:'KDP Help: Royalties in Kindle+', url:'https://kdp.amazon.com/en_US/help/topic/G201541130', copyDate:'2026-10-27', readOn:'2026-12-27'}
   });
   const MISSING = Object.freeze([
-    {id:'ebookTax', label:'Tax in eBook prices for Canada, Japan, Brazil and Mexico',
-      why:'The confirmed rule covers the UK, the EU, Australia and India. In the other stores, where tax would change the result, the eBook is shown as unconfirmed and isn’t counted.', url:'https://kdp.amazon.com/en_US/help/topic/G200634560'},
+    {id:'ebookTax', label:'Tax in eBook prices for Canada, Brazil and Mexico',
+      why:'Amazon’s price limits for these stores are known, but not whether they count tax. You type the tax inside your price, or 0. Where that would change the limit, the result is marked for a check in KDP.', url:'https://kdp.amazon.com/en_US/help/topic/G200634560'},
     {id:'ebookPrint', label:'Tax in the rule that a 70% eBook costs at least 20% less than print',
-      why:'eBook list prices include tax there and print list prices don’t. Where that alone decides it, the eBook is shown as unconfirmed.', url:'https://kdp.amazon.com/en_US/help/topic/G200644210'},
+      why:'Amazon gives the rule but not a tax basis. DAMPY runs its own cautious check, with and without tax. It is not an Amazon-confirmed test.', url:'https://kdp.amazon.com/en_US/help/topic/G200634500'},
     {id:'kenpRate', label:'Kindle Unlimited payout per page read',
       why:'Amazon’s page gives the monthly fund total, not a rate per page. Your own rate is in KDP under Reports, Prior Months’ Royalties.', url:'https://kdp.amazon.com/en_US/help/topic/G201541130'}
   ]);
@@ -38,10 +38,14 @@
 
   // eBook list prices in these stores include the tax. Amazon's price limits use that price, and the
   // royalty uses the price without the tax. Print is the other way round, see TAX_RULE. Verified by Dot
-  // and passed on by the app's owner. No tax rate was given, so the rate is always the user's entry.
-  const EBOOK_TAX = Object.freeze({GB:'VAT', DE:'VAT', FR:'VAT', ES:'VAT', IT:'VAT', NL:'VAT', AU:'GST', IN:'GST'});
+  // and passed on by the app's owner. Only Japan came with a rate; every other rate is the user's entry.
+  const EBOOK_TAX = Object.freeze({GB:'VAT', DE:'VAT', FR:'VAT', ES:'VAT', IT:'VAT', NL:'VAT', AU:'GST', IN:'GST', JP:'consumption tax'});
+  // Stores whose limits are known but not whether tax counts: no 0% and no other store's rule is assumed.
+  const EBOOK_OPEN = Object.freeze(['CA', 'BR', 'MX']);
   const verified = (title, topic) => Object.freeze({title, url:'https://kdp.amazon.com/en_US/help/topic/' + topic, verifiedBy:'Dot', verifiedOn:'2026-12-27'});
-  const EBOOK_RULES = Object.freeze(['G201645450', 'G200634560', 'G200644210', 'G202169970'].map(t => verified('Amazon KDP help page on eBook prices and tax (' + t + ')', t)));
+  const TAX_RATES = Object.freeze({JP:Object.freeze({rate:10, source:verified('Amazon KDP help page on eBook prices and tax in Japan', 'G201849770')})});
+  const EBOOK_RULES = Object.freeze([...['G201645450', 'G200634560', 'G200644210', 'G202169970'].map(t => verified('Amazon KDP help page on eBook prices and tax (' + t + ')', t)),
+    TAX_RATES.JP.source, verified('KDP Digital Book Pricing, section 4: 20% below print', 'G200634500')]);
 
   // min35: lowest 35% price for files under 3 MB, 3 to under 10 MB, and 10 MB or more.
   const EUR_EBOOK = {min35:[0.89,1.79,2.69], max35:215, min70:2.69, max70:12.99, perMb:0.12, minFee:0.01};
@@ -136,41 +140,57 @@
     return new Intl.NumberFormat('en-US', {style:'currency', currency:cur, minimumFractionDigits:digits(cur), maximumFractionDigits:digits(cur)}).format(value);
   }
 
-  function ebook({store, price, vatPct = null, fileMb, option = 'auto', select = false, publicDomain = false, printPrice = null}){
+  // printPrice: the cheapest print list price in the same currency, without tax. printTax: the tax rate
+  // added to it for the customer, or null when it isn't known. printUnsure: it may include tax.
+  function ebook({store, price, vatPct = null, fileMb, option = 'auto', select = false, publicDomain = false, printPrice = null, printTax = null, printUnsure = false}){
     const t = EBOOK[store], cur = STORES[store].currency;
     if(!t) return {unit:null, problem:'Amazon’s price page has no eBook table for ' + STORES[store].name + '.', unavailable:true};
     if(price === null) return {unit:null};
     if(units(price, cur) === null) return {unit:null, missing:true, problem:notExact(cur)};
     if(fileMb === null || fileMb <= 0) return {unit:null, problem:'Enter the eBook file size: price limits and delivery cost depend on it.'};
-    const tier = fileMb < 3 ? 0 : fileMb < 10 ? 1 : 2;
-    const inside = EBOOK_TAX[store];
-    if(inside && vatPct === null) return {unit:null, missing:true, problem:'Enter the ' + inside + ' rate inside this price. The royalty is paid on the price without it. Type 0 if none applies.'};
+    const tier = fileMb < 3 ? 0 : fileMb < 10 ? 1 : 2, inside = EBOOK_TAX[store], open = EBOOK_OPEN.includes(store);
+    const fits35 = p => p >= t.min35[tier] && p <= t.max35, fits70 = p => p >= t.min70 && p <= t.max70;
+    const refused = 'Amazon accepts ' + money(t.min35[tier], cur) + ' to ' + money(t.max35, cur) + ' for a file this size in this store.';
+    const tax = vatPct ?? TAX_RATES[store]?.rate ?? (inside || open ? null : 0);
+    if(tax === null){
+      // Too low with tax is too low without it.
+      if(price < t.min35[tier]) return {unit:null, problem:refused};
+      return {unit:null, missing:true, problem:inside ? 'Enter the ' + inside + ' rate inside this price. The royalty is paid on the price without it. Type 0 if none applies.'
+        : 'Enter the tax rate inside this price, or 0 if it has none. Whether Amazon counts tax in this store isn’t confirmed, so none is assumed.'};
+    }
     // The tax comes off here, once. Everything below that needs the price without tax uses net.
-    const net = price / (1 + (vatPct || 0) / 100);
-    const fits35 = price => price >= t.min35[tier] && price <= t.max35, ok35 = fits35(price);
-    const nearPrint = price => printPrice !== null && price > printPrice * 0.8 + 1e-9;
-    const block70 = price => publicDomain ? 'public domain books get 35% only'
-      : price < t.min70 || price > t.max70 ? 'the 70% price range here is ' + money(t.min70, cur) + ' to ' + money(t.max70, cur)
-      : t.selectFor70 && !select ? 'in this store 70% needs KDP Select'
-      : nearPrint(price) ? 'the eBook must cost at least 20% less than the print edition'
+    const net = price / (1 + tax / 100), bare = round(net, cur), ok35 = fits35(price);
+    // Without a confirmed rule for the store, a limit counts as met or missed only if tax changes nothing.
+    if(!inside && fits35(bare) !== ok35) return {unit:null, missing:true, problem:'This price meets Amazon’s limits only with or only without tax, and which one counts here isn’t confirmed. Check it in KDP or choose a price clear of the limit.'};
+    let doubt70 = '';
+    let why70 = publicDomain ? 'public domain books get 35% only'
+      : !fits70(price) && (inside || !fits70(bare)) ? 'the 70% price range here is ' + money(t.min70, cur) + ' to ' + money(t.max70, cur)
+      : t.selectFor70 && !select ? 'in this store 70% needs a current KDP Select enrollment, and the Pipeline tab doesn’t confirm one'
       : null;
-    const why70 = block70(price), bare = round(net, cur);
-    // Print prices carry no tax and this one does. If that alone decides the 20% rule, it isn't settled.
-    if(inside && option !== '35' && nearPrint(price) && !nearPrint(bare) && price >= t.min70 && price <= t.max70 && !publicDomain && (!t.selectFor70 || select)) return {unit:null, missing:true, why70,
-      problem:'This price is 20% below the print price only without the tax, and which one counts isn’t confirmed. Lower the eBook price or choose the 35% option.'};
-    // Stores without a confirmed rule: if the tax decides whether a limit is met, there is no answer.
-    if(!inside && vatPct && (fits35(bare) !== ok35 || Boolean(block70(bare)) !== Boolean(why70))) return {unit:null, missing:true, why70,
-      problem:'With tax this price meets a different Amazon limit than without tax, and which one counts for eBooks isn’t confirmed. Choose a price that is clear of the limit both ways.'};
+    if(!why70 && !inside && fits70(price) !== fits70(bare)) doubt70 = 'this price is in the 70% range only with or only without tax, and which one counts here isn’t confirmed';
+    // DAMPY's own cautious check of the 20% rule: it passes only if it passes with tax and without tax.
+    // An unknown print tax rate matters only where the eBook with tax isn't already 20% below print without.
+    if(!why70 && printPrice !== null){
+      const near = (e, p) => e > p * 0.8 + 1e-9 * Math.max(1, p), gross = printTax === null ? store === 'US' ? printPrice : null : printPrice * (1 + printTax / 100);
+      const without = near(net, printPrice), withTax = gross === null ? null : near(price, gross);
+      if(printUnsure) doubt70 = doubt70 || 'the print price may include tax, so the 20% check can’t run. Confirm the print price';
+      else if(without || withTax) why70 = 'our cautious check wants the eBook at least 20% below your cheapest print price, with and without tax' + (without && withTax !== false ? '' : ', and here only one of them passes. Check it in KDP');
+      else if(withTax === null && near(price, printPrice)) doubt70 = doubt70 || 'the 20% check also needs the tax added to your print price. Enter it';
+    }
     // Amazon rounds the file size up to the next kilobyte.
     const fee = t.noFeeFromMb && fileMb >= t.noFeeFromMb ? 0 : round(Math.max(t.minFee, Math.ceil(fileMb * 1024) / 1024 * t.perMb), cur);
-    const at35 = ok35 ? round(net * 0.35, cur) : null;
-    const at70 = why70 ? null : round((net - fee) * 0.70, cur);
-    const pick = option === '35' ? 35 : option === '70' ? 70 : at70 !== null && (at35 === null || at70 >= at35) ? 70 : 35;
+    const at35 = ok35 ? round(net * 0.35, cur) : null, at70 = why70 ? null : round((net - fee) * 0.70, cur);
+    if(why70) doubt70 = '';
+    if(doubt70) doubt70 += ', or check this price in KDP';
+    const better70 = at70 !== null && (at35 === null || at70 >= at35);
+    if(doubt70 && (option === '70' || (option !== '35' && at35 === null))) return {unit:null, missing:true, at35, at70, why70, problem:'70% isn’t confirmed: ' + doubt70 + '.'};
+    const pick = option === '35' ? 35 : option === '70' ? 70 : better70 && !doubt70 ? 70 : 35;
     const unit = pick === 70 ? at70 : at35;
-    if(unit === null) return {unit:null, at35, at70, why70, problem: pick === 70 ? 'No 70% royalty: ' + why70 + '.'
-      : 'Amazon accepts ' + money(t.min35[tier], cur) + ' to ' + money(t.max35, cur) + ' for a file this size in this store.'};
+    if(unit === null) return {unit:null, at35, at70, why70, problem: pick === 70 ? 'No 70% royalty: ' + why70 + '.' : refused};
     if(unit <= 0) return {unit:null, at35, at70, why70, fee, problem:'The delivery cost is more than the price leaves. Shrink the file or use the 35% option.'};
-    return {unit, rate:pick, fee: pick === 70 ? fee : 0, at35, at70, why70};
+    // 35% is certain here, so it is what counts, and the open question about 70% is said beside it.
+    const check = option === 'auto' && better70 && doubt70 ? 'Counted at 35%. 70% isn’t confirmed: ' + doubt70 + '.' : '';
+    return {unit, rate:pick, fee: pick === 70 ? fee : 0, at35, at70, why70, check, tax};
   }
 
   const tableKey = store => STORES[store].currency === 'EUR' ? 'EUR' : store;
@@ -247,7 +267,8 @@
   const unsureEbook = (x, code) => Boolean(EBOOK_TAX[code]) && num(x.ebook) !== null && x.ebookTax !== 'yes' && !num(x.vat);
   const hasSales = s => SCENARIOS.some(k => FORMATS.some(f => num(s.sales?.[k]?.[f]) !== null));
 
-  // book: {pages, trim, selectActive}; costs: {ads, other, startup} in the planning currency.
+  // book: {pages, trim, selectActive, selectConfirmed}; selectConfirmed is true only when the KDP Select
+  // record shows a current term, which 70% needs in some stores. costs: {ads, other, startup} in the planning currency.
   function estimate(state, book, costs = {}, cuts = PRINT_CUT){
     const select = state.select === 'yes' || (state.select !== 'no' && Boolean(book.selectActive));
     const pages = num(state.pages) ?? num(book.pages), trim = state.trim || book.trim || 'regular';
@@ -258,7 +279,8 @@
       if(!s && code !== state.market) continue;
       const x = {...blankStore(), ...s}, cur = STORES[code].currency;
       const pbPrice = num(x.pb), hcPrice = num(x.hc);
-      const physical = [pbPrice, hcPrice].filter(v => v !== null);
+      // Print formats this store sells in its own currency. No price is converted from another store.
+      const paper = ['pb', 'hc'].filter(k => offered(k, code) && num(x[k]) !== null);
       // The user's own price point wins over the table, and the screen says which one was used.
       const cut = kind => { const own = num(x[kind + 'Cut']), table = cutFor(kind, code, cuts); return own ? {cut:{from:own}, cutBy:'you'} : {cut:table, cutBy:table ? 'amazon' : ''}; };
       const printed = (kind, price) => {
@@ -269,7 +291,8 @@
       // The payout per page changes every month, so low and high can have their own rate.
       const kenp = {base:num(x.kenpRate), low:num(x.kenpLow) ?? num(x.kenpRate), high:num(x.kenpHigh) ?? num(x.kenpRate)};
       const items = {
-        ebook: unsureEbook(x, code) ? {unit:null, missing:true, ask:true, problem:'This saved price may leave out the ' + EBOOK_TAX[code] + '. Confirm that it includes it, or type it again.'} : ebook({store:code, price:num(x.ebook), vatPct:num(x.vat), fileMb:num(state.fileMb), option:state.option, select, publicDomain:state.publicDomain, printPrice:physical.length ? Math.min(...physical) : null}),
+        ebook: unsureEbook(x, code) ? {unit:null, missing:true, ask:true, problem:'This saved price may leave out the ' + EBOOK_TAX[code] + '. Confirm that it includes it, or type it again.'} : ebook({store:code, price:num(x.ebook), vatPct:num(x.vat), fileMb:num(state.fileMb), option:state.option, select:EBOOK[code]?.selectFor70 ? select && Boolean(book.selectConfirmed) : select, publicDomain:state.publicDomain,
+          printPrice:paper.length ? Math.min(...paper.map(k => num(x[k]))) : null, printTax:num(x.printVat), printUnsure:paper.some(k => unsure(x, k, code))}),
         kenp: !select ? {unit:null, problem:'Counted only while the eBook is in KDP Select.'}
           : kenp.base === null ? {unit:null, missing:true, problem:'Enter your payout per page read for this store.'} : {unit:kenp.base, range:kenp},
         pb: printed('pb', pbPrice),
@@ -294,6 +317,8 @@
       }
       if(hasSales(x)){
         const names = {ebook:'Kindle sales', kenp:'pages read', pb:'paperback sales', hc:'hardcover sales'};
+        const kindle = SCENARIOS.some(k => scenarios[k].by.ebook) && items.ebook.check;
+        if(kindle) missing.push(STORES[code].name + ' Kindle eBook: ' + kindle);
         const left = new Set(SCENARIOS.flatMap(k => scenarios[k].left));
         left.forEach(f => missing.push(STORES[code].name + ' ' + names[f] + ' are not counted: ' + (items[f].problem || 'enter a price.')));
         if(fx === null) missing.push(STORES[code].name + ' is not in the ' + state.planning + ' total: enter an exchange rate.');
@@ -328,7 +353,7 @@
       for(const f of FORMATS){
         const i = s.items[f];
         rows.push([s.name, s.currency, names[f], f === 'kenp' ? '' : x[f], i.rate ? i.rate + '%' : '', i.cost ?? i.fee ?? '', i.unit ?? (i.unavailable ? 'UNAVAILABLE' : 'MISSING'),
-          ...SCENARIOS.map(k => x.sales?.[k]?.[f] ?? ''), i.problem || (i.range && (i.range.low !== i.range.base || i.range.high !== i.range.base) ? 'Low uses ' + i.range.low + ' and high uses ' + i.range.high : i.cut ? '60% from ' + i.cut.from + (i.cutBy === 'you' ? ', typed by you' : ', ' + i.cut.source.url + ', verified by ' + i.cut.source.verifiedBy + ' on ' + i.cut.source.verifiedOn) : '')]);
+          ...SCENARIOS.map(k => x.sales?.[k]?.[f] ?? ''), i.problem || i.check || (i.range && (i.range.low !== i.range.base || i.range.high !== i.range.base) ? 'Low uses ' + i.range.low + ' and high uses ' + i.range.high : i.cut ? '60% from ' + i.cut.from + (i.cutBy === 'you' ? ', typed by you' : ', ' + i.cut.source.url + ', verified by ' + i.cut.source.verifiedBy + ' on ' + i.cut.source.verifiedOn) : '')]);
       }
       if(s.code !== state.planning) rows.push([s.name, s.currency, 'Exchange rate to ' + r.planning, s.fx ?? 'MISSING', '', '', '', '', '', '', x.fxDate ? 'dated ' + x.fxDate : '']);
     }
@@ -340,7 +365,7 @@
   }
 
   const VERIFIED = Object.freeze([PB_CUT, HC_CUT, BELOW_RULE, TAX_RULE, ...EBOOK_RULES, ...HC_RULES]);
-  const api = {SOURCES, VERIFIED, EBOOK_TAX, EBOOK_RULES, HC_SOLD, HC_RULES, unsureEbook, noCost, MISSING, PRINT_CUT, CUT_SOURCES:[PB_CUT, HC_CUT], BELOW_RULE, TAX_RULE, units, unsure, FUND, STORES, EBOOK, PB, HC, offered, cutFor, checkCuts, missingCuts, INKS, FORMATS, SCENARIOS, num, round, money, ebook, printCost, print, blankStore, blankState, estimate, csv};
+  const api = {SOURCES, VERIFIED, EBOOK_TAX, EBOOK_OPEN, TAX_RATES, EBOOK_RULES, HC_SOLD, HC_RULES, unsureEbook, noCost, MISSING, PRINT_CUT, CUT_SOURCES:[PB_CUT, HC_CUT], BELOW_RULE, TAX_RULE, units, unsure, FUND, STORES, EBOOK, PB, HC, offered, cutFor, checkCuts, missingCuts, INKS, FORMATS, SCENARIOS, num, round, money, ebook, printCost, print, blankStore, blankState, estimate, csv};
   root.DampyRoyalty = api;
   if(typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

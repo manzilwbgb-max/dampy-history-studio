@@ -100,7 +100,7 @@
   const royalty = store('dampy_royalty_v1', firstRoyalty, cleanRoyalty);
   const kindleSelectNow = () => Boolean(state.pkg.kdpSelect) || S.isActive(record(), S.today());
   function royaltyResult(){
-    return R.estimate(royalty.load(), {pages:state.pkg.pages, trim:state.pkg.trim, selectActive:kindleSelectNow()}, {ads:state.sim.profitAds, other:state.sim.profitCosts, startup:state.sim.profitStartup});
+    return R.estimate(royalty.load(), {pages:state.pkg.pages, trim:state.pkg.trim, selectActive:kindleSelectNow(), selectConfirmed:S.isConfirmed(record(), S.today())}, {ads:state.sim.profitAds, other:state.sim.profitCosts, startup:state.sim.profitStartup});
   }
   function editRoyalty(change, redraw){
     if(royalty.moved()){ showToast('These figures changed in another window. The newer copy is shown.'); redraw = true; }
@@ -125,7 +125,7 @@
       h('div', {class:'surface-card dpub-card'}, h('h3', {}, 'The book'), h('div', {class:'dpub-grid'},
         top('eBook file size (MB)', 'fileMb', 'Price limits and the delivery cost depend on it.'),
         choose('eBook royalty option', 'option', [['auto', 'Whichever pays more'], ['70', '70%'], ['35', '35%']]),
-        choose('In KDP Select?', 'select', [['auto', 'Follow my book'], ['yes', 'Yes'], ['no', 'No']], 'My book now: ' + (kindleSelectNow() ? 'yes' : 'no')),
+        choose('In KDP Select?', 'select', [['auto', 'Follow my book'], ['yes', 'Yes'], ['no', 'No']], 'My book now: ' + (kindleSelectNow() ? 'yes' : 'no') + (R.EBOOK[s.market]?.selectFor70 ? '. For 70% in this store, only current dates in the Pipeline tab count.' : '')),
         top('Print pages', 'pages', 'Blank uses the Book plan: ' + state.pkg.pages, {step:'1', placeholder:String(state.pkg.pages)}),
         choose('Trim size', 'trim', [['', 'Same as the Book plan'], ['regular', 'Regular, up to 6.12 × 9 in'], ['large', 'Large, above that']]),
         choose('Paperback printing', 'pbInk', Object.entries(R.INKS)),
@@ -136,10 +136,10 @@
       h('div', {class:'surface-card dpub-card'}, h('h3', {}, 'Prices and sales, store by store'),
         h('div', {class:'dpub-grid'}, field('Amazon store', select(Object.entries(R.STORES).map(([c, v]) => [c, v.name + ' (' + v.currency + ')' + (s.stores[c] ? ', entered' : '')]), s.market, e => editRoyalty(r => { r.market = e.target.value; }, true), {id:'roy-market'}))),
         h('h4', {}, 'List prices in ' + cur), h('div', {class:'dpub-grid'},
-          R.EBOOK[s.market] && (inside ? field('Kindle eBook list price, with ' + inside, number(x.ebook, e => editRoyalty(r => { storeOf(r).ebook = e.target.value; storeOf(r).ebookTax = 'yes'; }), {id:'roy-ebook'}), inside + ' is part of this price, unlike print. Amazon’s price limits use it.') : mine('Kindle eBook', 'ebook')),
-          R.EBOOK[s.market] && (inside ? mine(inside + ' rate inside the eBook price (%)', 'vat', 'Your own entry, taken off once before the royalty. Type 0 if none applies.') : mine('Tax inside the eBook price (%)', 'vat', 'Leave blank if none is included.')),
+          R.EBOOK[s.market] && (inside ? field('Kindle eBook list price, with ' + inside, number(x.ebook, e => editRoyalty(r => { storeOf(r).ebook = e.target.value; storeOf(r).ebookTax = 'yes'; }), {id:'roy-ebook'}), inside[0].toUpperCase() + inside.slice(1) + ' is part of this price, unlike print. Amazon’s price limits use it.') : mine('Kindle eBook', 'ebook')),
+          R.EBOOK[s.market] && (inside ? mine(inside[0].toUpperCase() + inside.slice(1) + ' rate inside the eBook price (%)', 'vat', R.TAX_RATES[s.market] ? 'Blank uses ' + R.TAX_RATES[s.market].rate + '%, from Amazon’s page, verified by Dot on ' + R.TAX_RATES[s.market].source.verifiedOn + '. It comes off once.' : 'Your own entry, taken off once before the royalty. Type 0 if none applies.') : mine('Tax inside the eBook price (%)', 'vat', R.EBOOK_OPEN.includes(s.market) ? 'Your own entry. Type 0 if your price has none. Whether Amazon’s limits count tax here isn’t confirmed.' : 'Leave blank if none is included.')),
           sells('pb') && paper('Paperback list price, without tax', 'pb', 'The price you enter in KDP. VAT, GST or JCT is added to it for the customer.'), sells('hc') && paper('Hardcover list price, without tax', 'hc'),
-          (sells('pb') || sells('hc')) && mine('VAT, GST or JCT added for the customer (%)', 'printVat', 'Optional. It only shows what the customer pays. The print royalty doesn’t change.')),
+          (sells('pb') || sells('hc')) && mine('VAT, GST or JCT added for the customer (%)', 'printVat', 'Shows what the customer pays, and helps check the eBook’s 70%. The print royalty doesn’t change.')),
         ask.length ? h('div', {class:'dpub-locked', id:'roy-taxAsk'}, h('b', {}, 'Is this saved price without tax?'), h('p', {}, ask.map(k => FORMAT_NAMES[k] + ' ' + R.money(R.num(x[k]), cur)).join(', ') + '. It was saved before this field said “without tax”, so it isn’t counted until you confirm it. Nothing was changed.'),
           h('div', {class:'dpub-actions'}, button('Yes, it is without tax', () => editRoyalty(r => { for(const k of ask) storeOf(r)[k + 'Net'] = 'yes'; }, true), {id:'roy-taxYes'}))) : null,
         askEbook ? h('div', {class:'dpub-locked', id:'roy-ebookAsk'}, h('b', {}, 'Does this saved eBook price include ' + inside + '?'), h('p', {}, R.money(R.num(x.ebook), cur) + ' was saved before this field said so, and it isn’t counted until you confirm it. If it leaves the tax out, type the price with tax instead. Nothing was changed.'),
@@ -183,6 +183,7 @@
     if(i.min50) bits.push('lowest price before tax ' + m(i.min50) + ' at 50%, ' + m(i.min60) + ' at 60%');
     if(i.at50 !== undefined) bits.push('pays ' + m(i.at50) + ' at 50% or ' + m(i.at60) + ' at 60%');
     if(f === 'ebook' && i.unit !== null && i.why70) bits.push('no 70%: ' + i.why70);
+    if(i.check) bits.push(h('span', {class:'dpub-missing'}, i.check));
     if(i.problem) bits.push(h('span', {class:i.missing ? 'dpub-missing' : 'dpub-problem'}, (i.unavailable ? 'Not available: ' : i.missing ? 'Missing: ' : '') + i.problem));
     if(!bits.length) bits.push('No price entered');
     return h('li', {}, h('span', {class:'dpub-k'}, FORMAT_NAMES[f] + ': '), bits.flatMap((b, n) => n ? [' · ', b] : [b]));

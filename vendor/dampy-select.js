@@ -49,6 +49,8 @@
     if(t > end) return {id:r.autoRenew === 'off' ? 'over' : 'renewed', ...info};
     return {id:left <= r.remindDays ? 'due' : 'active', ...info};
   }
+  // A current term by the dates copied from KDP. A renewal that is only expected isn't confirmed yet.
+  const isConfirmed = (r, now) => { const p = phase(r, now); return ['active', 'due'].includes(p.id) && !p.expected; };
   const isActive = (r, now) => ['active', 'due', 'renewed'].includes(phase(r, now).id);
 
   // Returns the reasons why other-store eBook files must not be made. Empty means allowed.
@@ -247,7 +249,7 @@
       'Store rules read from:', ...s.sources.map(x => '- ' + x.title + ', copy dated ' + x.copyDate + ': ' + x.url)].join('\r\n');
   }
 
-  const api = {RULES, TERM_DAYS, STORES, dayNo, isoDay, addDays, today, titleKey, blankRecord, basis, phase, isActive, guard, release, reminder, calendar, isbn13, sellerMentions, check, fileNames, readStoredZip, adaptEpub, metadataText};
+  const api = {RULES, TERM_DAYS, STORES, dayNo, isoDay, addDays, today, titleKey, blankRecord, basis, phase, isConfirmed, isActive, guard, release, reminder, calendar, isbn13, sellerMentions, check, fileNames, readStoredZip, adaptEpub, metadataText};
   root.DampySelect = api;
   if(typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);
