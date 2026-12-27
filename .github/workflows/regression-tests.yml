@@ -68,6 +68,21 @@ jobs:
           fi
           echo "PASS: 6c46a27's CSS is refused by this check."
 
+  no-qa-artifacts:
+    name: KDP package QA uploads no artifacts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: kdp-package-qa.yml has no upload step
+        run: |
+          if grep -n 'upload-artifact' .github/workflows/kdp-package-qa.yml; then
+            echo 'kdp-package-qa.yml uploads an artifact; QA output must stay on the runner.' >&2
+            exit 1
+          fi
+          echo 'PASS: kdp-package-qa.yml uploads no artifact on any trigger.'
+
   signing-guard:
     name: Release signing guard (dry run)
     runs-on: ubuntu-latest
