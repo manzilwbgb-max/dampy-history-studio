@@ -39,3 +39,19 @@
 .dpub-open{border-color:#3d7a5f;background:#12241d;}
 .dpub-locked p,.dpub-open p{margin:0;font-size:13px;}
 .dpub-notice{margin-bottom:16px;display:grid;gap:10px;}
+/* The weekly job, one step per row. */
+.dpub-steps{margin:0;padding:0;list-style:none;display:grid;gap:8px;counter-reset:step;}
+.dpub-step{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:10px 12px;border:1px solid #304044;border-radius:12px;background:#101b1e;font-size:14px;color:#e8efed;}
+.dpub-step b{font-weight:700;}
+.dpub-step b::before{counter-increment:step;content:counter(step) ". ";}
+.dpub-step .dpub-note{grid-column:1/-1;overflow-wrap:anywhere;}
+.dpub-step button{grid-column:1/-1;justify-self:start;min-height:44px;padding:9px 14px;border-radius:10px;}
+.dpub-chip{font-size:12px;font-weight:700;color:#a4b3b5;}
+.dpub-step-done .dpub-chip{color:#7fd5c3;}
+.dpub-step-next .dpub-chip,.dpub-step-you .dpub-chip{color:#e6bc79;}
+.dpub-step[aria-current]{border-color:#e6bc79;}
+.dpub-step-wait{opacity:.75;}
+/* Stays above the phone's bottom bar until the record is saved. */
+.dpub-unsaved{position:fixed;left:12px;right:12px;bottom:132px;z-index:9998;max-width:640px;margin:0 auto;padding:12px 14px;border-radius:12px;border:1px solid #b45353;background:#4a1717;color:#fff;display:grid;gap:8px;font-size:14px;box-shadow:0 6px 24px rgba(0,0,0,.45);}
+.dpub-unsaved ul{margin:0;padding-left:18px;}
+.dpub-unsaved .dpub-actions button{background:#fff;color:#4a1717;}

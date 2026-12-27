@@ -83,6 +83,8 @@ jobs:
           from="$(date -u -d "$(date -u +%Y-%m-15) -3 months" +%Y%m01)"; to="$(date -u -d "$(date -u +%Y-%m-15) -1 month" +%Y%m28)"; bad=0
           check Wikipedia 'https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&origin=*&generator=search&gsrsearch=ferry&gsrlimit=2&prop=langlinks%7Cpageprops&ppprop=disambiguation&lllimit=max' '.query.pages[0].title' || bad=1
           check 'Wikimedia page views' "https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia/all-access/user/Ferry/monthly/$from/$to" '.items | length == 3' || bad=1
+          check 'Wikipedia references' 'https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&origin=*&prop=extlinks&titles=Dholavira&ellimit=max' '.query.pages[0].extlinks | length > 5' || bad=1
+          check 'Wikipedia citation service' 'https://en.wikipedia.org/api/rest_v1/data/citation/mediawiki/10.1002%2Fjqs.3178' '.[0].DOI == "10.1002/jqs.3178" and (.[0].title | length > 10)' || bad=1
           check 'Open Library' 'https://openlibrary.org/search.json?q=ferry&limit=2&fields=key,title,want_to_read_count' '.numFound > 0' || bad=1
           exit $bad
 

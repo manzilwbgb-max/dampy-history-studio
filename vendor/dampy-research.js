@@ -7,12 +7,17 @@
 (function(root){
   'use strict';
   const WIKI = 'https://en.wikipedia.org', VIEWS = 'https://wikimedia.org', BOOKS = 'https://openlibrary.org';
-  const MAX_TOPICS = 6, MAX_WEEKS = 6;
-  // Starting areas, one per week in turn. They are subjects to look into, not measured trends.
-  const AREAS = Object.freeze(['ancient water engineering','lost cities archaeology','shipwreck discoveries','ancient trade routes','forgotten women scientists','medieval medicine history','deciphered ancient scripts','history of mapmaking','ice age animals','ancient astronomy']);
+  const MAX_TOPICS = 8, MAX_WEEKS = 6, MAX_KEPT = 12, WEEK_AREAS = 3, CHECK_TOPICS = 3, CHECK_LEADS = 4, NEED_CONFIRMED = 2, NOTE_SOURCES = 10;
+  // Public subject areas, three a week in turn. They are places to look, not measured trends. The
+  // weekly run starts only from these, so nothing about the user's own books is ever sent.
+  const AREAS = Object.freeze(['ancient water engineering','lost cities archaeology','shipwreck discoveries','ancient trade routes','forgotten women scientists','medieval medicine history','deciphered ancient scripts','history of mapmaking',
+    'ice age animals','ancient astronomy','underground cities','famous archaeological forgeries','lighthouse history','ancient sports and games','history of timekeeping','rock art sites',
+    'lost libraries','ancient earthquakes and tsunamis','polar exploration history','history of bridges','ancient metalworking','medieval travellers','history of spices','extinct birds']);
+  const areasFor = week => { const n = AREAS.length / WEEK_AREAS, k = ((week % n) + n) % n; return AREAS.slice(k * WEEK_AREAS, (k + 1) * WEEK_AREAS); };
   const METRICS = Object.freeze({
     views:{label:'Reader interest', host:VIEWS}, languages:{label:'Global reach', host:WIKI},
-    books:{label:'Competing books', host:BOOKS}, readers:{label:'Book readers', host:BOOKS}
+    books:{label:'Competing books', host:BOOKS}, readers:{label:'Book readers', host:BOOKS},
+    cited:{label:'Credible sources', host:WIKI}
   });
   // Shown for every topic, because no free official source measures them.
   const NEVER_MEASURED = Object.freeze(['Amazon sales and search volume', 'Google search volume']);
@@ -21,8 +26,10 @@
   const measured = (value, detail, source, url, at) => ({status:'measured', value, detail, source, url, at});
   const unmeasured = (reason, at) => ({status:'unmeasured', reason, at});
 
-  function newRun(week, area, at){
-    return {v:1, week, area:clip(area, 120), stage:'discover', startedAt:at, updatedAt:at, problem:'', topics:[], chosen:null, observed:'', outline:{text:'', origin:'', approval:null}, ai:null, planned:null};
+  // areas: one subject the user typed, or the week's public areas.
+  function newRun(week, areas, at){
+    const all = (Array.isArray(areas) ? areas : [areas]).map(a => clip(a, 120)).filter(Boolean);
+    return {v:1, week, area:clip(all.join(', '), 200), areas:all, auto:Array.isArray(areas), found:{}, stage:'discover', startedAt:at, updatedAt:at, problem:'', topics:[], chosen:null, observed:'', outline:{text:'', origin:'', approval:null}, ai:null, planned:null};
   }
 
   function why(error){
@@ -34,6 +41,19 @@
     if(error && error.shape) return {stop:false, text:'the source’s answer could not be read'};
     return {stop:true, text:'no connection to the source'};
   }
+  // A typed subject goes to Wikipedia, Wikimedia and Open Library, so it must be a public one.
+  // own: {titles:[...], text:'...'} are the user's own titles and manuscript, compared on this device.
+  const plain = s => ' ' + String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim() + ' ';
+  function subjectProblem(subject, own = {}){
+    const s = plain(subject), count = s.trim().split(' ').length;
+    if(s.trim().length < 3) return 'Type a subject first.';
+    if(count > 8) return 'Use a short public subject, eight words at most. Your own text is never looked up.';
+    const mine = (own.titles || []).map(plain).find(t => t.trim() && (t === s || (t.trim().includes(' ') && s.includes(t))));
+    if(mine) return 'That is one of your own titles, so it isn’t sent. Type a general public subject instead.';
+    if(count >= 4 && plain(own.text).includes(s)) return 'Those words are in your manuscript, so they aren’t sent. Type a general public subject instead.';
+    return '';
+  }
+
   const badShape = () => Object.assign(Error('Unexpected answer'), {shape:true});
 
   function discoverUrl(area, more){
@@ -56,7 +76,7 @@
       if(data.continue) more = data.continue; else complete = true;
     }
     return [...pages.values()].filter(p => p.title && !p.skip && !/^(list|outline|timeline|index) of /i.test(p.title))
-      .sort((a, b) => (a.index || 99) - (b.index || 99)).slice(0, MAX_TOPICS).map(p => {
+      .sort((a, b) => (a.index || 99) - (b.index || 99)).slice(0, MAX_TOPICS).map(p => { // topics in the order Wikipedia ranks them
         const url = WIKI + '/wiki/' + encodeURIComponent(p.title.replace(/ /g, '_'));
         return {title:clip(p.title, 160), url, books:[], evidence:{
           languages: complete ? measured(p.languages + 1, 'Wikipedia has an article in ' + (p.languages + 1) + ' language' + (p.languages ? 's' : ''), 'Wikipedia', url, at) : unmeasured('the source’s answer was cut short', at)}};
@@ -96,25 +116,126 @@
     };
   }
 
-  const isDone = e => e && e.status === 'measured';
-  const pending = run => run.stage === 'discover' ? 1 : run.topics.reduce((n, t) => n + Object.keys(METRICS).filter(k => !isDone(t.evidence[k])).length, 0);
+  // ---- Source checks ----
+  // The Wikipedia article is only the way to its references. Each reference is judged by the site it is
+  // on, and the best ones are looked up through Wikipedia's citation service: does the DOI or page
+  // exist, is it what the link says, and is it about the topic? Nobody has read them, so the author must.
+  function unwrap(link){
+    let url = String(link || ''); if(url.startsWith('//')) url = 'https:' + url;
+    // A web archive copy is as good as the page it copies, not as good as the archive.
+    const copy = url.match(/^https?:\/\/web\.archive\.org\/web\/\d+[a-z_]*\/(.+)$/i);
+    if(copy) url = /^https?:\/\//i.test(copy[1]) ? copy[1] : 'http://' + copy[1];
+    return url;
+  }
+  function doiIn(url){
+    let path = ''; try{ const u = new URL(url); path = decodeURIComponent(u.pathname); }catch(e){ return ''; }
+    const hit = path.match(/\/(10\.\d{4,9}\/[^\s]+)$/);
+    return hit ? hit[1].replace(/\/(?:full|abstract|pdf|epdf|summary|meta)$/i, '').replace(/\.pdf$/i, '').replace(/\/$/, '') : '';
+  }
+  const hostOf = url => { try{ return new URL(url).hostname.toLowerCase().replace(/^www\./, ''); }catch(e){ return ''; } };
+  function leadsFrom(links){
+    const seen = new Set(), out = [];
+    for(const raw of links){
+      const url = unwrap(raw); if(reliability(url).level !== 'strong') continue;
+      const doi = doiIn(url), host = hostOf(url), key = doi ? doi.toLowerCase() : host + url.replace(/^https?:\/\/[^/]+/i, '').replace(/[#?].*$/, '').replace(/\/$/, '').toLowerCase();
+      if(!seen.has(key)){ seen.add(key); out.push({url:url.slice(0, 500), doi:doi.slice(0, 200), host}); }
+    }
+    return out;
+  }
+  // DOIs first, then one page per site before a second from the same site.
+  function bestLeads(all){
+    const nth = {}, order = all.map((l, i) => { const k = l.doi ? 'doi' : l.host; nth[k] = (nth[k] || 0) + 1; return {l, i, turn:l.doi ? 0 : nth[k]}; });
+    return order.sort((a, b) => a.turn - b.turn || a.i - b.i).slice(0, 8).map(x => x.l);
+  }
+  async function cited(topic, fetchJson, at){
+    const url = WIKI + '/w/api.php?' + new URLSearchParams({action:'query', format:'json', formatversion:'2', origin:'*', prop:'extlinks', titles:topic.title, ellimit:'max'});
+    const data = await fetchJson(url), page = data?.query?.pages?.[0];
+    if(!page || page.missing) throw badShape();
+    const links = Array.isArray(page.extlinks) ? page.extlinks.map(x => x.url) : [], all = leadsFrom(links), sites = new Set(all.map(siteOf)).size;
+    return {leads:bestLeads(all), cited:measured(all.length, all.length + ' journal, archive, museum, university or official source' + (all.length === 1 ? '' : 's') + ' cited, from ' + sites + ' publisher' + (sites === 1 ? '' : 's') + ' or site' + (sites === 1 ? '' : 's') + (data.continue ? ', counting the first 500 links' : ''), 'Wikipedia references', topic.url + '#References', at)};
+  }
+  const entity = s => String(s || '').replace(/&#x([0-9a-f]{1,6});/gi, (m, h) => String.fromCodePoint(Math.min(parseInt(h, 16), 0x10ffff))).replace(/&#(\d{1,7});/g, (m, d) => String.fromCodePoint(Math.min(Number(d), 0x10ffff)))
+    .replace(/&quot;/g, '"').replace(/&apos;/g, '\u2019').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/<[^>]*>/g, '');
+  const NOT_A_PAGE = /^(?:error\b|(?:page |file )?not found|404\b|403\b|access denied|forbidden|just a moment|attention required|are you a robot|robot check|sign in|log ?in\b|redirecting|untitled$|home ?page$|home$)/i;
+  // A lead that came with a note may match the claim it is cited for instead of the topic's name.
+  async function confirm(lead, topic, fetchJson, at){
+    const no = reason => ({status:'unconfirmed', reason, at});
+    const data = await fetchJson(WIKI + '/api/rest_v1/data/citation/mediawiki/' + encodeURIComponent(lead.doi || lead.url));
+    const c = Array.isArray(data) ? data[0] : null, title = clip(entity(c?.title), 240);
+    if(!c) return no('the citation service’s answer could not be read');
+    if(!title || NOT_A_PAGE.test(title) || /^https?:/i.test(title)) return no('no page with a title was found there');
+    if(lead.doi && String(c.DOI || '').toLowerCase() !== lead.doi.toLowerCase()) return no('the record is for a different work');
+    if(!lead.doi && hostOf(c.url) !== lead.host) return no('the link now leads to another site');
+    const abstract = clip(entity(c.abstractNote), 1500), about = [...words(topic.title + ' ' + (lead.claim || ''))].some(w => words(title + ' ' + abstract).has(w));
+    if(!about) return no('its record doesn’t match the topic');
+    const who = Array.isArray(c.author) && Array.isArray(c.author[0]) ? clip(c.author[0].filter(Boolean).join(' '), 80) + (c.author.length > 1 ? ' and others' : '') : '';
+    return {status:'confirmed', title, who, where:clip(entity(c.publicationTitle || c.websiteTitle || c.publisher || lead.host), 120), year:(String(c.date || '').match(/\b\d{4}\b/) || [''])[0], abstract, at};
+  }
 
-  // Runs or resumes a week. env: {fetchJson(url), save(run) -> false to stop, now() -> ms, pause(ms)}
+  const isDone = e => e && e.status === 'measured';
+  const confirmed = t => (t?.leads || []).filter(l => l.check?.status === 'confirmed');
+  const siteOf = l => l.doi ? l.doi.split('/')[0] : l.host;
+  // The topics whose sources get looked up: the best three, and any topic the user chose.
+  function toCheck(run){
+    const best = rank(run.topics).filter(x => x.score !== null).slice(0, CHECK_TOPICS).map(x => x.i);
+    if(run.chosen !== null && !best.includes(run.chosen)) best.push(run.chosen);
+    return best.flatMap(i => (run.topics[i]?.leads || []).filter((l, k) => (k < CHECK_LEADS || l.claim) && !l.check).map(lead => ({topic:run.topics[i], lead})));
+  }
+  // ---- Source notes ----
+  // One article is read for the chosen or suggested topic: only its sentences that cite a journal,
+  // archive, museum, university or official source are kept, each with that source. The sources are
+  // then looked up like the others, and a note whose source isn't confirmed is never built on.
+  const keyOfLead = l => l.doi ? 'doi:' + l.doi.toLowerCase() : l.url;
+  const leadUrl = l => l.doi ? 'https://doi.org/' + encodeURI(l.doi) : l.url.replace(/^http:/, 'https:');
+  const articleUrl = title => WIKI + '/w/api.php?' + new URLSearchParams({action:'parse', format:'json', formatversion:'2', origin:'*', page:title, prop:'text|revid', redirects:'1', disabletoc:'1', disableeditsection:'1'});
+  function notesTarget(run){
+    if(run.stage === 'discover') return null;
+    const i = run.chosen === null ? recommend(run) : run.chosen;
+    return i !== null && run.topics[i] && !run.topics[i].article ? i : null;
+  }
+  function addNotes(topic, found, page, at){
+    const notes = [], used = new Set(); topic.leads = topic.leads || [];
+    for(const n of found){
+      const lead = leadsFrom(n.links)[0]; if(!lead) continue;
+      const key = keyOfLead(lead); if(!used.has(key) && used.size >= NOTE_SOURCES) continue;
+      used.add(key); let known = topic.leads.find(l => keyOfLead(l) === key);
+      if(!known) topic.leads.push(known = lead);
+      if(!known.check && !known.claim) known.claim = clip(n.text, 400);
+      notes.push({id:'N' + (notes.length + 1), heading:clip(n.heading, 120), sub:clip(n.sub, 120), text:clip(n.text, 400), lead:key});
+    }
+    topic.article = {title:clip(page.title || topic.title, 160), url:page.revid ? WIKI + '/w/index.php?oldid=' + Number(page.revid) : topic.url, at, notes, reason:notes.length ? '' : 'the article has no sentence that cites such a source'};
+  }
+  const figuresLeft = run => run.topics.reduce((n, t) => n + Object.keys(METRICS).filter(k => !isDone(t.evidence[k])).length, 0);
+  const pending = run => run.stage === 'discover' ? 1 : figuresLeft(run) + toCheck(run).length + (notesTarget(run) === null ? 0 : 1);
+
+  // Runs or resumes a week. env: {fetchJson(url), save(run) -> false to stop, now() -> ms, pause(ms),
+  // seen: titles already offered in earlier weeks, readArticle(html) -> sentences with their links}
   async function measure(run, env){
     const at = () => new Date(env.now()).toISOString(), stopped = {};
     const keep = () => { run.updatedAt = at(); return env.save(run) !== false; };
     run.problem = '';
     if(run.stage === 'discover'){
+      const areas = run.areas?.length ? run.areas : [run.area]; run.found = run.found || {};
       try{
-        const topics = await discover(run.area, env.fetchJson, at());
-        if(!topics.length){ run.problem = 'Wikipedia has no matching articles for “' + run.area + '”. Try another subject.'; keep(); return run; }
-        run.topics = topics; run.stage = 'measure';
+        for(const a of areas){
+          if(run.found[a]) continue;
+          run.found[a] = (await discover(a, env.fetchJson, at())).map(x => ({...x, area:a}));
+          if(!keep()) return run;
+          if(areas.length > 1) await env.pause(150);
+        }
+        // One from each area in turn, without repeats. Topics from earlier weeks go last.
+        const names = new Set(), all = [], old = new Set(env.seen || []);
+        for(let i = 0; i < MAX_TOPICS; i++) for(const a of areas){ const t = run.found[a][i]; if(t && !names.has(t.title)){ names.add(t.title); all.push(t); } }
+        const topics = [...all.filter(t => !old.has(t.title)), ...all.filter(t => old.has(t.title))].slice(0, areas.length > 1 ? MAX_TOPICS : 6);
+        if(!topics.length){ run.found = {}; run.problem = 'Wikipedia has no matching articles for “' + run.area + '”. Try another subject.'; keep(); return run; }
+        run.topics = topics; run.found = {}; run.stage = 'measure';
         if(!keep()) return run;
       }catch(e){ run.problem = 'Topics could not be looked up: ' + why(e).text + '. Nothing was filled in, and you can try again.'; keep(); return run; }
     }
     for(const t of run.topics){
       const steps = [['views', async () => { t.evidence.views = await views(t, env.fetchJson, at(), env.now()); }],
-        ['books', async () => { const r = await books(t, env.fetchJson, at(), env.now()); t.books = r.list; t.evidence.books = r.books; t.evidence.readers = r.readers; }]];
+        ['books', async () => { const r = await books(t, env.fetchJson, at(), env.now()); t.books = r.list; t.evidence.books = r.books; t.evidence.readers = r.readers; }],
+        ['cited', async () => { const r = await cited(t, env.fetchJson, at()); if(!t.leads) t.leads = r.leads; t.evidence.cited = r.cited; }]];
       for(const [metric, run1] of steps){
         const keys = metric === 'books' ? ['books', 'readers'] : [metric];
         if(keys.every(k => isDone(t.evidence[k]))) continue;
@@ -129,21 +250,59 @@
         if(!keep()) return run;
       }
     }
-    const reasons = [...new Set(Object.values(stopped))];
-    if(pending(run)) run.problem = 'Some figures are missing' + (reasons.length ? ': ' + reasons.join('; ') : '') + '. What was measured is saved. Resume to fetch only the rest.';
+    // False when the run has to end because a step wasn't saved.
+    async function checkLeads(){
+      for(const {topic, lead} of stopped[WIKI] ? [] : toCheck(run)){
+        try{ lead.check = await confirm(lead, topic, env.fetchJson, at()); }
+        catch(e){
+          // A missing or blocked page is an answer about that page. A quota or a lost connection is not.
+          if(e?.status && e.status !== 429) lead.check = {status:'unconfirmed', reason:e.status === 404 ? 'no record was found' : 'the page could not be opened for checking (' + e.status + ')', at:at()};
+          else{ stopped[WIKI] = why(e).text; break; }
+        }
+        if(!keep()) return false;
+        await env.pause(400);
+      }
+      return true;
+    }
+    if(!await checkLeads()) return run;
+    const read = Object.keys(stopped).length || !env.readArticle ? null : notesTarget(run);
+    if(read !== null){
+      const topic = run.topics[read];
+      try{
+        const data = await env.fetchJson(articleUrl(topic.title)), page = data?.parse;
+        if(data?.error || typeof page?.text !== 'string') throw badShape();
+        addNotes(topic, env.readArticle(page.text), page, at());
+      }catch(e){
+        const w = why(e);
+        if(w.stop) stopped[WIKI] = w.text; else topic.article = {title:topic.title, url:topic.url, at:at(), notes:[], reason:w.text};
+      }
+      if(!keep()) return run;
+      await env.pause(400);
+      if(!await checkLeads()) return run;
+    }
+    const reasons = [...new Set(Object.values(stopped))]; run.halted = reasons.length > 0;
+    if(pending(run)) run.problem = 'Some figures or source checks are missing' + (reasons.length ? ': ' + reasons.join('; ') : '') + '. What was measured is saved. Resume to fetch only the rest.';
     keep();
     return run;
   }
 
-  // A sorting aid built only from measured figures. Without interest and competition there is no rank.
+  // A sorting score out of 100, built only from measured figures. Without interest and competition
+  // there is no rank. An unmeasured part earns nothing and is named, never estimated.
   function rank(topics){
     return topics.map((t, i) => {
       const v = t.evidence.views, b = t.evidence.books, l = t.evidence.languages;
-      if(!isDone(v) || !isDone(b)) return {i, score:null};
-      const interest = Math.min(40, Math.log10(1 + v.value) * 8), growth = Number.isFinite(v.change) ? Math.max(-10, Math.min(10, v.change / 5)) : 0;
-      const reach = isDone(l) ? Math.min(20, l.value / 4) : 0, room = Math.max(0, 30 - Math.log10(1 + b.value) * 8);
-      return {i, score:Math.round(interest + growth + reach + room)};
+      if(!isDone(v) || !isDone(b)) return {i, score:null, parts:null};
+      const c = t.evidence.cited, interest = Math.min(35, Math.log10(1 + v.value) * 7), growth = Number.isFinite(v.change) ? Math.max(-10, Math.min(10, v.change / 5)) : 0;
+      const reach = isDone(l) ? Math.min(15, l.value / 5) : 0, room = Math.max(0, 20 - Math.log10(1 + b.value) * 5), sound = isDone(c) ? Math.min(20, c.value * 2) : 0;
+      const parts = [['reader interest', interest, 35], ['growth', growth, 10], ['languages', reach, 15], ['room among books', room, 20], ['credible sources', sound, 20]].map(([k, n, max]) => ({name:k, points:Math.round(n), max}));
+      return {i, score:Math.max(0, parts.reduce((a, p) => a + p.points, 0)), parts};
     }).sort((a, b) => (b.score ?? -1) - (a.score ?? -1) || a.i - b.i);
+  }
+
+  // The topic to suggest: the best-ranked one with at least two confirmed sources from different sites.
+  function recommend(run){
+    const hit = rank(run.topics).find(x => x.score !== null && new Set(confirmed(run.topics[x.i]).map(siteOf)).size >= NEED_CONFIRMED);
+    return hit ? hit.i : null;
   }
 
   // How far a source can be leaned on, judged by what kind of site it is. Not a check of its content.
@@ -151,21 +310,25 @@
     ['weak', 'Social post, forum or short link', /(^|\.)(facebook|instagram|x|twitter|tiktok|reddit|quora|pinterest|medium|blogspot|wordpress|tumblr)\.com$|(^|\.)(bit\.ly|t\.co|tinyurl\.com|share\.google|goo\.gl)$/],
     ['start', 'Encyclopedia: use it to find original sources', /(^|\.)(wikipedia\.org|britannica\.com|worldhistory\.org|encyclopedia\.com)$/],
     ['book', 'Library record: read the book before citing it', /(^|\.)(openlibrary\.org|worldcat\.org|books\.google\.com|goodreads\.com)$/],
-    ['strong', 'Journal, archive, museum, university or public body', /(^|\.)(doi\.org|jstor\.org|cambridge\.org|oup\.com|nature\.com|science\.org|archive\.org|loc\.gov|unesco\.org|britishmuseum\.org|metmuseum\.org|si\.edu|nhm\.ac\.uk|bl\.uk)$|\.(edu|gov|museum|mil)$|\.(ac|edu|gov|nic)\.[a-z]{2}$/]
+    ['strong', 'Journal, archive, museum, university or public body', /(^|\.)(doi\.org|jstor\.org|cambridge\.org|oup\.com|nature\.com|science\.org|wiley\.com|springer\.com|sciencedirect\.com|tandfonline\.com|sagepub\.com|pnas\.org|plos\.org|degruyter\.com|brill\.com|persee\.fr|archive\.org|loc\.gov|unesco\.org|britishmuseum\.org|metmuseum\.org|si\.edu|nhm\.ac\.uk|bl\.uk)$|\.(edu|gov|museum|mil)$|\.(ac|edu|gov|nic)\.[a-z]{2}$/]
   ];
   const LEVEL = Object.freeze({strong:'Strong lead', book:'Read first', start:'Starting point', weak:'Weak', unrated:'Not rated'});
   function reliability(url){
     let host = '';
-    try{ const u = new URL(url); if(u.protocol === 'https:' || u.protocol === 'http:') host = u.hostname.toLowerCase(); }catch(e){ /* unrated */ }
+    try{ const u = new URL(unwrap(url)); if(u.protocol === 'https:' || u.protocol === 'http:') host = u.hostname.toLowerCase(); }catch(e){ /* unrated */ }
     const hit = host && KINDS.find(k => k[2].test(host));
     return hit ? {level:hit[0], why:hit[1]} : {level:'unrated', why:'Check who wrote it and what it is based on'};
   }
   function sources(run, library){
     const t = run.topics[run.chosen]; if(!t) return [];
     const list = [{title:'Wikipedia: ' + t.title, url:t.url}, ...t.books.map(b => ({title:[b.author, b.title, b.year].filter(Boolean).join(', '), url:b.url})),
-      ...(library || []).filter(s => s.included && s.url).slice(0, 12).map(s => ({title:clip(s.title, 160), url:s.url}))];
-    const seen = new Set();
-    return list.filter(s => !seen.has(s.url) && seen.add(s.url)).map((s, i) => ({id:'S' + (i + 1), ...s, ...reliability(s.url)}));
+      ...(library || []).filter(s => s.included && s.url).slice(0, 12).map(s => ({title:clip(s.title, 160), url:s.url})),
+      ...confirmed(t).map(l => ({title:[l.check.who, l.check.title, l.check.where, l.check.year].filter(Boolean).join(', '), url:leadUrl(l), check:l.check}))];
+    // A source keeps its number for good, so an outline that cites S5 still means the same source later.
+    t.ids = t.ids || {}; let next = Math.max(0, ...Object.values(t.ids));
+    const seen = new Set(), rated = list.filter(s => !seen.has(s.url) && seen.add(s.url)).map(s => ({id:'S' + (t.ids[s.url] || (t.ids[s.url] = ++next)), ...s, ...reliability(s.url)}));
+    const order = {strong:1, book:2, start:3, unrated:4, weak:5};
+    return rated.sort((a, b) => (a.check ? 0 : order[a.level]) - (b.check ? 0 : order[b.level]) || Number(a.id.slice(1)) - Number(b.id.slice(1)));
   }
 
   // ---- Outlines ----
@@ -207,32 +370,39 @@
     if(same) errors.push('The title is too close to an existing book, “' + same.title + '”. Choose your own.');
     o.chapters.forEach((c, i) => {
       const used = list.filter(s => c.sources.includes(s.id));
+      c.sound = used.some(s => s.level === 'strong' || s.level === 'book');
       if(!used.length) warnings.push('Chapter ' + (i + 1) + ' has no source yet.');
       else if(used.every(s => ['weak', 'start', 'unrated'].includes(s.level))) warnings.push('Chapter ' + (i + 1) + ' rests only on weak, unrated or starting-point sources.');
     });
+    if(o.chapters.length && !o.chapters.some(c => c.sound)) errors.push('Name a credible source for at least one chapter. Wikipedia alone isn’t enough.');
     return {outline:o, sources:list, errors, warnings};
   }
-  function prompt(run, library){
+  // notes: the cited notes to hand over, as lines that start with their source number.
+  function prompt(run, library, notes = []){
     const t = run.topics[run.chosen], list = sources(run, library);
     if(!t) throw Error('Choose a topic first.');
     return ['Plan an original non-fiction history book about: ' + t.title, '',
       'What was measured (nothing else is known about demand):', ...Object.entries(METRICS).map(([k, m]) => '- ' + m.label + ': ' + (isDone(t.evidence[k]) ? t.evidence[k].detail + ' [' + t.evidence[k].source + ', ' + t.evidence[k].at.slice(0, 10) + ']' : 'not measured')),
-      ...NEVER_MEASURED.map(x => '- ' + x + ': not measured'), '', 'Sources you may name, by their number only:', ...list.map(s => s.id + ' = ' + s.title + ' (' + LEVEL[s.level].toLowerCase() + ')'), '',
+      ...NEVER_MEASURED.map(x => '- ' + x + ': not measured'), '', 'Sources you may name, by their number only:', ...list.map(s => s.id + ' = ' + s.title + ' (' + (s.check ? 'record confirmed' : LEVEL[s.level].toLowerCase()) + ')'), '',
+      ...(notes.length ? ['Cited notes. Plan the chapters around these, and take no other facts for granted:', ...notes, ''] : []),
       'Rules: write an original angle, structure and title, not a copy of any book above. Do not invent facts, quotes, sources, sales or search figures. Where a chapter needs evidence that is not listed, leave its source part empty.', '',
       'Answer only in this format, with 6 to 12 chapters:', 'Title: ...', 'Subtitle: ...', 'Angle: ...', 'Chapter 1: name | what it covers | S1, S2'].join('\n');
   }
 
   // Free on-device AI, where the browser has it. No account, key or upload. Never starts a download.
-  async function askLocalAi(run, library, model){
+  async function askModel(model, text){
     if(!model || typeof model.availability !== 'function') throw Error('this browser has no built-in AI');
     const ready = await model.availability();
     if(ready !== 'available') throw Error(ready === 'unavailable' ? 'this device can’t run the browser’s built-in AI' : 'the browser’s built-in AI is not downloaded yet');
     const session = await model.create();
     try{
-      const answer = String(await session.prompt(prompt(run, library)) || '');
-      if(parseOutline(answer).chapters.length < 5) throw Error('the built-in AI’s answer was not a usable outline');
-      return answer.trim();
+      return String(await session.prompt(text) || '').trim();
     }finally{ if(typeof session.destroy === 'function') session.destroy(); }
+  }
+  async function askLocalAi(run, library, model, notes){
+    const answer = await askModel(model, prompt(run, library, notes));
+    if(parseOutline(answer).chapters.length < 5) throw Error('the built-in AI’s answer was not a usable outline');
+    return answer;
   }
 
   // ---- Approval ----
@@ -267,9 +437,18 @@
       'Rules: use only facts supported by the sources you have read. Mark anything unsupported as [needs a source]. Do not invent quotes, dates or sources. Write original text, not a paraphrase of one book.', '',
       ...o.chapters.flatMap((x, i) => ['## Chapter ' + (i + 1) + ': ' + x.name, x.about, 'Sources: ' + (x.sources.length ? x.sources.map(name).join('; ') : '[needs a source]'), ''])].join('\n');
   }
-  function trimWeeks(weeks){ return Object.fromEntries(Object.entries(weeks).sort((a, b) => b[0].localeCompare(a[0])).slice(0, MAX_WEEKS)); }
+  // current: the week being worked on, which stays even when a wrong clock saved later ones.
+  // The newest weeks stay, and so does any older week the user has worked on, because the weekly run
+  // adds a week by itself and must not push out an outline.
+  function trimWeeks(weeks, current){
+    const all = Object.entries(weeks).sort((a, b) => (b[0] === current) - (a[0] === current) || b[0].localeCompare(a[0]));
+    const older = all.slice(MAX_WEEKS).filter(([, r]) => r.outline?.text?.trim()), mine = ([, r]) => Boolean(r.outline.approval) || !['notes', 'built-in AI'].includes(r.outline.origin);
+    // Outlines the user typed or approved are kept before drafts that DAMPY made by itself.
+    const worked = [...older.filter(mine), ...older.filter(x => !mine(x))].slice(0, MAX_KEPT);
+    return Object.fromEntries([...all.slice(0, MAX_WEEKS), ...worked]);
+  }
 
-  const api = {AREAS, METRICS, NEVER_MEASURED, LEVEL, MAX_WEEKS, HOSTS:[WIKI, VIEWS, BOOKS], newRun, discoverUrl, viewMonths, measure, pending, isDone, rank, reliability, sources, blankOutline, parseOutline, checkOutline, prompt, askLocalAi, setOutline, isApproved, approve, bookPlan, writingBrief, trimWeeks, tooClose};
+  const api = {AREAS, areasFor, subjectProblem, METRICS, NEVER_MEASURED, LEVEL, MAX_WEEKS, HOSTS:[WIKI, VIEWS, BOOKS], NOTE_SOURCES, keyOfLead, leadUrl, notesTarget, newRun, unwrap, leadsFrom, figuresLeft, confirmed, recommend, askModel, stamp, discoverUrl, viewMonths, measure, pending, isDone, rank, reliability, sources, blankOutline, parseOutline, checkOutline, prompt, askLocalAi, setOutline, isApproved, approve, bookPlan, writingBrief, trimWeeks, tooClose};
   root.DampyResearch = api;
   if(typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

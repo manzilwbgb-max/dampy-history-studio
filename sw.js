@@ -13,6 +13,8 @@ const APP_FILES = [
   'vendor/dampy-royalty.js',
   'vendor/dampy-select.js',
   'vendor/dampy-research.js',
+  'vendor/dampy-bookrun.js',
+  'vendor/dampy-weekly.js',
   'vendor/dampy-publishing-ui.js',
   'vendor/chart.umd.js',
   'vendor/lucide.min.js'

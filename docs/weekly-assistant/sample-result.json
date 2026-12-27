@@ -1,0 +1,24 @@
+{
+  "format": "dampy.book-package-result",
+  "version": 1,
+  "packageId": "dampy-2027-01-04-abc123-480",
+  "outcome": "ok",
+  "draft": false,
+  "files": [
+    {
+      "role": "epub",
+      "name": "bells-of-the-invented-lake.epub",
+      "type": "application/epub+zip",
+      "bytes": 48213,
+      "sha256": "835be9623bb039259846bfa710d6a38b8a53ab30d75084bfed111bc753c522fa"
+    },
+    {
+      "role": "details",
+      "name": "store-details.txt",
+      "type": "text/plain",
+      "bytes": 912,
+      "sha256": "fc9e1855af3a9fecd9f8209d343c31e3ba6e064501533e8799a24e6a56086ff4"
+    }
+  ],
+  "problems": []
+}
