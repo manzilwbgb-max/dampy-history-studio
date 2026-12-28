@@ -556,6 +556,10 @@ adb shell am force-stop com.dampy.history
 run_offline_phase corrupt-save-arm
 adb shell am force-stop com.dampy.history
 run_offline_phase corrupt-save-check
+adb shell am force-stop com.dampy.history
+run_offline_phase picked-files
+adb shell am force-stop com.dampy.history
+run_offline_phase picked-files-reopen
 grep -h 'storage-full' "$out/storage-full-instrumentation.txt" "$out/storage-full-logcat.txt" 2>/dev/null | head -n 3 || true
 echo "PASS: Unsaved typing survived backgrounding, full storage was reported, and a damaged saved edition did not lock the library."
 if [[ "${UPGRADE_VERIFY_PHASE:-0}" == "1" ]]; then

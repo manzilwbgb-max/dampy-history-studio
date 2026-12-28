@@ -411,7 +411,11 @@
     let h = 0x811c9dc5; for(let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
     return (h >>> 0).toString(36) + '.' + text.length;
   }
-  function setOutline(run, text, origin){ run.outline = {text:String(text).slice(0, 12000), origin, approval:null}; return run; }
+  function setOutline(run, text, origin){ 
+    // Once the built-in AI drafted it, an edit keeps that on record. Only a draft made without AI, or a blank one, starts afresh.
+    const ai = origin === 'built-in AI' || !['notes', 'blank'].includes(origin) && Boolean(run.outline.ai);
+    run.outline = {text:String(text).slice(0, 12000), origin, ai, approval:null}; return run;
+  }
   const isApproved = run => Boolean(run.outline.approval && run.outline.approval.stamp === stamp(run));
   function approve(run, library, ticked, at){
     const c = checkOutline(run, library);
