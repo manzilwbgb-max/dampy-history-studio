@@ -63,7 +63,7 @@ final class PickedFilesCheck {
     private void all() throws Exception {
         js("document.querySelector('[data-tab=\"production\"]').click();"
                 + "pubAplusAssets.length=0;pubRenderAplus();pubCoverDataUrl='';"
-                + "document.getElementById('pubManuscript').value='Chapter 1: One\\n\\nInvented text.';"
+                + "document.getElementById('pubManuscript').value='Chapter 1: One\\n\\nInvented text.';document.getElementById('pubReferences').value='';"
                 + FIELDS + ".forEach(id=>{document.getElementById(id).value='';})");
         String cover = "pubPendingDraftImages===0&&pubCoverDataUrl.startsWith('data:image/jpeg;base64,')&&document.getElementById('pubCoverPreview').naturalWidth===";
 
