@@ -796,6 +796,7 @@ test('I3', 'on screen: an unsafe picture never reaches the book, the rest of the
   await pick('pubAplusUpload', [f(jpg, 'one.jpg'), f(png(14043, 9933), 'huge.png'), f(jpg, 'two.jpg'), f(Buffer.from(inSvg([])), 'drawing.svg')]); same(w.eval('pubAplusAssets.map(a => a.name)'), ['one.jpg', 'two.jpg'], 'The safe ones, in order');
   ok(/huge\.png: This picture is 14,043 × 9,933/.test(s.text('pubAplusUpload-note')) && /drawing\.svg: /.test(s.text('pubAplusUpload-note')), 'Why the others were left out: ' + s.text('pubAplusUpload-note'));
   await pick('pubCoverUpload', [f(Buffer.from(inSvg([png(9712, 9933), png(14043, 9933)])), 'map.svg')]); same(w.eval('pubCoverDataUrl'), '', 'No cover'); ok(/236 megapixels/.test(s.text('pubCoverUpload-note')), 'Said under the cover'); await pick('pubCoverUpload', [f(jpg, 'cover.jpg')]); ok(w.eval('pubCoverDataUrl').startsWith('data:'), 'A safe cover'); same(s.text('pubCoverUpload-note'), '', 'The old reason is gone');
+  for (const name of ['NotReadableError', 'NotFoundError']) { const gone = f(jpg, 'gone.jpg'), kept = w.eval('pubCoverDataUrl'); gone.arrayBuffer = async () => { throw Object.assign(Error('A browser’s own words'), { name }); }; await pick('pubCoverUpload', [gone]); same([s.text('pubCoverUpload-note'), w.eval('pubCoverDataUrl') === kept], ['Not added. gone.jpg: the file could not be read. Choose it again.', true], name); }
   w.eval('pubPlateAssets.push({name:"held", data:"x".repeat(357913900)})'); const n = w.eval('pubAplusAssets.length'); await pick('pubAplusUpload', [f(jpg, 'three.jpg')]); same(w.eval('pubAplusAssets.length'), n, 'Nothing over the total'); ok(/256 MB together/.test(s.text('pubAplusUpload-note')), 'Total said'); s.close();
 });
 test('G1', 'nothing in the app can call a paid AI: no key, no AI address, and only look-ups without a key leave the device', async () => {
@@ -1079,6 +1080,7 @@ const BREAKS = [
   { name: 'cover credit left out of the print book', test: 'C2', file: 'index.html', find: "if(p.coverCredit)images.unshift(p.coverCredit);", put: "" },
   { name: 'credit kept for another picture', test: 'C2', file: 'index.html', find: "const other=Boolean(pubCoverDataUrl)&&pubCoverDataUrl!==data;", put: "const other=false;" },
   { name: 'credit not saved', test: 'C2', file: 'index.html', find: ",\n      ['pubCoverOrigin','coverOrigin'], ['pubCoverCreator','coverCreator'], ['pubCoverLicence','coverLicence'], ['pubCoverSource','coverSource']", put: "" },
+  { name: 'a missing file in the browser’s own words', test: 'I3', file: pic, find: " || err.name === 'NotFoundError'", put: "" },
   { name: 'backup pictures not measured', test: 'I4', file: pic, find: "typeof draft === 'object' ? problem(draft) : '';", put: "false ? '' : '';" },
   { name: 'earlier backup still waiting', test: 'I4', file: pic, find: "doc.getElementById('backupCancel')?.click();", put: "" },
   { name: 'older app’s pictures not measured', test: 'I4', file: 'index.html', find: "const bad=DampyPictures.problem(found.pkg);if(bad)throw new R.RestoreError(bad);", put: "" },

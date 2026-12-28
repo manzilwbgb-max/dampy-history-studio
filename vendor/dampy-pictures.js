@@ -205,7 +205,7 @@
             if(x.from && !FIELDS[field.id]) throw Error('A+ pictures have to be JPG or PNG files.');
             if((total += x.file.size) > LIMITS.MAX_TOTAL){ total -= x.file.size; throw Error('The pictures for one book can be ' + LIMITS.MAX_TOTAL / MB + ' MB together. Remove some first.'); }
             good.push(x.file); if(x.from) made.push(x);
-          }catch(err){ bad.push(file.name + ': ' + (err instanceof RangeError ? 'this device has too little memory to check it.' : err.name === 'NotReadableError' ? 'the file could not be read. Choose it again.' : err.message)); }
+          }catch(err){ bad.push(file.name + ': ' + (err instanceof RangeError ? 'this device has too little memory to check it.' : err.name === 'NotReadableError' || err.name === 'NotFoundError' ? 'the file could not be read. Choose it again.' : err.message)); }
         }
         // The page's own listeners read field.files at once, so the checked list only stands in for that moment.
         const old = Object.getOwnPropertyDescriptor(field, 'files');
