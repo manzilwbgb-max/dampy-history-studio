@@ -1,0 +1,116 @@
+{
+  "format": "dampy.book-package",
+  "version": 2,
+  "createdAt": "2027-01-09T10:00:00.000Z",
+  "id": "dampy-2027-01-04-abc123-480",
+  "status": "ready",
+  "manuscript": {
+    "sha256": "2f0c4faf16a97087d20820f1fa00f609c57fda4b93b63c65f7b9198812f0fcfd",
+    "covers": "dampy.manuscript/2"
+  },
+  "book": {
+    "title": "Bells of the Invented Lake",
+    "subtitle": "A made-up history for testing",
+    "outlineOrigins": [
+      {
+        "kind": "rules",
+        "tool": "",
+        "parts": []
+      }
+    ],
+    "author": "A. Writer",
+    "language": "en",
+    "topic": "Invented ferries",
+    "description": "A made-up description for testing.\n\nInside:\n• The first bell\n• The quiet winter",
+    "keywords": [
+      "invented ferries",
+      "harbour bells"
+    ],
+    "subjects": [
+      "History"
+    ]
+  },
+  "approval": {
+    "outlineApprovedAt": "2027-01-05T08:30:00.000Z",
+    "searchWordsChecked": true
+  },
+  "disclosure": {
+    "aiGeneratedText": "yes",
+    "rule": {
+      "text": "KDP requires AI-generated text to be disclosed, even after it was edited.",
+      "givenBy": "the project owner",
+      "givenOn": "2026-12-27"
+    }
+  },
+  "chapters": [
+    {
+      "number": 1,
+      "title": "The first bell",
+      "summary": "How the invented harbour got its bell",
+      "text": "The harbour was small and the water was still.\n\nNobody on the shore had heard a bell before.",
+      "status": "done",
+      "toCheck": 0,
+      "origins": [
+        {
+          "kind": "author",
+          "tool": "",
+          "parts": []
+        }
+      ],
+      "sources": [
+        "src-1",
+        "src-2"
+      ]
+    },
+    {
+      "number": 2,
+      "title": "The quiet winter",
+      "summary": "Why the invented ferries stopped",
+      "text": "Ice closed the lake early that year.\n\nThe ferries waited for spring.",
+      "status": "done",
+      "toCheck": 0,
+      "origins": [
+        {
+          "kind": "ai",
+          "tool": "built-in",
+          "parts": [
+            {
+              "name": "opening",
+              "edited": true
+            },
+            {
+              "name": "middle",
+              "edited": false
+            },
+            {
+              "name": "closing",
+              "edited": false
+            }
+          ]
+        },
+        {
+          "kind": "author",
+          "tool": "",
+          "parts": []
+        }
+      ],
+      "sources": [
+        "src-2"
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "src-1",
+      "title": "B. Scholar, A made-up study of bells, 2024",
+      "url": "https://example.edu/made-up-study",
+      "recordConfirmed": true
+    },
+    {
+      "id": "src-2",
+      "title": "Invented Museum, Ferries",
+      "url": "https://museum.example.edu/ferries",
+      "recordConfirmed": true
+    }
+  ]
+}

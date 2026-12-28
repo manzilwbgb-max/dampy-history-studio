@@ -247,6 +247,12 @@ adb shell am force-stop com.dampy.history
 run_offline_phase corrupt-save-arm
 adb shell am force-stop com.dampy.history
 run_offline_phase corrupt-save-check
+# The full-storage phase can leave its 5 MB filler behind: the app is stopped before the removal is on disk.
+# These checks need an app that can save, so they start from cleared app data.
+adb shell pm clear com.dampy.history
+run_offline_phase picked-files
+adb shell am force-stop com.dampy.history
+run_offline_phase picked-files-reopen
 grep -h 'storage-full' "$out/storage-full-instrumentation.txt" "$out/storage-full-logcat.txt" 2>/dev/null | head -n 3 || true
 echo "PASS: Unsaved typing survived backgrounding, full storage was reported, and a damaged saved edition did not lock the library."
 if [[ "${UPGRADE_VERIFY_PHASE:-0}" == "1" ]]; then

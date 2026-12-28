@@ -1,5 +1,5 @@
 // Offline cache for the DAMPY web app. Bump CACHE when the app files change.
-const CACHE = 'dampy-history-shell-v2';
+const CACHE = 'dampy-history-shell-v5';
 const APP_FILES = [
   './',
   'index.html',
@@ -9,6 +9,19 @@ const APP_FILES = [
   'icon-192.png',
   'icon-512.png',
   'vendor/tailwind.css',
+  'vendor/dampy-publishing.css',
+  'vendor/dampy-royalty.js',
+  'vendor/dampy-select.js',
+  'vendor/dampy-research.js',
+  'vendor/dampy-bookrun.js',
+  'vendor/dampy-weekly.js',
+  'vendor/dampy-pictures.js',
+  'vendor/dampy-publishing-ui.js',
+  'vendor/dampy-legacy-restore.js',
+  'vendor/dampy-production-pdf.js',
+  'vendor/dampy-print-font.js',
+  'vendor/fontkit.umd.min.js',
+  'vendor/pdf-lib.min.js',
   'vendor/chart.umd.js',
   'vendor/lucide.min.js'
 ];

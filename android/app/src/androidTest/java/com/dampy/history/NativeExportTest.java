@@ -88,6 +88,10 @@ public class NativeExportTest {
                 checkAplusDraft(screen,dev,"aplus-reopen".equals(phase));
                 return;
             }
+            if ("picked-files".equals(phase) || "picked-files-reopen".equals(phase)) {
+                PickedFilesCheck.run(screen, dev, "picked-files-reopen".equals(phase));
+                return;
+            }
             // Each phase starts in a new process with the same app data.
             if ("reopen".equals(phase)) {
                 checkColdReopen(screen, dev);
@@ -326,7 +330,7 @@ public class NativeExportTest {
                 dev.wait(Until.hasObject(By.text("Studio")), 15_000));
     }
 
-    private static String tapWebElementById(ActivityScenario<MainActivity> screen, UiDevice dev, String elementId) throws Exception {
+    static String tapWebElementById(ActivityScenario<MainActivity> screen, UiDevice dev, String elementId) throws Exception {
         eval(screen, "(() => { const el = document.getElementById('" + elementId + "'); if (!el) return false; el.scrollIntoView({behavior:'instant', block:'center'}); return true; })()");
         long settleUntil = SystemClock.elapsedRealtime() + 5_000;
         org.json.JSONObject obj = null;
@@ -453,7 +457,14 @@ public class NativeExportTest {
                 dev.wait(Until.hasObject(By.pkg("com.dampy.history")), 15_000));
         dev.waitForIdle();
 
-        waitForJs(screen, "pubPendingDraftImages===0 && typeof pubCoverDataUrl==='string' && pubCoverDataUrl.startsWith('data:image/jpeg;base64,')");
+        long coverDeadline = SystemClock.elapsedRealtime() + 45_000;
+        while (!"true".equals(eval(screen, "pubPendingDraftImages===0 && typeof pubCoverDataUrl==='string' && pubCoverDataUrl.startsWith('data:image/jpeg;base64,')"))) {
+            if (SystemClock.elapsedRealtime() >= coverDeadline) {
+                String diag = eval(screen, "JSON.stringify({pending:pubPendingDraftImages,coverPrefix:String(pubCoverDataUrl||'').slice(0,32),coverLen:String(pubCoverDataUrl||'').length,filesLen:(document.getElementById('pubCoverUpload')?.files||[]).length,toast:document.getElementById('toast')?.textContent||'',active:document.activeElement?.id||document.activeElement?.tagName||''})");
+                throw new AssertionError("Timed out waiting for picked cover JPEG decode: " + diag);
+            }
+            SystemClock.sleep(250);
+        }
         waitForJs(screen, "(() => { const im=document.getElementById('pubCoverPreview'); return Boolean(im && !im.classList.contains('hidden') && im.complete && im.naturalWidth>=100 && im.naturalHeight>=100); })()");
         eval(screen, "(() => {"
                 + "window.__pickerQaResult='pending';"
@@ -1094,7 +1105,7 @@ public class NativeExportTest {
         dev.waitForIdle();
     }
 
-    private static boolean tapFresh(UiDevice dev,long timeout,BySelector... candidates){
+    static boolean tapFresh(UiDevice dev,long timeout,BySelector... candidates){
         long stop=SystemClock.elapsedRealtime()+timeout;
         do {
             for(BySelector selector:candidates){
@@ -1128,7 +1139,7 @@ public class NativeExportTest {
         throw new AssertionError("Android destination did not confirm completed export "+expected);
     }
 
-    private static void awaitEditor(ActivityScenario<MainActivity> screen) throws Exception {
+    static void awaitEditor(ActivityScenario<MainActivity> screen) throws Exception {
         long deadline = SystemClock.elapsedRealtime() + 45_000;
         boolean ready = false;
         do {
@@ -1139,7 +1150,7 @@ public class NativeExportTest {
         assertTrue("Bundled production WebView did not become ready", ready);
     }
 
-    private static String eval(ActivityScenario<MainActivity> screen,String js) throws Exception {
+    static String eval(ActivityScenario<MainActivity> screen,String js) throws Exception {
         CountDownLatch latch=new CountDownLatch(1);
         AtomicReference<String> result=new AtomicReference<>();
         screen.onActivity(activity -> {
