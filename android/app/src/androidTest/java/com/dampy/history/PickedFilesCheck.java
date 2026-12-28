@@ -127,7 +127,9 @@ final class PickedFilesCheck {
         js(FIELDS + ".forEach(id=>{document.getElementById(id).value='';});pubAplusAssets.length=0;"
                 + "const d=new DataTransfer();d.items.add(new File([window.__backup],'backup.json',{type:'application/json'}));const f=document.getElementById('backupImport');f.files=d.files;f.dispatchEvent(new Event('change',{bubbles:true}))");
         await("the backup to restore", "!document.getElementById('backupReview').classList.contains('hidden')");
-        js("window.__old=true;document.getElementById('backupApply').click()");
+        js("window.__old=true;window.__err=[];const st=dampyDraftStore;dampyDraftStore=(m,k,v)=>st(m,k,v).catch(e=>{window.__err.push('store '+m+' '+k+' '+e.name+' '+e.message);throw e;});"
+                + "const si=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){try{return si.call(this,k,v);}catch(e){window.__err.push('setItem '+k+' '+String(v).length+' '+e.name);throw e;}};"
+                + "window.__sizes=Object.keys(localStorage).map(k=>k+':'+localStorage.getItem(k).length).join(' ');document.getElementById('backupApply').click()");
         await("the restored cover, credit and 12 A+ pictures", "!window.__old&&document.readyState==='complete'&&typeof pubAplusAssets==='object'&&!document.getElementById('pubSaveInputs').disabled&&pubCoverDataUrl.startsWith('data:image/jpeg;base64,')&&" + CREDIT_IS + "&&" + TWELVE);
         pass("an oversized backup changed nothing, and a good one brought back the cover, its credit and 12 A+ pictures");
     }
@@ -176,7 +178,7 @@ final class PickedFilesCheck {
     /** What the page holds, so that a failure says why. No picture or book text. */
     private static final String PAGE = "(()=>{const t=id=>(document.getElementById(id)||{textContent:''}).textContent.slice(0,300);try{return JSON.stringify({pending:pubPendingDraftImages,"
             + "cover:pubCoverDataUrl.slice(0,23)+pubCoverDataUrl.length,width:document.getElementById('pubCoverPreview').naturalWidth,aplus:pubAplusAssets.length,plates:pubPlateAssets.length,"
-            + "note:t('pubCoverUpload-note'),plateNote:t('pubPlateUpload-note'),aplusNote:t('pubAplusUpload-note'),toast:t('toast'),status:t('pubStatus'),backup:t('backupStatus')});}catch(e){return String(e);}})()";
+            + "note:t('pubCoverUpload-note'),plateNote:t('pubPlateUpload-note'),aplusNote:t('pubAplusUpload-note'),toast:t('toast'),status:t('pubStatus'),backup:t('backupStatus'),err:window.__err,sizes:window.__sizes});}catch(e){return String(e);}})()";
 
     private static void pass(String what) { Log.i("DampyQA", "PASS: " + what + "."); }
 }
