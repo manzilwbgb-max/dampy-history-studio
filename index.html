@@ -29,6 +29,7 @@
   <script src="vendor/dampy-research.js" defer></script>
   <script src="vendor/dampy-bookrun.js" defer></script>
   <script src="vendor/dampy-weekly.js" defer></script>
+  <script src="vendor/dampy-pictures.js" defer></script>
   <script src="vendor/dampy-publishing-ui.js" defer></script>
   <style>
     :root {
@@ -2066,7 +2067,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
           document.getElementById('launch-'+i+'-store').href='https://'+launchStoreHost(market.value)+'/s?i=digital-text&k='+q;
         }
         drafts[market.value]=latest;drafts.market=market.value;
-        try{localStorage.setItem(key,JSON.stringify(drafts));}catch(e){}
+        try{localStorage.setItem(key,JSON.stringify(drafts));}catch(e){stateSaveBlocked(true);}
         const scored=launchAssess(latest), rec=document.getElementById('launchRecommendation');
         if(!scored.length)rec.textContent='No recommendation yet. Enter both observations, their date within 30 days, and your ratings. Topics with no demand signal are not ranked.';
         else{
@@ -2270,7 +2271,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         `Cover Finish: ${p.finish}`,
         `Page Count: ${p.pages} pages (${plates} illustration placeholders (not generated image files))`,
         `KDP Select 90-Day Exclusivity: ${p.kdpSelect ? 'YES - Enroll in Kindle Unlimited' : 'NO'}`,
-        `KDP AI-Generated Content Disclosure: ${p.aiDisclosure ? 'Reminder enabled. Declare only the AI-generated text, images, or translations actually used. KDP does not require disclosure of AI-assisted content.' : 'Pending'}`,
+        `KDP AI-Generated Content Disclosure: ${p.aiDisclosure ? 'Reminder enabled. Declare only the AI-generated text, images, or translations actually used. AI-generated text has to be disclosed even after you edited it. KDP does not require disclosure of AI-assisted content.' : 'Pending'} ${DampyPublishing.aiNote()}`.trim(),
         '',
         '--- 7 AMAZON KDP BACKEND KEYWORDS ---',
         ...p.keywords.map((k, i) => `${i + 1}. ${k}`),
@@ -2306,7 +2307,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         'Step 1: Open https://kdp.amazon.com and click "+ Create" -> Kindle eBook.',
         'Step 2: Paste Title, Subtitle, Author ("Dampy"), 7 Keywords, and 3 Categories from 01_KDP_Metadata_Keywords_Categories.txt.',
         'Step 3: Paste the HTML description from 02_Amazon_Book_Description_HTML.html into the Book Description box.',
-        'Step 4: In KDP, answer separately for AI-generated text, images, and translations as applicable. AI-assisted content does not require disclosure.',
+        `Step 4: In KDP, answer separately for AI-generated text, images, and translations as applicable. AI-generated text has to be disclosed even after you edited it. AI-assisted content does not require disclosure. ${DampyPublishing.aiNote()}`.trim(),
         'Step 5: The included Markdown file is a planning outline, not a finished manuscript or EPUB. Write, fact-check, cite and format the complete book; create a compliant full-wrap print cover and ebook cover separately before uploading.',
         'Step 6: Review current KDP Select terms and marketplace-specific royalty eligibility before enrolling or setting a price.',
         'Step 7: Use the pricing CSV as a scenario estimate only. Confirm current trim, page-count, ink, paper, printing cost and minimum list price in the KDP Print Cost Calculator.',
@@ -2340,7 +2341,11 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       return {date:new Date(days*86400000).toISOString().slice(0,10),index:Math.floor(days/7)};
     }
 
-    async function dampyStartWeeklyResearch(){
+    // Two open windows take turns, so the second one finds the first one's saved answer instead of asking again.
+    function dampyStartWeeklyResearch(){
+      return navigator.locks?.request?navigator.locks.request('dampy-weekly-catalogue',{},dampyRunWeeklyResearch):dampyRunWeeklyResearch();
+    }
+    async function dampyRunWeeklyResearch(){
       const week=dampyWeekStamp(),key='dampy_weekly_catalogue_v2';
       const note=document.getElementById('dampyAutoWeekStatus'),input=document.getElementById('liveBookSearchInput');
       const leads=['Dholavira water engineering','Derinkuyu underground cities','ancient Mediterranean shipwrecks','Nabta Playa archaeology','Roman water engineering','ancient Red Sea trade'];
@@ -2368,7 +2373,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       note.textContent=completed?'Week of '+week.date+' · '+topic+' · '+result:'Could not complete the weekly catalogue check. It will retry on the next app launch.';
       if(completed){
         cached={week:week.date,topic,message:result,records:outcome.records||[]};
-        try{localStorage.setItem(key,JSON.stringify(cached));}catch(e){}
+        try{localStorage.setItem(key,JSON.stringify(cached));}catch(e){note.textContent+=' This device could not save the result, so it is looked up again next time.';}
       }
     }
 

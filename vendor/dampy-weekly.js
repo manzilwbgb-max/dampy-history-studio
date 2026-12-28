@@ -8,7 +8,7 @@
 (function(root){
   'use strict';
   const Q = root.DampyResearch || (typeof require === 'function' ? require('./dampy-research.js') : null);
-  const RETRY = 3600000, SOON = 60000, LEASE = 90000, PACKAGE = 'dampy.book-package', RESULT = 'dampy.book-package-result', VERSION = 1;
+  const RETRY = 3600000, SOON = 60000, LEASE = 90000, PACKAGE = 'dampy.book-package', RESULT = 'dampy.book-package-result', VERSION = 2, SNAPSHOT = 'dampy.manuscript/2';
   const clip = (v, n) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
   const plain = s => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const day = iso => String(iso || '').slice(0, 10);
@@ -38,7 +38,7 @@
   function report(outcome, week, r, extra = {}){
     const wait = {off:null, clock:null, done:null, finished:null, empty:RETRY, time:SOON, busy:LEASE, changed:SOON, offline:RETRY, waiting:RETRY, quota:RETRY, storage:RETRY, failed:RETRY}[outcome];
     const t = r?.topics[r.chosen];
-    return {v:VERSION, week, outcome, message:OUTCOMES[outcome], retryAfterMs:extra.retryAfterMs ?? wait,
+    return {v:1, week, outcome, message:OUTCOMES[outcome], retryAfterMs:extra.retryAfterMs ?? wait,
       // Only the person can do these, so a background run stops in front of them.
       needsPerson:!r || !r.topics.length || outcome === 'off' ? null : !t ? 'choose-topic' : !r.outline.text.trim() ? 'write-outline' : !Q.isApproved(r) ? 'approve-outline' : null,
       topics:r ? r.topics.length : 0, topic:t ? t.title : null, notes:t ? usable(t).length : 0, stepsLeft:r ? Q.pending(r) : null};
@@ -231,7 +231,7 @@
     const planned = ok && r.planned && plain(now.planTitle) === plain(r.planned.title) && plain(r.planned.title) === plain(Q.parseOutline(r.outline.text).title);
     add('plan', 'Load the Book plan', !ok ? 'wait' : planned ? 'done' : 'you', !ok ? 'Needs the approved outline.' : planned ? 'The Book plan holds this book.' : 'Replaces the Book plan. Undo brings the earlier one back.');
     const b = now.book || {state:'none'};
-    add('write', 'Write the chapters', !ok ? 'wait' : b.state === 'done' ? 'done' : 'you', !ok ? 'Needs the approved outline.' : b.state === 'none' ? 'Set up the chapters first.' : b.state === 'stale' ? 'The outline changed since the chapters were set up.' : b.state === 'done' ? b.total + ' chapters written and checked.' : b.problem || (b.total - b.left) + ' of ' + b.total + ' chapters ready.' + (now.ai === 'available' ? '' : ' Waiting for your text, because no built-in AI is ready.'));
+    add('write', 'Write the chapters', !ok ? 'wait' : b.state === 'done' ? 'done' : 'you', !ok ? 'Needs the approved outline.' : b.state === 'none' ? 'Set up the chapters first.' : b.state === 'stale' ? 'The outline changed since the chapters were set up.' : b.state === 'done' ? b.total + ' chapters written and checked.' : b.problem || (b.total - b.left) + ' of ' + b.total + ' chapters ready.' + (b.left ? '' : ' Say where the outline came from.') + (now.ai === 'available' ? '' : ' Waiting for your text, because no built-in AI is ready.'));
     add('money', 'Look at the royalties', !planned ? 'wait' : (now.sales || []).some(s => s.value) ? 'done' : 'you', !planned ? 'Needs the Book plan.' : (now.sales || []).some(s => s.value) ? 'Estimate: ' + now.sales.filter(s => s.value).map(s => s.label + ' ' + s.value).join(', ') : 'Type a price to see an estimate.');
     add('kindle', 'Make the Kindle and print files', !planned || b.state !== 'done' ? 'wait' : 'you', !planned || b.state !== 'done' ? 'Needs the Book plan and the finished chapters.' : now.manuscript ? 'The text is in Production. Add the cover, then make the files there.' : 'Put the chapters in Production first.');
     const locked = now.wide || [];
@@ -241,29 +241,61 @@
 
   // ==================== The book package for other tools ====================
   // One JSON file that holds everything a packager needs and nothing private beyond the book itself.
-  function toPackage({run, library, book, plan, words, language, createdAt}){
+  // Version 2 ties it to the exact manuscript: a SHA-256 over the titles, the order, the text and the origins.
+  // Each item is written as its length in UTF-8 bytes, a colon, the bytes and a comma (a netstring).
+  const whole = s => String(s ?? '').replace(/\r\n?/g, '\n').replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '\uFFFD');
+  function snapshot(x){
+    const from = list => [list.length, ...list.flatMap(o => [o.kind, o.tool, o.parts.length, ...o.parts.flatMap(p => [p.name, p.edited ? 'edited' : 'as written'])])];
+    const enc = new TextEncoder(), out = [];
+    for(const v of [SNAPSHOT, x.book.title, x.book.subtitle, ...from(x.book.outlineOrigins), x.chapters.length, ...x.chapters.flatMap(c => [c.number, c.title, c.text, ...from(c.origins)])]){ const b = enc.encode(String(v)); out.push(enc.encode(b.length + ':'), b, enc.encode(',')); }
+    const all = new Uint8Array(out.reduce((n, b) => n + b.length, 0)); let at = 0; for(const b of out){ all.set(b, at); at += b.length; }
+    return all;
+  }
+  async function sha256(bytes){
+    if(!root.crypto?.subtle) throw Error('This device can’t make a SHA-256 here');
+    return [...new Uint8Array(await root.crypto.subtle.digest('SHA-256', bytes))].map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  // Why a chapter can't be part of a finished book, or ''.
+  const unready = c => c.status !== 'done' ? 'isn’t finished' : !str(c.text) || !c.text.trim() ? 'is empty' : c.toCheck !== 0 ? 'has items left to check' : !Array.isArray(c.origins) || !c.origins.length || c.origins.some(o => o?.kind === 'unconfirmed') ? 'has text of unconfirmed origin' : '';
+  const aiText = lists => { const all = lists.flat(), has = k => all.some(o => o?.kind === k); return has('ai') ? 'yes' : has('unconfirmed') ? 'unknown' : 'none-recorded'; };
+  // book: a copy of the chapters with their origins. Everything is copied before the first wait, so typing
+  // during it can't slip into the file.
+  async function toPackage({run, library, book, plan, words, language, createdAt, rule}){
     if(!run || !Q.isApproved(run)) throw Error('Approve the outline first. No package was made.');
     const urls = new Map(), chapters = book.chapters.map((c, i) => {
-      const text = c.text || c.parts.map(p => p.text).filter(Boolean).join('\n\n');
-      return {number:i + 1, title:c.name, summary:c.about, text, status:c.status, writtenBy:text ? c.origin === 'built-in AI' ? 'ai' : 'author' : 'nobody', toCheck:c.toCheck,
+      const text = whole(c.text || c.parts.map(p => p.text).filter(Boolean).join('\n\n'));
+      return {number:i + 1, title:whole(c.name), summary:whole(c.about), text, status:c.status, toCheck:c.toCheck, origins:JSON.parse(JSON.stringify(c.origins)),
         sources:c.sources.map(s => { if(!urls.has(s.url)) urls.set(s.url, {id:'src-' + (urls.size + 1), title:s.title, url:s.url, recordConfirmed:s.confirmed === true}); return urls.get(s.url).id; })};
     });
-    const out = {format:PACKAGE, version:VERSION, createdAt, id:'dampy-' + run.week + '-' + Q.stamp(run).replace(/\W/g, '-'), status:chapters.every(c => c.status === 'done' && !c.toCheck) ? 'ready' : 'draft',
-      book:{title:book.title, subtitle:book.subtitle, author:clip(plan.author, 200), language:clip(language, 12), topic:book.topic, description:words.use ? words.description : '', keywords:words.use ? words.keywords : [], subjects:words.use ? words.categories : []},
-      approval:{outlineApprovedAt:run.outline.approval.at, searchWordsChecked:words.use}, chapters, sources:[...urls.values()]};
-    const bad = checkPackage(out); if(bad.length) throw Error('The package would not be valid: ' + bad[0]);
+    const out = {format:PACKAGE, version:VERSION, createdAt, id:'dampy-' + run.week + '-' + Q.stamp(run).replace(/\W/g, '-'), status:chapters.every(c => !unready(c)) && !book.outlineOrigins.some(o => o.kind === 'unconfirmed') ? 'ready' : 'draft', manuscript:{sha256:'', covers:SNAPSHOT},
+      book:{title:whole(book.title), subtitle:whole(book.subtitle), outlineOrigins:JSON.parse(JSON.stringify(book.outlineOrigins)), author:clip(plan.author, 200), language:clip(language, 12), topic:book.topic, description:words.use ? words.description : '', keywords:words.use ? words.keywords : [], subjects:words.use ? words.categories : []},
+      approval:{outlineApprovedAt:run.outline.approval.at, searchWordsChecked:words.use}, disclosure:{aiGeneratedText:aiText([book.outlineOrigins, ...chapters.map(c => c.origins)]), rule}, chapters, sources:[...urls.values()]};
+    try{ out.manuscript.sha256 = await sha256(snapshot(out)); }catch(e){ throw Error('No package was made, because it can’t be tied to this exact text: ' + e.message + '.'); }
+    const bad = await checkPackage(out); if(bad.length) throw Error('The package would not be valid: ' + bad[0]);
     return out;
   }
   const str = v => typeof v === 'string', texts = v => Array.isArray(v) && v.every(str);
-  // Problems that stop a reader, in words. Fields it doesn't know are allowed, so version 1 can grow.
-  function checkPackage(x){
+  const KINDS = Object.freeze(['ai', 'author', 'other', 'rules', 'unconfirmed']), PLACES = Object.freeze(['opening', 'middle', 'closing', 'elsewhere']);
+  const goodOrigins = v => Array.isArray(v) && v.every(o => isObj(o) && KINDS.includes(o.kind) && (o.kind === 'ai' ? ['built-in', 'other'] : ['']).includes(o.tool) && Array.isArray(o.parts) && o.parts.every(p => isObj(p) && PLACES.includes(p.name) && typeof p.edited === 'boolean')) && new Set(v.map(o => o.kind + o.tool)).size === v.length;
+  // Problems that stop a reader, in words. It answers a promise, because the SHA-256 is worked out again from
+  // the content. Fields it doesn't know are allowed, so version 2 can grow.
+  async function checkPackage(x){
+    const bad = packageProblems(x); if(bad.length) return bad;
+    try{ return await sha256(snapshot(x)) === x.manuscript.sha256 ? [] : ['The text, a title, the order or an origin is not what the SHA-256 was made from.']; }
+    catch(e){ return ['The manuscript could not be checked: ' + e.message + '.']; }
+  }
+  function packageProblems(x){
     const bad = []; if(!isObj(x) || x.format !== PACKAGE) return ['This is not a DAMPY book package.'];
+    if(x.version === 1) return ['This package is version 1, which doesn’t say where the text came from or which exact text it holds. Make it again in DAMPY.'];
     if(x.version !== VERSION) return ['This package is version ' + clip(x.version, 10) + ', and only version ' + VERSION + ' can be read.'];
     if(!str(x.id) || !/^[\w.-]{3,120}$/.test(x.id)) bad.push('id is missing or has other characters than letters, digits, dot, dash and underscore.');
     if(!['draft', 'ready'].includes(x.status)) bad.push('status must be draft or ready.');
     if(!str(x.createdAt) || !Number.isFinite(Date.parse(x.createdAt))) bad.push('createdAt must be a date.');
     const b = x.book; if(!isObj(b)) bad.push('book is missing.');
     else{ if(!str(b.title) || !b.title.trim()) bad.push('book.title is empty.'); for(const k of ['subtitle', 'author', 'language', 'topic', 'description']) if(!str(b[k])) bad.push('book.' + k + ' must be text.'); for(const k of ['keywords', 'subjects']) if(!texts(b[k])) bad.push('book.' + k + ' must be a list of texts.'); }
+    if(!isObj(x.manuscript) || x.manuscript.covers !== SNAPSHOT || !/^[0-9a-f]{64}$/.test(x.manuscript.sha256 || '')) bad.push('manuscript needs a SHA-256 over “' + SNAPSHOT + '”.');
+    if(isObj(b) && (!goodOrigins(b.outlineOrigins) || !b.outlineOrigins.length)) bad.push('book.outlineOrigins must say where the titles came from.');
+    else if(x.status === 'ready' && isObj(b) && b.outlineOrigins.some(o => o.kind === 'unconfirmed')) bad.push('The outline’s origin is unconfirmed, so the package can’t be ready.');
     if(!isObj(x.approval) || !Number.isFinite(Date.parse(x.approval.outlineApprovedAt))) bad.push('approval.outlineApprovedAt is missing: only an approved book can be packaged.');
     const ids = new Set(); if(!Array.isArray(x.sources)) bad.push('sources must be a list.');
     else x.sources.forEach((s, i) => { if(!isObj(s) || !str(s.id) || ids.has(s.id)) bad.push('sources[' + i + '] needs its own id.'); else ids.add(s.id); if(!str(s?.title) || !/^https:\/\//.test(s?.url || '') || typeof s?.recordConfirmed !== 'boolean') bad.push('sources[' + i + '] needs a title, an https address and recordConfirmed.'); });
@@ -271,12 +303,15 @@
     else x.chapters.forEach((c, i) => {
       const at = 'chapters[' + i + ']'; if(!isObj(c)) return bad.push(at + ' is not a chapter.');
       if(c.number !== i + 1) bad.push(at + '.number must be ' + (i + 1) + '.'); if(!str(c.title) || !c.title.trim() || !str(c.text) || !str(c.summary)) bad.push(at + ' needs a title, a summary and text.');
-      if(!['ai', 'author', 'nobody'].includes(c.writtenBy)) bad.push(at + '.writtenBy must be ai, author or nobody.');
+      if(!STATES.includes(c.status)) bad.push(at + '.status must be one of ' + STATES.join(', ') + '.'); if(!Number.isInteger(c.toCheck) || c.toCheck < 0) bad.push(at + '.toCheck must be a whole number.');
+      if(!goodOrigins(c.origins) || Boolean(c.origins.length) !== Boolean(str(c.text) && c.text.trim())) bad.push(at + '.origins must list where its text came from.');
       if(!texts(c.sources) || c.sources.some(s => !ids.has(s))) bad.push(at + ' names a source that is not in sources.');
-      if(x.status === 'ready' && (!str(c.text) || !c.text.trim() || c.toCheck !== 0)) bad.push(at + ' isn’t finished, so the package can’t be ready.');
+      else if(x.status === 'ready' && unready(c)) bad.push(at + ' ' + unready(c) + ', so the package can’t be ready.');
     });
+    if(!bad.length && x.disclosure?.aiGeneratedText !== aiText([b.outlineOrigins, ...x.chapters.map(c => c.origins)])) bad.push('disclosure.aiGeneratedText doesn’t follow from the origins.');
     return bad;
   }
+  const STATES = Object.freeze(['done', 'partial', 'open', 'todo', 'notes', 'source']);
   // What a packager answers. It lists files and problems, and has no field for an upload, because it must not make one.
   const ROLES = Object.freeze(['epub', 'cover', 'print-interior', 'print-cover', 'details', 'other']);
   function checkResult(x, pack){
@@ -285,6 +320,7 @@
     const bad = [], names = new Set();
     if(!['ok', 'failed'].includes(x.outcome)) bad.push('outcome must be ok or failed.');
     if(!str(x.packageId) || pack && x.packageId !== pack.id) bad.push('packageId is not the package that was sent.');
+    if(!/^[0-9a-f]{64}$/.test(x.manuscriptSha256 || '') || pack && x.manuscriptSha256 !== pack.manuscript?.sha256) bad.push('manuscriptSha256 is not the manuscript that was sent, so these files hold another text.');
     if(!texts(x.problems)) bad.push('problems must be a list of texts.'); else if(x.outcome === 'failed' && !x.problems.length) bad.push('A failed result has to say why.');
     if(!Array.isArray(x.files)) bad.push('files must be a list.');
     else{ x.files.forEach((f, i) => { if(!isObj(f) || !ROLES.includes(f.role) || !str(f.name) || !/^[^\\/:*?"<>|]{1,150}$/.test(f.name) || /^\.+$/.test(f.name) || names.has(f.name) || !str(f.type) || !Number.isInteger(f.bytes) || f.bytes < 1 || !/^[0-9a-f]{64}$/.test(f.sha256 || '')) bad.push('files[' + i + '] needs a role, its own plain file name, a type, its size and a SHA-256.'); else names.add(f.name); });
@@ -292,7 +328,7 @@
     return bad;
   }
 
-  const api = {RETRY, LEASE, OUTCOMES, due, report, lease, readArticle, usable, rest, notes, noteLines, draftOutline, chapterNotes, seo, seoNow, cleanSeo, seoProblems, aiState, AI_TEXT, figures, steps, PACKAGE, RESULT, VERSION, toPackage, checkPackage, checkResult};
+  const api = {RETRY, LEASE, OUTCOMES, due, report, lease, readArticle, usable, rest, notes, noteLines, draftOutline, chapterNotes, seo, seoNow, cleanSeo, seoProblems, aiState, AI_TEXT, figures, steps, PACKAGE, RESULT, VERSION, SNAPSHOT, snapshot, toPackage, checkPackage, checkResult};
   root.DampyWeekly = api;
   if(typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -363,7 +363,7 @@
   function details(r){
     const p = state.pkg, w = r.wide;
     return {title:p.title, subtitle:p.subtitle, author:p.author, description:$('pubStoryDescription').value.trim() || String(p.description || '').trim(), categories:p.categories.filter(Boolean),
-      language:w.language || '', publisher:w.publisher || '', date:w.date || '', isbn:w.isbn || '', printIsbn:w.printIsbn || '', series:w.series || '', seriesNo:w.seriesNo || '', price:w.price || '', territories:w.territories || '', drm:w.drm || '', aiGenerated:w.ai === 'yes', bookId:w.bookId || ''};
+      language:w.language || '', publisher:w.publisher || '', date:w.date || '', isbn:w.isbn || '', printIsbn:w.printIsbn || '', series:w.series || '', seriesNo:w.seriesNo || '', price:w.price || '', territories:w.territories || '', drm:w.drm || '', aiGenerated:w.ai === 'yes' || aiRecorded(), aiRecorded:aiRecorded(), bookId:w.bookId || ''};
   }
   const plateSizes = plates => plates.map(a => { const s = Math.min(1, 1280 / Math.max(a.width, a.height)); return {width:Math.round(a.width * s), height:Math.round(a.height * s)}; });
   function wideForm(){
@@ -376,7 +376,7 @@
         put1('eBook ISBN', 'isbn', 'Optional. It can’t be the print ISBN.'), put1('Print ISBN', 'printIsbn', 'Optional, only to check the two differ.'), put1('Series', 'series'), put1('Number in the series', 'seriesNo'),
         put1('Price and currency', 'price'), put1('Territories you hold rights for', 'territories'),
         field('Copy protection (DRM)', select([['', 'Not decided'], ['Yes', 'Yes'], ['No', 'No']], w.drm || '', e => editRecord(x => { x.wide.drm = e.target.value; return x; }), {id:'wide-drm'})),
-        field('AI-generated text, pictures or translation?', select([['', 'Not recorded'], ['yes', 'Yes'], ['no', 'No']], w.ai || '', e => editRecord(x => { x.wide.ai = e.target.value; return x; }), {id:'wide-ai'}))),
+        field('AI-generated text, pictures or translation?', select([['', 'Not recorded'], ['yes', 'Yes'], ['no', 'No']], w.ai || '', e => editRecord(x => { x.wide.ai = e.target.value; return x; }), {id:'wide-ai'}), aiRecorded() ? 'DAMPY recorded AI-generated text in this book, so the files say yes.' : '')),
       h('div', {id:'wideStores'}), h('p', {id:'wideStatus', class:'dpub-status', role:'status'}));
   }
   function wideStores(){
@@ -438,7 +438,7 @@
       if(!Number.isInteger(b.chosen) || !b.topics[b.chosen]) b.chosen = null;
       b.topics.forEach(t => { if(!Array.isArray(t.leads)) delete t.leads; if(!isObj(t.ids)) delete t.ids;
         if(!isObj(t.article) || !Array.isArray(t.article.notes)) delete t.article; else t.article.notes = t.article.notes.filter(n => isObj(n) && typeof n.text === 'string' && typeof n.lead === 'string'); });
-      b.seo = W.cleanSeo(r.seo);
+      b.seo = W.cleanSeo(r.seo); b.outline.ai = r.outline.ai === true || r.outline.origin === 'built-in AI';
       if(!isObj(b.found)) b.found = {}; if(!Array.isArray(b.areas)) b.areas = [];
       weeks[w] = b;
     }
@@ -698,9 +698,9 @@
       return {label:FORMAT_NAMES[f] + ', ' + a.name, value:i.unit === null || i.unit === undefined ? '' : R.money(i.unit, a.currency) + ' a sale', inputs:price === null ? '' : 'your price ' + R.money(price, a.currency) + ', Amazon’s ' + (i.rate ? i.rate + '% rate' : 'rates') + ' and cost tables, before your income tax' + (i.check ? '. ' + i.check.replace(/\.$/, '') : ''), problem:i.problem || 'no price entered'}; });
   }
   function weeklyNow(r){
-    const b = book.load().run, mine = b && r && b.week === r.week, problems = mine ? B.problems(b) : [], title = r && Q.parseOutline(r.outline.text).title, same = Boolean(title) && S.titleKey(state.pkg.title) === S.titleKey(title);
+    const b = book.load().run, mine = b && r && b.week === r.week, problems = mine ? B.problems(bookNow()) : [], title = r && Q.parseOutline(r.outline.text).title, same = Boolean(title) && S.titleKey(state.pkg.title) === S.titleKey(title);
     return {run:r, library:library(), planTitle:state.pkg.title, manuscript:Boolean(same && $('pubManuscript')?.value.trim()), ai:aiNow, sales:same ? salesNow() : [], wide:lockedBy(),
-      book:!mine ? {state:'none'} : !approvedFor(b) ? {state:'stale'} : {state:problems.length ? 'writing' : 'done', total:b.chapters.length, left:problems.length, problem:b.problem}};
+      book:!mine ? {state:'none'} : !approvedFor(b) ? {state:'stale'} : {state:problems.length ? 'writing' : 'done', total:b.chapters.length, left:b.chapters.filter((_, i) => B.chapterProblem(b, i).length).length, problem:b.problem}};
   }
   const GO = {topics:'researchStatus', notes:'res-notes', outline:'res-outline', seo:'seoCard', plan:'res-load', write:'bookCard'}, TAB = {money:'revenue', kindle:'production', wide:'weekly'};
   const STEP_STATE = {done:'Done', next:'Next', you:'Yours to do', wait:'Later'};
@@ -718,18 +718,26 @@
   function renderWeekly(){ const host = $('weeklyCard'); if(!host) return; const open = $('weeklyFacts')?.open; put(host, weeklyCard(run())); if(open && $('weeklyFacts')) $('weeklyFacts').open = true; }
   async function lookForAi(){ const was = aiNow; aiNow = await W.aiState(root.LanguageModel); if(aiNow !== was) renderWeekly(); }
   // ==================== Writing the book ====================
+  // The saved book, with the outline's AI record from the research week it was built on.
+  function bookNow(){ const b = book.load().run; if(b && research.load().weeks[b.week]?.outline.ai){ b.outline.ai = true; b.outline.open = false; } return b; }
+  // Whether the book in the Book plan or in Production holds text that DAMPY knows to be AI-generated. A new title doesn't change that.
+  const aiRecorded = () => { const b = bookNow(); return Boolean(b && (S.titleKey(b.title) === S.titleKey(state.pkg.title) && B.disclosure(b) === 'yes' || B.holdsAi(b, $('pubManuscript')?.value || ''))); };
+  const aiNote = () => aiRecorded() ? 'DAMPY recorded AI-generated text in this book. Disclose it in KDP, even though you edited it.' : '';
   const approvedFor = b => { const r = research.load().weeks[b.week]; return Boolean(r && Q.isApproved(r) && Q.stamp(r) === b.stamp && !research.moved() && !research.dirty()); };
-  function editBook(change, redraw){
+  // strict: an answer or a tick that isn't stored is taken back.
+  function editBook(change, redraw, strict){
     if(book.moved()){ showToast('This draft changed in another window. The newer copy is shown.'); return renderResearch(); }
     const b = book.load().run; if(!b || writing) return;
+    // Earlier typing that isn't stored yet must not be lost when a failed answer is taken back.
+    if(strict && book.dirty() && !book.save()){ showToast('Not saved, so nothing was changed: ' + book.why() + '.'); return renderResearch(); }
     change(b); b.updatedAt = new Date().toISOString();
-    if(!book.save()) showToast('This change isn’t saved: ' + book.why() + '.');
+    if(!book.save()){ showToast('This change isn’t saved: ' + book.why() + '.'); if(strict && book.dirty()) book.revert(); }
     if(redraw !== false) renderResearch();
   }
   function startBook(){
     try{
       mustBeSaved(); const r = run(), c = Q.checkOutline(r, library()); if(!Q.isApproved(r) || c.errors.length) throw Error('Approve the outline first. Nothing was written.');
-      const plan = {...c, stamp:Q.stamp(r), topic:r.topics[r.chosen].title, week:r.week, extra:W.chapterNotes(r, library(), c.outline.chapters)}, all = book.load(), lost = B.dropped(plan, all.run), at = 'book' + plan.stamp;
+      const plan = {...c, stamp:Q.stamp(r), topic:r.topics[r.chosen].title, week:r.week, made:{origin:r.outline.origin, ai:r.outline.ai}, extra:W.chapterNotes(r, library(), c.outline.chapters)}, all = book.load(), lost = B.dropped(plan, all.run), at = 'book' + plan.stamp;
       if(lost.length && armed !== at){ armed = at; note = 'This leaves out drafts that aren’t in the approved outline: ' + lost.join(', ') + '. Download the draft first if you want to keep them. Press again to go ahead.'; return renderResearch(); }
       if(book.dirty() && !book.save()) throw Error('Your latest draft change isn’t saved, so the chapters were not set up again: ' + book.why() + '.' + book.hint());
       all.run = B.start(plan, new Date().toISOString(), all.run); armed = ''; note = '';
@@ -762,7 +770,7 @@
   function sendBook(){
     try{
       if(book.dirty() && !book.save()) throw Error('Your latest draft change isn’t saved, so nothing went to Production: ' + book.why() + '.' + book.hint());
-      const b = book.load().run; if(!approvedFor(b)) throw Error('Approve the outline again first.');
+      const b = bookNow(); if(!approvedFor(b)) throw Error('Approve the outline again first.');
       const out = B.assemble(b), text = $('pubManuscript'), refs = $('pubReferences');
       if(S.titleKey(state.pkg.title) !== S.titleKey(b.title)) throw Error('Load this outline into the Book plan first, so the title matches.');
       if(text.value.trim()) throw Error('Production already holds a manuscript, so nothing was replaced. Download the draft instead.');
@@ -772,17 +780,47 @@
     }catch(e){ note = e.message; renderResearch(); }
   }
   // Everything a packaging tool needs, as one file on this device. See docs/weekly-assistant/book-package.md.
-  function downloadPackage(){
+  async function downloadPackage(){
+    if(packing) return; packing = true;
     try{
-      const b = book.load().run; if(!b || !approvedFor(b)) throw Error('Approve the outline again first. No package was made.');
-      const r = research.load().weeks[b.week], same = S.titleKey(state.pkg.title) === S.titleKey(b.title);
-      const out = W.toPackage({run:r, library:library(), book:{...b, chapters:b.chapters.map((c, i) => ({...c, status:B.status(c), toCheck:flagsOf(b, i).length}))}, plan:{author:same ? state.pkg.author : ''}, words:W.seoNow(r, library()), language:same ? record().wide.language || '' : '', createdAt:new Date().toISOString()});
-      saveBlob(new Blob([JSON.stringify(out, null, 2)], {type:'application/json'}), out.id + '.json', () => showToast(out.status === 'ready' ? 'Book package saved.' : 'Book package saved as a draft: some chapters aren’t finished.'));
-    }catch(e){ note = e.message; renderResearch(); }
+      const b = bookNow(); if(!b || !approvedFor(b)) throw Error('Approve the outline again first. No package was made.');
+      const r = research.load().weeks[b.week], same = S.titleKey(state.pkg.title) === S.titleKey(b.title), print = B.fingerprint(b), at = new Date().toISOString();
+      const out = await W.toPackage({run:r, library:library(), rule:B.RULE, book:{...b, outlineOrigins:B.outlineOrigins(b), chapters:b.chapters.map((c, i) => ({...c, status:B.status(c), toCheck:flagsOf(b, i).length, origins:B.origins(c)}))}, plan:{author:same ? state.pkg.author : ''}, words:W.seoNow(r, library()), language:same ? record().wide.language || '' : '', createdAt:at});
+      saveBlob(new Blob([JSON.stringify(out, null, 2)], {type:'application/json'}), out.id + '-' + out.manuscript.sha256.slice(0, 8) + '.json', () => showToast(out.status === 'ready' ? 'Book package saved.' : 'Book package saved as a draft: ' + B.problems(b)[0]));
+      // Remembered, so the screen can say when the book has moved on from the file.
+      note = ''; const now = book.load().run, was = now?.packed, clean = !book.dirty();
+      if(now && now.startedAt === b.startedAt){ now.packed = {id:out.id, sha256:out.manuscript.sha256, print, status:out.status, at};
+        if(!book.save()){ now.packed = was || null; note = 'The package was made, but DAMPY can’t warn you when it is out of date: ' + book.why() + '.' + book.hint(); if(clean && book.dirty()) book.revert(); } }
+    }catch(e){ note = e.message; }
+    packing = false; renderResearch();
   }
-  const STATUS = {source:'Needs a credible source in the outline', notes:'Needs your notes', todo:'Ready to write', partial:'Partly written', done:'Written'};
+  let packing = false;
+  const ORIGIN = o => o.kind === 'ai' && o.tool === 'built-in' ? 'AI-generated by the built-in AI' + (o.parts.length ? ' (' + o.parts.map(p => (p.name === 'elsewhere' ? 'moved from another place' : p.name) + (p.edited ? ', edited' : '')).join('; ') + ')' : '') : {ai:'AI-generated by another tool, as you said', author:'written by you, as you said', other:'from another person or source, as you said', rules:'made by DAMPY’s own rules from the cited notes, without AI', unconfirmed:'not confirmed'}[o.kind];
+  // The question about text that DAMPY didn't write. Nothing is chosen beforehand.
+  function originBox(id, label, asked, answer){
+    if(!asked) return null;
+    const pick = select([['', 'Choose…'], ['author', 'I wrote it myself'], ['ai', 'An AI tool wrote it, also if I edited it'], ['both', 'Partly me, partly an AI tool'], ['other', 'Another person or source wrote it']], '', () => {}, {id:id, disabled:writing});
+    return h('div', {class:'dpub-locked'}, field(label, pick, 'DAMPY can’t see where this text came from. An answer that names an AI stays with it, also after later edits.'),
+      h('div', {class:'dpub-actions'}, button('Save this answer', () => { if(B.ANSWERS[pick.value]) answer(pick.value); else showToast('Choose where the text came from first.'); }, {id:id + '-save', disabled:writing})));
+  }
+  function bookOrigin(b, i){
+    const c = b.chapters[i], from = B.origins(c), typed = from.length && c.parts.length < B.PARTS.length;
+    return [from.length ? h('p', {class:'dpub-note', id:'book-made-' + i}, 'Where the text came from: ' + from.map(ORIGIN).join('; ') + '.') : null,
+      from.length ? originBox('book-from-' + i, 'Where did the text you typed or pasted come from?', c.open, v => editBook(x => B.sayOrigin(x, i, v), true, true)) : null,
+      typed ? h('label', {class:'dpub-tick'}, h('input', {type:'checkbox', id:'book-done-' + i, checked:c.finished, disabled:writing, on:{change:e => { const on = e.target.checked; editBook(x => B.finish(x, i, on), true, true); }}}), ' This chapter is finished.') : null];
+  }
+  function bookFacts(b){
+    const d = B.disclosure(b), p = b.packed, made = $('pubManuscript')?.value.trim(), same = S.titleKey(state.pkg.title) === S.titleKey(b.title);
+    return [h('p', {class:'dpub-note', id:'book-outline-made'}, 'Titles and outline: ' + (B.outlineOrigins(b).map(ORIGIN).join('; ') || 'not recorded') + '.'),
+      originBox('book-from-outline', 'Where did the outline and its titles come from?', b.outline.open, v => editBook(x => B.sayOrigin(x, -1, v), true, true)),
+      h('p', {class:'dpub-status' + (d === 'none-recorded' ? '' : ' dpub-missing'), id:'book-disclosure'}, d === 'yes' ? 'This book holds AI-generated text. In KDP, answer yes to the question about AI-generated text. Editing doesn’t change that. DAMPY can’t answer it for you, and pictures and translations are asked about separately.'
+        : d === 'unknown' ? 'Whether KDP needs the AI disclosure isn’t known yet, because some text has no confirmed origin.' : 'No AI-generated text is recorded in this book. Answer KDP’s question from what you know yourself.'),
+      p ? h('p', {class:'dpub-status' + (p.print === B.fingerprint(b) ? '' : ' dpub-missing'), id:'book-packed'}, p.print === B.fingerprint(b) ? 'The ' + (p.status === 'ready' ? 'finished' : 'draft') + ' package of ' + day(p.at) + ' holds exactly this text (SHA-256 starts with ' + p.sha256.slice(0, 8) + ').' : 'The package of ' + day(p.at) + ' (SHA-256 starts with ' + p.sha256.slice(0, 8) + ') is out of date: the text, a title, the order or an origin changed since. Make a new one, and don’t use files built from the old one.') : null,
+      same && made && made !== B.manuscript(b).trim() ? h('p', {class:'dpub-status dpub-missing', id:'book-differs'}, 'Production holds a different text. The package uses the chapters here, not that one.') : null];
+  }
+  const STATUS = {open:'Not marked as finished', source:'Needs a credible source in the outline', notes:'Needs your notes', todo:'Ready to write', partial:'Partly written', done:'Written'};
   function bookCard(r){
-    const b = book.load().run, approved = Q.isApproved(r), stale = b && !approvedFor(b);
+    const b = bookNow(), approved = Q.isApproved(r), stale = b && !approvedFor(b);
     if(!approved && !b) return null;
     return h('div', {class:'surface-card dpub-card', id:'bookCard'}, h('h3', {}, b ? 'Writing “' + b.title + '”' : 'Write the book'),
       h('p', {class:'dpub-note'}, 'Each chapter is written only from your notes for it, in three parts, and every part is saved as it is finished. If the free AI stops or DAMPY closes, resuming goes on with the next part. The AI is the browser’s own, where it has one, and nothing leaves this device. Without it, copy a chapter’s prompt or type the text yourself.'),
@@ -791,8 +829,8 @@
       b ? [h('div', {id:'bookHead'}, bookHead(b, stale)), b.chapters.map((c, i) => h('details', {class:'dpub-store', open:B.status(c) === 'partial' || flagsOf(b, i).length > 0}, h('summary', {id:'book-sum-' + i}, bookLine(b, i)),
         h('p', {class:'dpub-note'}, c.about), list(c.sources.map(s => [link(s.title, s.url), s.confirmed ? ' · record confirmed' : ''])),
         field('Your notes from these sources', h('textarea', {rows:'5', maxlength:'12000', id:'book-notes-' + i, disabled:writing, value:c.notes, on:{input:e => typeBook(i, x => B.setNotes(x, i, e.target.value))}}), 'The only facts the AI may use. Summaries from confirmed records are filled in where there are any.'),
-        field('Text', h('textarea', {rows:'8', maxlength:'60000', id:'book-text-' + i, disabled:writing, value:B.draft(c), on:{input:e => typeBook(i, x => B.setText(x, i, e.target.value, new Date().toISOString()))}}), c.origin === 'you' ? 'Your own text.' : c.origin ? 'Drafted by the built-in AI. Editing makes it yours.' : 'Type or paste here if you don’t use the built-in AI.'),
-        h('div', {id:'book-check-' + i, 'aria-live':'polite'}, bookFlags(b, i)),
+        field('Text', h('textarea', {rows:'8', maxlength:'60000', id:'book-text-' + i, disabled:writing, value:B.draft(c), on:{input:e => typeBook(i, x => B.setText(x, i, e.target.value, new Date().toISOString(), e.inputType || ''))}}), 'Type or paste here if you don’t use the built-in AI. AI-generated text stays marked as that after you edit it.'),
+        h('div', {id:'book-check-' + i, 'aria-live':'polite'}, bookOrigin(b, i), bookFlags(b, i)),
         h('div', {class:'dpub-actions'}, button('Copy this chapter’s prompt', () => copyText(B.chapterPrompt(book.load().run, i), 'Chapter prompt'), {id:'book-prompt-' + i}))))] : null);
   }
   const flagsOf = (b, i) => B.draft(b.chapters[i]) ? B.unsupported(b, i) : [];
@@ -808,14 +846,14 @@
   // Typing saves at once and refreshes only the lines around the text box.
   function typeBook(i, change){
     editBook(change, false);
-    const b = book.load().run; if(!b || !$('bookHead')) return;
-    renderWeekly(); put($('bookHead'), bookHead(b, !approvedFor(b))); say('book-sum-' + i, bookLine(b, i)); put($('book-check-' + i), bookFlags(b, i));
+    const b = bookNow(); if(!b || !$('bookHead')) return;
+    renderWeekly(); put($('bookHead'), bookHead(b, !approvedFor(b))); say('book-sum-' + i, bookLine(b, i)); put($('book-check-' + i), bookOrigin(b, i), bookFlags(b, i));
   }
   function bookHead(b, stale){
     const at = B.next(b), left = B.problems(b);
     return [h('div', {class:'dpub-actions'}, writing ? button('Stop after this part', () => { stopWriting = true; say('bookStatus', 'Stopping…'); }, {id:'book-stop'}) : button(b.chapters.some(c => c.parts.length) ? 'Resume writing' : 'Write with the free AI', writeBook, {id:'book-write', disabled:!at || stale || running, class:'gold-btn dpub-btn'}),
           button('Download the draft', () => saveBlob(new Blob([bookDraft()], {type:'text/markdown'}), 'book-draft.md', () => showToast('Draft saved.')), {id:'book-download'}), button('Download the book package (JSON)', downloadPackage, {id:'book-package', disabled:stale || writing}), button('Put it in Production', sendBook, {id:'book-send', disabled:Boolean(left.length) || stale || writing})),
-        h('p', {id:'bookStatus', class:'dpub-status', role:'status'}, writing ? 'Writing. Every finished part is saved.' : b.problem || (at ? 'Next: chapter ' + (at.chapter + 1) + ', ' + B.PARTS[at.part] + '.' : left.length ? left[0] : 'Every chapter is written and checked.'))];
+        h('p', {id:'bookStatus', class:'dpub-status', role:'status'}, writing ? 'Writing. Every finished part is saved.' : b.problem || (at ? 'Next: chapter ' + (at.chapter + 1) + ', ' + B.PARTS[at.part] + '.' : left.length ? left[0] : 'Every chapter is written and checked.')), ...bookFacts(b)];
   }
   async function localAi(){
     const r = run(); if(running || writing || !r) return;
@@ -883,7 +921,17 @@
     if(back && !back.disabled){ if(back.id !== 'res-auto' && back.value !== place.value && back.id !== 'res-area') back.value = place.value; back.focus({preventScroll:true}); try{ back.setSelectionRange(place.from, place.to); }catch(e){ /* not a text field */ } back.scrollTop = place.top; }
   }
 
+  // Every chosen picture is measured before it is opened. What was refused, or made from an SVG, stays readable under the field.
+  function guardPictures(){
+    const size = s => Math.floor(String(s || '').length * 0.75);
+    return root.DampyPictures.attach(document, {busy:n => { pubPendingDraftImages += n; }, held:() => [pubCoverDataUrl, ...pubPlateAssets.map(a => a.data), ...pubAplusAssets.map(a => a.data)].reduce((n, d) => n + size(d), 0),
+      say(field, bad, made){
+        let p = $(field.id + '-note'); if(!p){ p = h('div', {id:field.id + '-note', class:'dpub-status', role:'alert'}); field.after(p); }
+        put(p, ...bad.map(t => h('p', {class:'dpub-missing'}, 'Not added. ' + t)), ...made.map(t => h('p', {}, t)));
+      }});
+  }
   function init(){
+    guardPictures();
     renderNotice(); renderResearch(); void lookForAi();
     const wake = () => { if(!document.hidden){ renderNotice(); void lookForAi(); void autoWeek(); } };
     // Another window saved a step of the same job.
@@ -891,5 +939,5 @@
     document.addEventListener('visibilitychange', wake); root.addEventListener('online', wake);
     root.setInterval(wake, 1800000); void autoWeek();
   }
-  root.DampyPublishing = {init, renderRoyalty, royaltyBanner, royaltyCsv, royaltySummary, renderSelect, renderNotice, renderResearch, buildStorePackage, measure, autoWeek, loadPlan, downloadBrief, startBook, writeBook, sendBook, downloadPackage, runDue, dueStatus, lastRun};
+  root.DampyPublishing = {init, renderRoyalty, royaltyBanner, royaltyCsv, royaltySummary, renderSelect, renderNotice, renderResearch, buildStorePackage, measure, autoWeek, loadPlan, downloadBrief, startBook, writeBook, sendBook, downloadPackage, aiNote, runDue, dueStatus, lastRun};
 })(window);

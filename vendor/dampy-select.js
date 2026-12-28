@@ -247,7 +247,7 @@
       line(store === 'google' ? 'Book ID' : 'eBook ISBN', checked.isbn || (store === 'google' ? 'choose a Google book ID (GGKEY)' : store === 'kobo' ? 'leave blank, Kobo assigns one' : 'none')),
       ...(store === 'apple' ? [line('Vendor ID (keep it for the life of the book)', checked.isbn || m.bookId.replace('urn:uuid:', ''))] : []),
       line('Categories', (m.categories || []).join(' | ')), line('Price', m.price), line('Territories you hold rights for', m.territories),
-      line('Copy protection (DRM)', m.drm), line('AI-generated content to declare', m.aiGenerated ? 'yes, as you recorded it' : 'none recorded, check before upload'), '',
+      line('Copy protection (DRM)', m.drm), line('AI-generated content to declare', m.aiGenerated ? m.aiRecorded ? 'yes, DAMPY recorded AI-generated text in this book, and editing doesn’t change that' : 'yes, as you recorded it' : 'none recorded, check before upload'), '',
       'Description:', String(m.description || '').trim(), '',
       'Files: ' + names.epub + ' and ' + names.cover, '',
       ...(checked.warnings.length ? ['Check before upload:', ...checked.warnings.map(w => '- ' + w), ''] : []),
