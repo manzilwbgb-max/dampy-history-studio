@@ -39,7 +39,7 @@ const server = http.createServer((req, res) => {
   if (!file.startsWith(ROOT + path.sep) || !fs.existsSync(file)) { res.writeHead(404); return res.end(); }
   const type = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' }[path.extname(file)] || 'application/octet-stream';
   res.writeHead(200, { 'Content-Type': type });
-  res.end(/^(index\.html|vendor\/dampy-(royalty|select|research|bookrun|weekly|pictures|publishing-ui)\.js)$/.test(name) ? source(name) : fs.readFileSync(file));
+  res.end(/^(index\.html|vendor\/dampy-(royalty|select|research|bookrun|weekly|pictures|ai|publishing-ui)\.js)$/.test(name) ? source(name) : fs.readFileSync(file));
 });
 
 const JPEG = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
@@ -590,7 +590,7 @@ test('B5', 'the whole way in the app: approve, write, close, resume and send to 
 });
 
 // ==================== One break at a time ====================
-const ui = 'vendor/dampy-publishing-ui.js', roy = 'vendor/dampy-royalty.js', sel = 'vendor/dampy-select.js', res = 'vendor/dampy-research.js', bok = 'vendor/dampy-bookrun.js', wek = 'vendor/dampy-weekly.js', pic = 'vendor/dampy-pictures.js';
+const ui = 'vendor/dampy-publishing-ui.js', roy = 'vendor/dampy-royalty.js', sel = 'vendor/dampy-select.js', res = 'vendor/dampy-research.js', bok = 'vendor/dampy-bookrun.js', wek = 'vendor/dampy-weekly.js', pic = 'vendor/dampy-pictures.js', aid = 'vendor/dampy-ai.js';
 // ==================== The weekly job from topic to files ====================
 // An invented article in the shape Wikipedia's parser answers with: old and new headings, short citations,
 // and sentences that must be left out.
@@ -814,6 +814,87 @@ test('H1', 'the older saves say so too when the device is full, the weekly catal
   same([asked, max, a.text('dampyAutoWeekStatus')], [1, 1, b.text('dampyAutoWeekStatus')], 'One look-up, and the second window shows its saved answer'); a.close(); b.close();
   const list = source('sw.js'), page = source('index.html'); for (const m of page.matchAll(/<(?:script src|link rel="stylesheet" href)="(vendor\/[^"]+)"/g)) ok(list.includes("'" + m[1] + "'"), 'Kept for offline use: ' + m[1]);
 });
+// The door for a future AI service, with a mock service and a mock proof. The shipped file has no proof, so it stays shut.
+const aiDoor = (proof) => { let src = source('vendor/dampy-ai.js'); if (proof) { ok(src.includes('const VERIFIERS = Object.freeze({});'), 'No proof is shipped'); src = src.replace('const VERIFIERS = Object.freeze({});', 'const VERIFIERS = window.__proof;'); } const module = { exports: {} }; new Function('module', 'window', src)(module, { DampyResearch: load('research'), __proof: proof }); return module.exports; };
+const NOON = Date.parse('2027-01-05T12:00:00Z'), PROOF = { mock: async () => ({ freeTier: true, billing: 'disabled', provider: 'mock-ai', model: 'mock-1' }) };
+function aiRig({ proof = PROOF, record = {}, context = {}, reply = {}, adapter = {} } = {}) {
+  const A = aiDoor(proof), sent = [], s = { now: NOON, kept: { v: 1, on: true, optIn: { rules: 1, provider: 'mock-ai', model: 'mock-1', at: '2027-01-05T10:00:00Z' }, setup: { method: 'mock', provider: 'mock-ai', model: 'mock-1', checkedAt: '2027-01-05T10:00:00Z' }, perDay: 3, ...record }, full: false, reply };
+  const ctx = { topics: [{ title: 'Lake ferries', url: 'https://en.wikipedia.org/wiki/Lake_ferries' }, { title: 'Secret harbour plan', url: 'https://example.org/Secret_harbour_plan' }], titles: ['Signals Over Dark Water'], text: 'The keeper rang the bronze bell twice at dusk.', notes: 'Ferry masters kept a hidden winter ledger.', ...context };
+  const gate = A.open({ adapter: { id: 'mock-ai', model: 'mock-1', send: async (x) => { sent.push(x); if (s.reply instanceof Error) throw s.reply; return { text: 'Invented answer', billed: false, model: 'mock-1', ...s.reply }; }, ...adapter }, store: { read: () => s.kept && JSON.parse(JSON.stringify(s.kept)), write: (r) => { if (s.full) return false; s.kept = JSON.parse(JSON.stringify(r)); return true; } }, context: () => ctx, now: () => s.now });
+  return Object.assign(s, { A, gate, sent, ask: (topic = 'Lake ferries', kind = 'questions') => gate.ask({ kind, topic }) });
+}
+test('A1', 'online AI is off: nothing loads it, and it stays shut until every condition is proven', async () => {
+  const page = source('index.html'); ok(!/dampy-ai\.js|DampyAi/.test(page + source('sw.js') + source('vendor/dampy-publishing-ui.js') + source('vendor/dampy-weekly.js')), 'No page or script uses it'); const src = source('vendor/dampy-ai.js');
+  ok(!/https?:\/\/(?!en\\?\.wikipedia)|fetch\(|XMLHttpRequest|WebSocket|sendBeacon|gemini|google|openai|claude|anthropic|mistral|api[ _-]?key/i.test(src), 'No address, call, company or key');
+  // The shipped file, with everything else in order, for every proof a record could name.
+  for (const method of ['mock', 'owner-said-so', 'constructor', '__proto__', undefined]) { const x = aiRig({ proof: null, record: { setup: { method, provider: 'mock-ai', model: 'mock-1', checkedAt: '2027-01-05T10:00:00Z', freeTier: true, billing: 'disabled' } } }); same([(await x.gate.status()).reason, (await x.ask()).reason, x.sent.length, x.kept.used], ['setup', 'setup', 0, undefined], 'Shipped file, ' + method); }
+  const opt = { rules: 1, provider: 'mock-ai', model: 'mock-1', at: '2027-01-05T10:00:00Z' }, set = { method: 'mock', provider: 'mock-ai', model: 'mock-1', checkedAt: '2027-01-05T10:00:00Z' };
+  const cases = [['off', { on: undefined }], ['off', { on: 'true' }], ['off', { on: 1 }], ['off', { v: 2 }], ['opt-in', { optIn: undefined }], ['opt-in', { optIn: true }], ['opt-in', { optIn: { ...opt, rules: 0 } }], ['opt-in', { optIn: { ...opt, provider: 'other' } }], ['opt-in', { optIn: { ...opt, model: 'mock-2' } }], ['opt-in', { optIn: { ...opt, at: '' } }],
+    ['setup', { setup: undefined }], ['setup', { setup: { ...set, model: 'mock-2' } }], ['setup', { setup: { ...set, provider: 'other' } }], ['setup', { setup: { ...set, checkedAt: '2026-12-01T10:00:00Z' } }], ['setup', { setup: { ...set, checkedAt: '2027-02-01T10:00:00Z' } }], ['setup', { setup: { ...set, checkedAt: undefined } }],
+    ['quota', { perDay: undefined }], ['quota', { perDay: 0 }], ['quota', { perDay: 21 }], ['quota', { perDay: 1.5 }], ['quota', { perDay: Infinity }], ['quota', { used: { day: 'x', count: 0 } }], ['quota', { used: { day: 1, count: -5 } }]];
+  for (const [reason, record] of cases) { const x = aiRig({ record }); same([(await x.gate.status()).reason, (await x.ask()).reason, x.sent.length], [reason, reason, 0], reason + ' ' + JSON.stringify(record)); }
+  for (const bad of [{ freeTier: 'yes' }, { billing: 'enabled' }, { billing: undefined }, { model: 'mock-2' }, { provider: 'other' }]) { const x = aiRig({ proof: { mock: async () => ({ freeTier: true, billing: 'disabled', provider: 'mock-ai', model: 'mock-1', ...bad }) } }); same([(await x.ask()).reason, x.sent.length], ['setup', 0], 'Proof ' + JSON.stringify(bad)); }
+  { const x = aiRig({ proof: { mock: async () => { throw Error('down'); } } }); same([(await x.ask()).reason, x.sent.length], ['setup', 0], 'A proof that fails is no proof'); }
+  for (const adapter of [{ fallback: () => {} }, { key: 'k' }, { models: ['a', 'b'] }, { model: ['mock-1', 'mock-2'] }, { model: '' }, { send: null }]) { const x = aiRig({ adapter }); same([(await x.ask()).reason, x.sent.length], ['adapter', 0], 'Service ' + Object.keys(adapter)); }
+  const x = aiRig(), a = await x.ask(); same([(await x.gate.status()).ready, a.ok, a.checked, a.origin, x.sent.length], [true, true, false, { kind: 'ai', tool: 'mock-ai', model: 'mock-1', at: '2027-01-05T12:00:00.000Z' }, 1], 'With a mock proof it answers once, marked as AI and unchecked');
+  x.gate.turnOff(); same([(await x.ask()).reason, x.kept.on, x.kept.optIn, x.sent.length], ['off', false, null, 1], 'Turned off: the agreement is gone too');
+});
+test('A2', 'only a public topic can be asked about: no title, text, note or free prompt ever reaches the service', async () => {
+  const x = aiRig(), no = async (q, reason) => { const a = await x.gate.ask(q); same([a.ok, a.reason, a.sent, x.sent.length, x.kept.used], [false, reason, false, 0, undefined], reason + ': ' + JSON.stringify(q)); };
+  await no({ kind: 'questions', topic: 'Signals Over Dark Water' }, 'private'); await no({ kind: 'questions', topic: 'signals over dark water history' }, 'private'); await no({ kind: 'questions', topic: 'rang the bronze bell twice' }, 'private'); await no({ kind: 'questions', topic: 'kept a hidden winter ledger' }, 'private');
+  await no({ kind: 'questions', topic: 'The keeper rang the bronze bell twice at dusk and then slept' }, 'private'); await no({ kind: 'questions', topic: 'bronze bell' }, 'topic'); await no({ kind: 'questions', topic: 'Secret harbour plan' }, 'topic'); await no({ kind: 'questions', topic: 'Lake ferries: rang the bell' }, 'topic'); await no({ kind: 'questions', topic: ['Lake ferries'] }, 'topic');
+  for (const q of [{ kind: 'questions', topic: 'Lake ferries', prompt: 'Rewrite my chapter' }, { kind: 'questions', topic: 'Lake ferries', text: 'x' }, { kind: 'rewrite', topic: 'Lake ferries' }, { kind: 'constructor', topic: 'Lake ferries' }, 'Lake ferries', null]) await no(q, 'kind');
+  // A topic that is public but is also the user's own title stays here, and so does everything when the private text can't be compared.
+  for (const context of [{ titles: ['Lake Ferries'] }, { titles: undefined }, { text: undefined }, { notes: null }]) { const y = aiRig({ context }); same([(await y.ask()).reason, y.sent.length], ['private', 0], JSON.stringify(context)); }
+  await x.ask('  lake FERRIES ', 'search'); await x.gate.ask({ kind: 'angles', topic: 'shipwreck discoveries' }); same(x.sent.map((s) => Object.keys(s)), [['model', 'prompt', 'maxAnswer', 'signal'], ['model', 'prompt', 'maxAnswer', 'signal']], 'Nothing else goes along');
+  ok(/subject: Lake ferries\.$/.test(x.sent[0].prompt) && /subject: |book: shipwreck discoveries\./.test(x.sent[1].prompt), 'The public spelling is sent'); for (const w of ['Signals', 'bronze', 'keeper', 'ledger', 'harbour']) ok(!JSON.stringify(x.sent).includes(w), 'Private word: ' + w); ok(Object.isFrozen(x.sent[0]), 'The question can’t be added to');
+});
+test('A3', 'the limit is a hard stop, a cost or another model switches it off, and nothing is retried or sent elsewhere', async () => {
+  let x = aiRig(); for (let i = 0; i < 3; i++) ok((await x.ask()).ok, 'Question ' + i); same([(await x.ask()).reason, (await x.gate.status()).reason, x.sent.length, x.kept.used.count], ['quota', 'quota', 3, 3], 'Three and no more');
+  x.now -= 5 * 86400000; same([(await x.ask()).reason, x.sent.length], ['setup', 3], 'A clock set back before the proof'); x.now = NOON + 86400000; ok((await x.ask()).ok, 'The next day');
+  x = aiRig({ record: { used: { day: Math.floor(NOON / 86400000) + 3, count: 3 } } }); same([(await x.ask()).reason, x.sent.length], ['quota', 0], 'A count for a later day still stands');
+  x = aiRig({ record: { perDay: 1 } }); const two = await Promise.all([x.ask(), x.ask()]); same([two.map((a) => a.ok).sort(), x.sent.length], [[false, true], 1], 'Two at once');
+  x = aiRig(); x.full = true; same([(await x.ask()).reason, x.sent.length], ['storage', 0], 'Counted before it is sent, or not sent');
+  x = aiRig({ reply: Object.assign(Error('busy'), { status: 503 }) }); same([(await x.ask()).reason, x.sent.length, x.kept.used.count, x.kept.on], ['failed', 1, 1, true], 'A failed question counts and isn’t sent again');
+  x = aiRig({ reply: Object.assign(Error('limit'), { status: 429 }) }); same([(await x.ask()).reason, (await x.ask()).reason, x.sent.length, x.kept.used.count], ['quota', 'quota', 1, 20], 'The service says stop'); x.reply = {}; same([(await x.ask()).reason, x.sent.length], ['quota', 1], 'And it stays stopped');
+  for (const [reply, reason] of [[Object.assign(Error('pay'), { status: 402 }), 'billing'], [{ billed: true }, 'billing'], [{ billed: undefined }, 'billing'], [{ billed: 0 }, 'billing'], [{ model: 'mock-1-paid' }, 'model'], [{ model: undefined }, 'model']]) {
+    x = aiRig({ reply }); const a = await x.ask(); same([a.ok, a.reason, a.text, x.kept.on, x.kept.optIn, x.kept.setup, x.kept.stopped], [false, reason, undefined, false, null, null, reason], 'Off after ' + reason); x.reply = {}; same([(await x.ask()).ok, x.sent.length], [false, 1], 'Nothing more is sent');
+    x = aiRig({ reply }); const send = x.kept; x.kept = { ...send }; const p = x.ask(); await Promise.resolve(); x.full = false; await p; same((await x.ask()).ok, false, 'Still off in this window');
+  }
+});
+test('C1', 'a cover credit is complete, missing or not needed, and is never guessed', () => {
+  const C = pictures().coverCredit, c = (o) => C({ cover: 'data:', origin: 'authentic', creator: 'Invented Person', licence: 'CC BY-SA 4.0', source: 'https://example.org/map', finished: false, ...o });
+  same([c({}).status, c({}).line], ['recorded', 'Front cover · cropped, with title text added — Invented Person, CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/), https://example.org/map'], 'Complete'); ok(/same licence/.test(c({}).hints.join()), 'Share-alike is said');
+  same(c({ finished: true }).line, 'Front cover — Invented Person, CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/), https://example.org/map', 'A finished cover isn’t described as changed by DAMPY');
+  same([C({ cover: 'data:', origin: '', creator: '', licence: '', source: '' }).missing, C({ cover: 'data:' }).status, C({ cover: '' }).status], [['where the picture comes from', 'creator', 'licence', 'source'], 'missing', 'no picture'], 'An older book');
+  for (const v of ['', ' ', 'Unknown', 'n/a', '???', 'none', 'TBD', '-']) same([c({ creator: v }).status, c({ creator: v }).missing, c({ creator: v }).line, c({ creator: v }).credit], ['missing', ['creator'], '', ''], 'No creator: ' + v); same(c({ licence: '', source: '?' }).missing, ['licence', 'source'], 'Two missing'); same(c({ origin: 'guess' }).status, 'missing', 'An unknown origin');
+  same([c({ origin: 'original', licence: '', source: '' }).line, c({ origin: 'ai', creator: 'Invented tool', licence: '', source: '' }).line], ['Front cover — Artwork by Invented Person', 'Front cover — AI-generated image, made with Invented tool'], 'Own work and AI'); ok(/commercial/.test(c({ licence: 'CC BY-NC 4.0' }).hints.join()) && /doesn’t allow changes/.test(c({ licence: 'CC BY-ND 4.0' }).hints.join()) && !c({ licence: 'Public domain' }).hints.length, 'Licences that don’t suit a cover');
+});
+test('C2', 'on screen: the cover credit is saved, printed with the sources, shown as missing, and cleared for another picture', async () => {
+  const d = device(); let s = await d.open(), w = s.w; const F = w.File, jpg = Buffer.from(JPEG.split(',')[1], 'base64'), pick = async (b, name) => { const f = s.$('pubCoverUpload'); Object.defineProperty(f, 'files', { value: [new F([b], name, { type: 'image/jpeg' })], configurable: true }); f.dispatchEvent(new w.Event('change', { bubbles: true })); await s.until(() => !w.eval('pubPendingDraftImages'), 'the cover'); await wait(60); }, listed = () => { w.eval('pubShowInputChecklist()'); return [...s.$('pubInputChecklist').children].map((x) => x.textContent).filter((x) => /credit/.test(x)); };
+  F.prototype.arrayBuffer ??= function () { return new Promise((yes) => { const r = new w.FileReader(); r.onload = () => yes(r.result); r.readAsArrayBuffer(this); }); };
+  same([listed(), w.eval('pubReadInputs().coverCredit')], [[], ''], 'No picture, no credit needed'); await pick(jpg, 'map.jpg'); same(listed(), ['Missing: Cover picture credit (where the picture comes from, creator, licence, source)'], 'Missing'); ok(/^Missing for the cover picture: /.test(s.text('pubCoverCreditStatus')), 'Said under the picture');
+  s.set('pubCoverOrigin', 'authentic', 'change'); s.set('pubCoverCreator', 'Invented & Person'); s.set('pubCoverLicence', 'CC BY 4.0'); s.set('pubCoverSource', 'https://example.org/map'); same(listed(), ['Added: Cover picture credit'], 'Added'); ok(/^Printed with the sources: Front cover/.test(s.text('pubCoverCreditStatus')), 'Shown as it is printed');
+  const epub = async (credit) => { const b = await w.eval('pubBuildEpub("# One\\n\\nInvented text.",new Uint8Array([1]),[],"",false,null,' + credit + ')'); return Buffer.from(await b.arrayBuffer()).toString('utf8'); }; const book = await epub('pubReadInputs().coverCredit'); ok(/<h1>Sources<\/h1>[\s\S]*Front cover · cropped, with title text added — Invented &amp; Person, CC BY 4\.0/.test(book), 'In the Kindle book’s sources'); ok(!/<h1>Sources<\/h1>/.test(await epub('""')), 'No empty list without one');
+  const parts = w.eval('JSON.stringify(pubPrintChapters({...pubReadInputs(),manuscript:"# One\\n\\nInvented text.",references:""},false,[{caption:"P",credit:"Q museum"}]).at(-1))'); ok(/"title":"Sources"/.test(parts) && /Front cover[\s\S]*Plate 1/.test(parts), 'In the print book’s sources, before the plates');
+  // The test's own storage can't hold a picture, so only the typed credit is saved here.
+  await w.eval('pubCoverDataUrl="";pubWriteDraft()'); s.close(); s = await d.open(); w = s.w; same(['pubCoverOrigin', 'pubCoverCreator', 'pubCoverLicence', 'pubCoverSource'].map((id) => s.$(id).value), ['authentic', 'Invented & Person', 'CC BY 4.0', 'https://example.org/map'], 'Saved with the draft'); w.File.prototype.arrayBuffer ??= F.prototype.arrayBuffer;
+  const again = async (b, name) => { const f = s.$('pubCoverUpload'); Object.defineProperty(f, 'files', { value: [new w.File([b], name, { type: 'image/jpeg' })], configurable: true }); f.dispatchEvent(new w.Event('change', { bubbles: true })); await s.until(() => !w.eval('pubPendingDraftImages'), 'the cover'); await wait(60); };
+  w.eval('pubCoverDataUrl=' + JSON.stringify('data:image/jpeg;base64,' + jpg.toString('base64'))); await again(jpg, 'same.jpg'); same(s.$('pubCoverCreator').value, 'Invented & Person', 'The same picture keeps its credit'); await again(Buffer.concat([jpg, Buffer.from([0])]), 'other.jpg'); same([s.$('pubCoverCreator').value, s.$('pubCoverOrigin').value], ['', ''], 'Another picture doesn’t inherit it'); ok(/another picture/.test(s.text('pubCoverCreditStatus')), 'Said'); s.close();
+});
+test('I4', 'a backup or an older app’s file with a picture that is too large is refused whole, before anything is written', async () => {
+  const P = pictures(), url = (b, t = 'png') => 'data:image/' + t + ';base64,' + Buffer.from(b).toString('base64');
+  same([P.problem({ cover: url(png(9, 9)), aplusAssets: [{ name: 'a', data: url(png(8000, 8000)) }] }), P.problem({ cover: '', aplusAssets: [] }), P.problem({})], ['', '', ''], 'Allowed'); ok(/^The cover is 14,043 × 9,933/.test(P.problem({ cover: url(png(14043, 9933)) })) && /^A\+ picture 2 \(big\) is 9,712/.test(P.problem({ aplusAssets: [{ name: 'ok', data: url(png(9, 9)) }, { name: 'big', data: url(png(9712, 9933)) }] })) && /can’t be read/.test(P.problem({ cover: url('nothing') })), 'Named');
+  const s = await device().open(), w = s.w, d = w.document, reached = []; for (const [tag, id] of [['input', 'backupImport'], ['button', 'backupCancel'], ['button', 'backupExport'], ['p', 'backupStatus']]) if (!d.getElementById(id)) { const e = d.createElement(tag); e.id = id; d.body.append(e); }
+  w.File.prototype.arrayBuffer ??= function () { return new Promise((yes) => { const r = new w.FileReader(); r.onload = () => yes(r.result); r.readAsArrayBuffer(this); }); };
+  const field = s.$('backupImport'); field.addEventListener('change', () => reached.push(field.files[0])); const choose = async (text) => { Object.defineProperty(field, 'files', { value: [new w.File([text], 'b.json')], configurable: true }); field.dispatchEvent(new w.Event('change', { bubbles: true })); for (let i = 0; i < 100 && /^Checking/.test(s.text('backupStatus')); i++) await wait(10); await wait(30); };
+  let cancelled = 0; s.$('backupCancel').addEventListener('click', () => cancelled++); const before = JSON.stringify(Object.entries(w.localStorage)), file = (cover, aplus = []) => JSON.stringify({ kind: 'dampy-workspace-backup', version: 2, keys: {}, draft: { cover, aplusAssets: aplus } });
+  await choose(file(url(png(9712, 9933)))); same([reached.length, cancelled], [0, 1], 'The reader never sees it, and an earlier choice is dropped'); ok(/^The cover is 9,712 × 9,933.*not restored\. Nothing was changed\.$/.test(s.text('backupStatus')), 'Said: ' + s.text('backupStatus')); await choose(file('', [{ name: 'x', data: url(png(20000, 10)) }])); same(reached.length, 0, 'An A+ picture'); same(JSON.stringify(Object.entries(w.localStorage)), before, 'Nothing written');
+  const fine = file(url(png(90, 90))); await choose(fine); same([reached.length, reached[0] && reached[0].size], [1, Buffer.byteLength(fine)], 'A safe one goes on, whole'); await choose('not json'); same(reached.length, 2, 'A damaged file is left to the reader, which says so');
+  w.eval('pubCoverDataUrl=' + JSON.stringify(url(png(14043, 9933)))); s.$('backupExport').click(); await wait(30); ok(/will refuse to restore this backup/.test(s.text('backupStatus')), 'Said while the picture can still be replaced'); w.eval('pubCoverDataUrl=""');
+  // A file from the 1.1 app.
+  w.eval('DampyLegacyRestore={...DampyLegacyRestore,readLegacyPackage:async()=>({title:"Old",fields:{manuscript:"x"},notes:[],aplusAssets:[{name:"old.png",data:' + JSON.stringify(url(png(12000, 9000))) + '}]})}'); await w.eval('pubLegacyChoose([new File(["zip"],"old.zip")])'); ok(/A\+ picture 1 \(old\.png\) is 12,000 × 9,000.*Nothing was changed/.test(d.getElementById('pubLegacyRestore').textContent) && w.eval('pubLegacyPending') === null, 'Also refused'); s.close();
+});
 const BREAKS = [
   { name: 'wrong print rate', test: 'R1', file: roy, find: 'premium:{US:[[24,40,3.60,0,4.20,0],[42,828,1.00,0.065', put: 'premium:{US:[[24,40,3.60,0,4.20,0],[42,828,1.00,0.056' },
   { name: 'India pays 70% without Select', test: 'R1', file: roy, find: 'max70:599, perMb:7, minFee:1, selectFor70:true', put: 'max70:599, perMb:7, minFee:1' },
@@ -974,6 +1055,33 @@ const BREAKS = [
   { name: 'shortlist lost in silence', test: 'H1', file: 'index.html', find: "catch(e){stateSaveBlocked(true);}", put: "catch(e){}" },
   { name: 'two windows ask at once', test: 'H1', file: 'index.html', find: "return navigator.locks?.request?navigator.locks.request('dampy-weekly-catalogue',{},dampyRunWeeklyResearch):dampyRunWeeklyResearch();", put: "return dampyRunWeeklyResearch();" },
   { name: 'offline list incomplete', test: 'H1', file: 'sw.js', find: "  'vendor/pdf-lib.min.js',\n", put: "" },
+  { name: 'a proof accepted on its word', test: 'A1', file: aid, find: "|| !Object.hasOwn(VERIFIERS, s.method)) return false;", put: ") return false; if(!Object.hasOwn(VERIFIERS, s.method)) return s.freeTier === true;" },
+  { name: 'agreement not needed', test: 'A1', file: aid, find: "|| !Number.isFinite(Date.parse(o.at))) return 'opt-in';", put: ") return '';" },
+  { name: 'on by any value', test: 'A1', file: aid, find: "r.on !== true", put: "!r.on" },
+  { name: 'old proof still counts', test: 'A1', file: aid, find: "age <= LIMITS.SETUP_DAYS * DAY", put: "true" },
+  { name: 'service with a fallback accepted', test: 'A1', file: aid, find: "only(a, ['id', 'model', 'send']) &&", put: "" },
+  { name: 'AI file loaded by the page', test: 'A1', file: 'index.html', find: '  <script src="vendor/dampy-pictures.js" defer></script>\n', put: '  <script src="vendor/dampy-pictures.js" defer></script>\n  <script src="vendor/dampy-ai.js" defer></script>\n' },
+  { name: 'own words not compared', test: 'A2', file: aid, find: "if(check(q.topic,", put: "if(false && check(q.topic," },
+  { name: 'notes not compared', test: 'A2', file: aid, find: "c.text + '\\n' + c.notes", put: "c.text" },
+  { name: 'typed words sent', test: 'A2', file: aid, find: "KINDS[q.kind](topic), topic}", put: "KINDS[q.kind](q.topic), topic}" },
+  { name: 'any web address makes a topic public', test: 'A2', file: aid, find: "wikiTitle(t.url) === t.title", put: "true" },
+  { name: 'extra words allowed in a question', test: 'A2', file: aid, find: "!only(q, ['kind', 'topic']) ||", put: "" },
+  { name: 'sent before it is counted', test: 'A3', file: aid, find: "return no('storage');", put: ";" },
+  { name: 'no limit', test: 'A3', file: aid, find: "&& spent(r) < r.perDay;", put: ";" },
+  { name: 'failed question sent again', test: 'A3', file: aid, find: "catch(e){ a = {error:true, status:e?.status}; }", put: "catch(e){ try{ a = await it.send({}); }catch(x){ a = {error:true, status:e?.status}; } }" },
+  { name: 'service’s own limit ignored', test: 'A3', file: aid, find: "if(a?.status === 429){", put: "if(false){" },
+  { name: 'unclear cost accepted', test: 'A3', file: aid, find: "a.billed !== false", put: "a.billed" },
+  { name: 'another model accepted', test: 'A3', file: aid, find: "a.model !== it.model) return no(close", put: "false) return no(close" },
+  { name: 'placeholder counts as a creator', test: 'C1', file: pic, find: ".test(s) || s.length < 2 ? '' : s;", put: ".test('') ? '' : s;" },
+  { name: 'missing credit shown as complete', test: 'C1', file: pic, find: "const ok = needed && !missing.length", put: "const ok = needed" },
+  { name: 'changes to a licensed picture not said', test: 'C1', file: pic, find: "(cc && !c.finished ? ' · cropped, with title text added' : '')", put: "''" },
+  { name: 'cover credit left out of the Kindle book', test: 'C2', file: 'index.html', find: "(coverCredit?'<p>'+pubEsc(coverCredit)+'</p>':'')", put: "''" },
+  { name: 'cover credit left out of the print book', test: 'C2', file: 'index.html', find: "if(p.coverCredit)images.unshift(p.coverCredit);", put: "" },
+  { name: 'credit kept for another picture', test: 'C2', file: 'index.html', find: "const other=Boolean(pubCoverDataUrl)&&pubCoverDataUrl!==data;", put: "const other=false;" },
+  { name: 'credit not saved', test: 'C2', file: 'index.html', find: ",\n      ['pubCoverOrigin','coverOrigin'], ['pubCoverCreator','coverCreator'], ['pubCoverLicence','coverLicence'], ['pubCoverSource','coverSource']", put: "" },
+  { name: 'backup pictures not measured', test: 'I4', file: pic, find: "typeof draft === 'object' ? problem(draft) : '';", put: "false ? '' : '';" },
+  { name: 'earlier backup still waiting', test: 'I4', file: pic, find: "doc.getElementById('backupCancel')?.click();", put: "" },
+  { name: 'older app’s pictures not measured', test: 'I4', file: 'index.html', find: "const bad=DampyPictures.problem(found.pkg);if(bad)throw new R.RestoreError(bad);", put: "" },
   { name: 'outline wiped on first press', test: 'Q8', file: ui, find: "&& armed !== area){", put: '&& false){' }
 ];
 

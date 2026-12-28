@@ -904,6 +904,13 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
           <input id="pubCoverUpload" type="file" accept="image/jpeg,image/png,image/webp" class="w-full text-xs text-slate-300"/>
           <label class="flex items-start gap-2 text-xs text-slate-300"><input id="pubCoverPassthrough" type="checkbox"> Finished cover artwork — keep untouched (do not add overlay, border or title text)</label>
           <img id="pubCoverPreview" class="hidden w-32 aspect-[2/3] object-cover rounded-lg border border-amber-500/30" alt="Cover artwork preview"/>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <label class="text-xs text-slate-300">Where the cover picture comes from<select id="pubCoverOrigin" class="block w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 p-2 text-white"><option value="">Choose</option><option value="authentic">Archive or someone else’s picture</option><option value="original">I made it</option><option value="ai">AI-generated</option></select></label>
+            <label class="text-xs text-slate-300">Creator (for AI, the tool)<input id="pubCoverCreator" type="text" maxlength="200" autocomplete="off" class="block w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 p-2 text-white"/></label>
+            <label class="text-xs text-slate-300">Licence<input id="pubCoverLicence" type="text" maxlength="200" autocomplete="off" placeholder="CC BY 4.0" class="block w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 p-2 text-white"/></label>
+            <label class="text-xs text-slate-300">Source (web address or archive)<input id="pubCoverSource" type="text" maxlength="500" autocomplete="off" class="block w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 p-2 text-white"/></label>
+          </div>
+          <p id="pubCoverCreditStatus" class="text-xs text-amber-200" role="status"></p>
           <p class="text-xs text-slate-400">Unless marked as finished cover artwork, the app adds your title, subtitle and author to the uploaded image. If no image is supplied, it creates a typographic cover.</p>
           <div class="grid grid-cols-2 gap-2">
             <label class="text-xs text-slate-400">Trim width (inches)<input id="pubTrimWidth" type="number" value="6" readonly class="block w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 p-2 text-white"/></label>
@@ -2923,7 +2930,8 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         coverPassthrough: Boolean(document.getElementById('pubCoverPassthrough')?.checked),
         editionLayout: document.getElementById('pubEditionLayout')?.value || 'standard',
         editionScope: document.getElementById('pubEditionScope')?.value || 'both_pb_hc',
-        placementMapRaw: (document.getElementById('pubPlacementMap')?.value || '').trim()
+        placementMapRaw: (document.getElementById('pubPlacementMap')?.value || '').trim(),
+        coverCredit: pubCoverCredit().line
       };
     }
     function pubSpineWidth(p) {
@@ -3084,6 +3092,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       const chapters=pubSplitChapters(p.manuscript),r=pubParseSources(p.references,chapters,requireAll);
       const text=r.grouped.flatMap(items=>items.map(x=>'Section '+x.chapter+' · '+x.citation+' — '+x.url));
       const images=plates.map((x,i)=>'Plate '+(i+1)+' · '+x.caption+' — '+x.credit);
+      if(p.coverCredit)images.unshift(p.coverCredit);
       if(text.length||images.length)chapters.push({title:'Sources',body:[...text,...images].join('\n\n'),appendix:true});
       return chapters;
     }
@@ -3106,7 +3115,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       if(seen.size!==plateCount)throw Error('Placement map must cover every plate ('+seen.size+'/'+plateCount+').');
       return list;
     }
-    async function pubBuildEpub(manuscript,coverJpg,plates=[],references='',requireAll=false,placementMap=null) {
+    async function pubBuildEpub(manuscript,coverJpg,plates=[],references='',requireAll=false,placementMap=null,coverCredit='') {
       const title=pubEsc(state.pkg.title),author=pubEsc(state.pkg.author),subtitle=pubEsc(state.pkg.subtitle||'');
       const description=String(state.pkg.description||'').trim();
       const categories=Array.isArray(state.pkg.categories)?state.pkg.categories.filter(Boolean):[];
@@ -3122,7 +3131,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
           mapByChapter.get(entry.chapterIndex).push(entry.plateIndex);
         }
       }
-      if(sourceData.all.length||plates.length)chapters.push({title:'Sources',body:'',appendix:'sources'});
+      if(sourceData.all.length||plates.length||coverCredit)chapters.push({title:'Sources',body:'',appendix:'sources'});
       const refsList=records=>records.length?'<ol>'+records.map(x=>'<li>'+pubEsc(x.citation)+' <a href="'+pubEsc(x.url)+'">Source</a></li>').join('')+'</ol>':'';
       const figures=[];
       for(let i=0;i<plates.length;i++){
@@ -3134,7 +3143,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         let body='';
         if(c.appendix==='sources'){
           body=refsList(sourceData.grouped.flat().map(x=>({...x,citation:'Section '+x.chapter+' · '+x.citation})))+
-            (plates.length?'<ol>'+plates.map((x,idx)=>'<li>Plate '+(idx+1)+' · '+pubEsc(x.caption)+' — '+pubEsc(x.credit)+'</li>').join('')+'</ol>':'');
+            (plates.length?'<ol>'+plates.map((x,idx)=>'<li>Plate '+(idx+1)+' · '+pubEsc(x.caption)+' — '+pubEsc(x.credit)+'</li>').join('')+'</ol>':'')+(coverCredit?'<p>'+pubEsc(coverCredit)+'</p>':'');
         }else if(mapByChapter.size){
           body=(mapByChapter.get(i)||[]).map(pi=>figures[pi].html).join('');
         }else{
@@ -3157,7 +3166,8 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       ['pubStoryDescription','storyDescription'], ['pubStoryKeywords','storyKeywords'],
       ['pubAplusCopy','aplus'], ['pubPageCount','pages'], ['pubInteriorType','interior'],
       ['pubPlateTarget','plateTarget'], ['pubHcWidth','hcW'], ['pubHcHeight','hcH'],
-      ['pubPlacementMap','placementMap'], ['pubEditionLayout','editionLayout'], ['pubEditionScope','editionScope']
+      ['pubPlacementMap','placementMap'], ['pubEditionLayout','editionLayout'], ['pubEditionScope','editionScope'],
+      ['pubCoverOrigin','coverOrigin'], ['pubCoverCreator','coverCreator'], ['pubCoverLicence','coverLicence'], ['pubCoverSource','coverSource']
     ];
     let pubDraftReadable=false, pubPendingDraftImages=0;
     function pubDraftRequest(mode,value) {
@@ -3262,7 +3272,11 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       document.getElementById('pubCoverUpload').addEventListener('change',e=>{
         const file=e.target.files[0];
         if(file)queueDraftImage(file,data=>{
+          // A credit belongs to one picture, so another picture starts without one.
+          const other=Boolean(pubCoverDataUrl)&&pubCoverDataUrl!==data;
+          if(other)for(const id of ['pubCoverOrigin','pubCoverCreator','pubCoverLicence','pubCoverSource'])document.getElementById(id).value='';
           pubCoverDataUrl=data;
+          pubShowCoverCredit(other?'This is another picture, so the old credit was cleared.':'');
           const im=document.getElementById('pubCoverPreview');
           im.src=data;im.classList.remove('hidden');
           pubClearStoryReady();
@@ -3295,7 +3309,8 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       document.getElementById('pubCheckInputs').addEventListener('click',pubShowInputChecklist);
       const storyAck=document.getElementById('pubStoryReady');
       storyAck.addEventListener('change',()=>{storyAck.dataset.title=storyAck.checked?String(state.pkg.title||'').trim():'';});
-      const dirtyFields=['pubManuscript','pubReferences','pubPaperbackCoverPdf','pubHardcoverCoverPdf','pubCoverUpload','pubAplusUpload','pubPlateUpload','pubAplusCopy','pubStoryDescription','pubStoryKeywords','pubPlacementMap','pubPageCount','pubInteriorType','pubPlateTarget','pubHcWidth','pubHcHeight','pubEditionLayout','pubEditionScope','pubCoverPassthrough'];
+      const dirtyFields=['pubManuscript','pubReferences','pubPaperbackCoverPdf','pubHardcoverCoverPdf','pubCoverUpload','pubAplusUpload','pubPlateUpload','pubAplusCopy','pubStoryDescription','pubStoryKeywords','pubPlacementMap','pubPageCount','pubInteriorType','pubPlateTarget','pubHcWidth','pubHcHeight','pubEditionLayout','pubEditionScope','pubCoverPassthrough','pubCoverOrigin','pubCoverCreator','pubCoverLicence','pubCoverSource'];
+      for(const id of ['pubCoverOrigin','pubCoverCreator','pubCoverLicence','pubCoverSource','pubCoverPassthrough'])document.getElementById(id).addEventListener(id==='pubCoverOrigin'||id==='pubCoverPassthrough'?'change':'input',()=>pubShowCoverCredit());
       const changeDirtyIds=new Set(['pubPageCount','pubPlateTarget','pubHcWidth','pubHcHeight']);
       for(const id of dirtyFields){
         const node=document.getElementById(id);
@@ -3372,7 +3387,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       try {
         for(const file of files){
           if(/\.json$/i.test(file.name)||file.type==='application/json'){if(found.spec)throw new R.RestoreError('Choose only one .JSON Spec file.');found.spec=R.readLegacySpec(await file.text());}
-          else {if(found.pkg)throw new R.RestoreError('Choose only one Complete KDP ZIP.');found.pkg=await R.readLegacyPackage(new Uint8Array(await file.arrayBuffer()));}
+          else {if(found.pkg)throw new R.RestoreError('Choose only one Complete KDP ZIP.');found.pkg=await R.readLegacyPackage(new Uint8Array(await file.arrayBuffer()));const bad=DampyPictures.problem(found.pkg);if(bad)throw new R.RestoreError(bad);}
         }
       } catch(error){
         pubLegacyShow([['text-rose-200',(error instanceof R.RestoreError?error.message:'Could not read this file: '+error.message)+' Nothing was changed.']],false);
@@ -4030,16 +4045,27 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       return {schema:'DAMPY_STORY_REVIEW_V1',title:meta.title,author:meta.author,status:review.status,amazonSubmitted:false,sharedPlateCount:photoCount,chapterCount,entries};
     }
 
+    // The cover picture's credit as typed in. An older book without one shows as missing.
+    function pubCoverCredit(){
+      const v=id=>document.getElementById(id).value;
+      return DampyPictures.coverCredit({cover:pubCoverDataUrl,origin:v('pubCoverOrigin'),creator:v('pubCoverCreator'),licence:v('pubCoverLicence'),source:v('pubCoverSource'),finished:document.getElementById('pubCoverPassthrough').checked});
+    }
+    function pubShowCoverCredit(note=''){
+      const c=pubCoverCredit(),el=document.getElementById('pubCoverCreditStatus');
+      el.textContent=[note,c.ok?'Printed with the sources: '+c.line:c.needed?'Missing for the cover picture: '+c.missing.join(', ')+'.':'',...c.hints].filter(Boolean).join(' ');
+      return c;
+    }
     function pubShowInputChecklist(){
       const p=pubReadInputs(), el=id=>document.getElementById(id);
       const words=p.manuscript ? p.manuscript.split(/\s+/u).length : 0;
       const target=Math.max(1,Math.min(200,p.plateTarget||60));
       const coverage=pubSourceCoverage(p.manuscript,p.references);
-      const needHc=(p.editionScope||'both_pb_hc')!=='paperback_only';
+      const needHc=(p.editionScope||'both_pb_hc')!=='paperback_only', credit=pubShowCoverCredit();
       const rows=[
         ['Manuscript ('+words+' words entered)', words>0],
         [coverage.label, coverage.ok],
         ['Kindle artwork', Boolean(pubCoverDataUrl)],
+        ...(credit.needed?[['Cover picture credit'+(credit.ok?'':' ('+credit.missing.join(', ')+')'), credit.ok]]:[]),
         ['Illustrations ('+pubPlateAssets.length+' loaded; target '+target+')', pubPlateAssets.length>=target],
         ['Paperback PDF wrap', Boolean(el('pubPaperbackCoverPdf').files.length)],
         ...(needHc?[['Hardcover PDF wrap', Boolean(el('pubHardcoverCoverPdf').files.length)]]:[]),
@@ -4085,13 +4111,17 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         pubRequireKindleCoverResolution(art.naturalWidth,art.naturalHeight);
         const cover=pubCanvasJpeg(pubDrawCover(1600,2560,art,true,Boolean(p.coverPassthrough)));
         report('Step 4 of 5: Building the Kindle EPUB and assembling the review files…');
-        const epub=await pubBuildEpub(p.manuscript,cover,kindlePlates,p.references,true,ready.placementMap);
+        const epub=await pubBuildEpub(p.manuscript,cover,kindlePlates,p.references,true,ready.placementMap,p.coverCredit);
         const review={status:'FILES_ASSEMBLED_MANUAL_KDP_REVIEW_REQUIRED',print:{trim:'6x9',bleed:false,pdfPages:out.pageCount,coverPlanningPages:pages,fontsEmbedded:true,plates:out.platesUsed,editionLayout:out.editionLayout||'standard',editionScope:includeHc?'both_pb_hc':'paperback_only',hardcoverEligible:pages>=75&&pages<=550},kindle:{reflowable:true,plates:kindlePlates.length,kdpSelect:selectIntent?'OWNER_TERMS_REVIEWED_ENROLLMENT_PENDING':'NOT_REQUESTED'},coverChecks:{singlePageAndDimensions:true,hingesArtworkBarcodeNotVerified:true},manualChecks:['Validate THIS title’s EPUB in W3C EPUBCheck and Kindle Previewer.',includeHc?'Validate BOTH print editions in Amazon Print Previewer.':'Validate the paperback edition in Amazon Print Previewer.','Verify illustration rights, AI disclosures and A+ module image fit.'],amazonSubmitted:false};
         meta.plateProvenance=document.getElementById('pubPlateProvenance').value;
+        const cc=pubCoverCredit();
+        meta.coverCredit={status:cc.status,missing:cc.missing,origin:cc.origin,creator:cc.creator,licence:cc.licence,licenceUrl:cc.licenceUrl,source:cc.source,credit:cc.credit};
+        review.coverCredit=cc.status;
+        if(!cc.ok)review.manualChecks.push('The cover picture’s credit is missing: '+cc.missing.join(', ')+'. Add it before you publish.');
         const files=[{name:'01_KINDLE/Book.epub',data:new Uint8Array(await epub.arrayBuffer())},{name:'01_KINDLE/Front_Cover.jpg',data:cover},{name:'02_PAPERBACK/Interior_6x9_No_Bleed.pdf',data:out.bytes},{name:'02_PAPERBACK/Cover_Full_Wrap.pdf',data:paperback},...(includeHc?[{name:'03_HARDCOVER/Interior_6x9_No_Bleed.pdf',data:out.bytes},{name:'03_HARDCOVER/Cover_Full_Wrap.pdf',data:hardcover}]:[]),{name:'04_A_PLUS/Copy.txt',data:p.aplus},{name:'05_METADATA/Book_Metadata.json',data:JSON.stringify(meta,null,2)},{name:'PACKAGE_REVIEW.json',data:JSON.stringify(review,null,2)}];
         files.push({name:'05_METADATA/KDP_Description.html',data:meta.descriptionHtml});
         files.push({name:'05_METADATA/Bibliography.json',data:JSON.stringify(pubParseSources(p.references,pubSplitChapters(p.manuscript),true).all,null,2)});
-        files.push({name:'05_METADATA/Illustration_Credits.json',data:JSON.stringify(ready.plates.map(({caption,origin,credit,name})=>({caption,origin,credit,name})),null,2)});
+        files.push({name:'05_METADATA/Illustration_Credits.json',data:JSON.stringify([...ready.plates.map(({caption,origin,credit,name})=>({caption,origin,credit,name})),...(cc.ok?[{caption:'Front cover',origin:cc.origin,credit:cc.credit,name:'01_KINDLE/Front_Cover.jpg'}]:[])],null,2)});
         report('Step 5 of 5: Checking file hashes and packaging the ZIP…');
         const bundleIndex=await pubStoryIndex(p,meta,ready,review,aplusFiles,files);
         files.push({name:'00_START_HERE/FILE_MANIFEST.json',data:JSON.stringify(bundleIndex,null,2)});
@@ -4099,7 +4129,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         if(zip.size>125*1024*1024)throw Error('This review ZIP exceeds the mobile export limit. Export editions separately or optimize the assets.');
         const slug=ready.title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||'dampy-book';
         pubSetUnsaved(false);
-        report('Review ZIP assembled. Choose where to save it. Complete Kindle Previewer and KDP Print Previewer checks manually. This app has not uploaded or published anything.');
+        report((cc.ok?'':'The cover picture’s credit is missing: '+cc.missing.join(', ')+'. ')+'Review ZIP assembled. Choose where to save it. Complete Kindle Previewer and KDP Print Previewer checks manually. This app has not uploaded or published anything.');
         saveBlob(zip,slug+'-kdp-review.zip',()=>showToast('KDP review package assembled.'));
       }catch(err){status.textContent='Could not assemble review ZIP: '+err.message;}
       finally{btn.disabled=false;}
@@ -4125,10 +4155,11 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         const plates=pubSelectEpubPlates(p);
         const chapterCount=pubSplitChapters(p.manuscript).length;
         const map=p.placementMapRaw&&plates.length?pubParsePlacementMap(p.placementMapRaw,plates.length,chapterCount):null;
-        const epub=await pubBuildEpub(p.manuscript,cover,plates,p.references,false,map);
+        const epub=await pubBuildEpub(p.manuscript,cover,plates,p.references,false,map,p.coverCredit);
         const slug=(state.pkg.title||'dampy-book').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||'dampy-book';
         saveBlob(new Blob([epub],{type:'application/epub+zip'}),slug+'.epub',()=>showToast('Kindle EPUB exported.'));
-        status.textContent='Kindle EPUB generated. Review the actual book in Kindle Previewer before KDP upload.';
+        const credit=pubCoverCredit();
+        status.textContent=(credit.status==='missing'?'The cover picture’s credit is missing: '+credit.missing.join(', ')+'. ':'')+'Kindle EPUB generated. Review the actual book in Kindle Previewer before KDP upload.';
       }catch(err){status.textContent='Could not export Kindle EPUB: '+err.message;}
       finally{btn.disabled=false;}
     }
@@ -4151,11 +4182,11 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         const hcCanvas=pubDrawPaperbackWrap(Math.round(p.hcW*300),Math.round(p.hcH*300),bg,p);
         const hcJpg=pubCanvasJpeg(hcCanvas);
         const kindlePlates=pubSelectEpubPlates(p);
-        const epub=await pubBuildEpub(p.manuscript,frontJpg,kindlePlates,p.references);
+        const epub=await pubBuildEpub(p.manuscript,frontJpg,kindlePlates,p.references,false,null,p.coverCredit);
         const interiorProof=await pubBuildInteriorProof(p);
         const aplusFiles=pubAplusAssets.map((a,i)=>({name:'A_PLUS_CONTENT/Module_'+String(i+1).padStart(2,'0')+'_'+a.name.replace(/[^a-zA-Z0-9._-]/g,'_'),data:dataUriToBytes(a.data)}));
         const platePlan=['DAMPY DOCUMENTARY PLATE PRODUCTION MANIFEST','Target: '+p.plateTarget+' documentary image plates','Imported assets: '+pubPlateAssets.length,'Print proof target: at least 300 effective PPI at the actual placed size; file DPI tags are not used.','Default profile: 6 x 9 inch trim; Premium Color.','Create original, rights-cleared images; do not label reconstructions as authentic photographs.','',...Array.from({length:p.plateTarget},(_,i)=>{const a=interiorProof.selectedPlates[i];return String(i+1).padStart(3,'0')+' | Chapter '+(Math.floor(i/Math.max(1,Math.ceil(p.plateTarget/20)))+1)+' | '+(a?'Asset: '+a.name+' ('+a.width+'×'+a.height+') | Status: IMPORTED':'Image brief: requires a chapter-specific visual brief | Status: NOT IMPORTED');})].join('\n');
-        const plateRegister='Filename,Width_px,Height_px,Media_Type,Source_or_Licence,Notes\n'+pubPlateAssets.map(a=>[a.name,a.width,a.height,a.type,'',''].map(v=>'"'+String(v||'').replace(/"/g,'""')+'"').join(',')).join('\n')+'\n\nRights statement: '+(document.getElementById('pubPlateProvenance').value||'NOT PROVIDED — verify rights and attribution before publication.');
+        const plateRegister='Filename,Width_px,Height_px,Media_Type,Source_or_Licence,Notes\n'+pubPlateAssets.map(a=>[a.name,a.width,a.height,a.type,a.credit,''].map(v=>'"'+String(v||'').replace(/"/g,'""')+'"').join(',')).join('\n')+'\n\nCover picture: '+(cover=>cover.ok?cover.line:cover.needed?'CREDIT MISSING — '+cover.missing.join(', '):'none imported')(pubCoverCredit())+'\nRights statement: '+(document.getElementById('pubPlateProvenance').value||'NOT PROVIDED — verify rights and attribution before publication.');
         const coverDimReport=['DAMPY KDP COVER DIMENSION WORKSHEET','Profile: '+p.trimW+' x '+p.trimH+' inches | '+p.pages+' pages | '+p.interior+' color','Paperback spine formula: page count x '+({premium:'0.002347',standard:'0.002252',white:'0.002252',cream:'0.0025'}[p.interior]||'0.002347')+' inches','Paperback spine width: '+pbSpine.toFixed(6)+' inches','Paperback full cover width: 0.125 + '+p.trimW+' + '+pbSpine.toFixed(6)+' + '+p.trimW+' + 0.125 = '+pbW.toFixed(6)+' inches','Paperback full cover height: 0.125 + '+p.trimH+' + 0.125 = '+pbH.toFixed(3)+' inches','Paperback cover bleed: 0.125 inches on all outside edges','Spine text eligibility: '+(p.pages>79?'Eligible by page count (>79 pages); preserve 0.0625 inch safety on both sides of spine.':'Do not include spine text at this page count.'),'','Hardcover full cover dimensions entered from KDP calculator: '+p.hcW.toFixed(3)+' x '+p.hcH.toFixed(3)+' inches','Hardcover panel/hinge/wrap geometry: NOT VALIDATED — use the exact official KDP template as a guide layer.','KDP official calculator: https://kdp.amazon.com/cover-templates/','Do not treat this worksheet as template approval. Check the final cover in KDP Print Previewer.'].join('\n');
         const aplusPlan='DAMPY A+ CONTENT MODULE PLAN\n\n'+(p.aplus||'Add your module copy in the app.')+'\n\nUpload the included module images in Amazon KDP > Marketing > A+ Content Manager. Build each module using Amazon’s available layouts, preview desktop/mobile, then submit for review. This package does not submit content automatically.';
         const files=[

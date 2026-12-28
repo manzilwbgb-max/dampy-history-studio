@@ -129,6 +129,64 @@
     return {file:new root.File([png.blob], file.name.replace(/\.svg$/i, '') + '.svg-' + sha256.slice(0, 8) + '.png', {type:'image/png'}), type:'png', width:png.width, height:png.height, from:{name:file.name, sha256, inside:svg.inside.length, pixels:svg.pixels}};
   }
 
+  // ---------- Pictures in a saved workspace ----------
+  // The first picture that must not be opened, in words, or ''. Reads headers only. {cover, aplusAssets:[{name, data}]}
+  function problem(draft){
+    const list = [['The cover', draft?.cover], ...(Array.isArray(draft?.aplusAssets) ? draft.aplusAssets : []).map((a, i) => ['A+ picture ' + (i + 1) + (a?.name ? ' (' + String(a.name).slice(0, 60) + ')' : ''), a?.data])];
+    let total = 0;
+    for(const [what, url] of list){
+      if(url == null || url === '') continue;
+      const b = dataBytes(String(url)), p = b && measure(b);
+      if(!p) return what + ' has a size that can’t be read.';
+      if(b.length > LIMITS.MAX_FILE) return what + ' is ' + Math.ceil(b.length / MB) + ' MB. DAMPY opens pictures up to ' + LIMITS.MAX_FILE / MB + ' MB.';
+      const bad = tooLarge(p, what); if(bad) return bad;
+      if((total += b.length) > LIMITS.MAX_TOTAL) return 'The pictures are more than ' + LIMITS.MAX_TOTAL / MB + ' MB together.';
+    }
+    return '';
+  }
+  // A listener ahead of the backup's own reader. A refused file never reaches it, so nothing can be half restored.
+  function guardBackup(doc, env){
+    const passing = new WeakSet(); let queue = Promise.resolve();
+    const say = t => { const s = doc.getElementById('backupStatus'); if(s) s.textContent = t; };
+    doc.addEventListener('change', e => {
+      const field = e.target; if(field?.id !== 'backupImport' || passing.has(e)) return;
+      const file = field.files?.[0]; if(!file || file.size > 80 * MB) return; // the backup's own reader refuses a larger file unread
+      e.stopImmediatePropagation(); say('Checking the pictures in this backup…');
+      queue = queue.then(async () => {
+        // An earlier choice that is still waiting for "Restore" must not be restored in its place.
+        doc.getElementById('backupCancel')?.click();
+        const b = new Uint8Array(await file.arrayBuffer()); let draft = null;
+        try{ draft = JSON.parse(new TextDecoder().decode(b))?.draft; }catch(err){ /* its own reader says what is wrong with the file */ }
+        const bad = draft && typeof draft === 'object' ? problem(draft) : '';
+        if(bad){ field.value = ''; say(bad + ' This backup was not restored. Nothing was changed.'); return; }
+        say(''); const again = new root.Event('change', {bubbles:true}); passing.add(again);
+        try{ Object.defineProperty(field, 'files', {value:[new root.File([b], file.name, {type:file.type})], configurable:true}); field.dispatchEvent(again); }finally{ delete field.files; }
+      }).catch(err => { field.value = ''; say((err instanceof RangeError ? 'This device has too little memory to check this backup.' : 'The file could not be read. Choose it again.') + ' Nothing was changed.'); });
+    }, true);
+    // Said when the backup is made, while the picture can still be replaced.
+    doc.addEventListener('click', e => {
+      if(e.target?.closest?.('#backupExport') && !env.pending()) setTimeout(() => { const bad = problem(env.workspace()), s = doc.getElementById('backupStatus'); if(bad && s) s.textContent += ' ' + bad + ' DAMPY will refuse to restore this backup, so replace that picture and make a new one.'; });
+    });
+    return {idle:() => queue};
+  }
+
+  // ---------- Who made the cover picture ----------
+  // Typed in by the person, never read from the file: a file's own record can name someone else.
+  const COVER = Object.freeze({authentic:['creator', 'licence', 'source'], original:['creator'], ai:['creator']}), NAMES = {origin:'where the picture comes from', creator:'creator', licence:'licence', source:'source'};
+  function coverCredit(c){
+    const v = k => { const s = String(c[k] ?? '').replace(/\s+/g, ' ').trim(); return /^(?:unknown|not known|n\/?a|none|tbd|todo|\?+|-+|\.+)$/i.test(s) || s.length < 2 ? '' : s; };
+    const origin = Object.hasOwn(COVER, c.origin) ? c.origin : '', creator = v('creator'), licence = v('licence'), source = v('source'), needed = Boolean(c.cover);
+    const have = {origin, creator, licence, source}, missing = !needed ? [] : !origin ? ['origin', ...COVER.authentic.filter(k => !have[k])] : COVER[origin].filter(k => !have[k]);
+    const cc = /^CC[ -](BY(?:-(?:SA|NC|ND|NC-SA|NC-ND))?)[ -](\d\.\d)$/i.exec(licence), url = cc ? 'https://creativecommons.org/licenses/' + cc[1].toLowerCase() + '/' + cc[2] + '/' : '', hints = [];
+    if(cc && /SA/i.test(cc[1])) hints.push('This licence asks that an adapted picture is shared under the same licence. Check that this suits your cover.');
+    if(cc && /NC/i.test(cc[1])) hints.push('This licence doesn’t allow commercial use.');
+    if(cc && /ND/i.test(cc[1]) && !c.finished) hints.push('This licence doesn’t allow changes, and DAMPY crops the picture and adds your title.');
+    const credit = [(origin === 'ai' ? 'AI-generated image, made with ' : origin === 'original' ? 'Artwork by ' : '') + creator, licence + (url ? ' (' + url + ')' : ''), source].filter(Boolean).join(', ');
+    const ok = needed && !missing.length, words = missing.map(k => NAMES[k]);
+    return {needed, ok, status:!needed ? 'no picture' : ok ? 'recorded' : 'missing', missing:words, origin, creator, licence, licenceUrl:url, source, credit:ok ? credit : '', hints:needed ? hints : [],
+      line:ok ? 'Front cover' + (cc && !c.finished ? ' · cropped, with title text added' : '') + ' — ' + credit : ''};
+  }
+
   // ---------- The three picture fields in Production ----------
   // A listener ahead of the page's own ones, so none of them sees a picture that wasn't checked.
   const FIELDS = Object.freeze({pubCoverUpload:true, pubPlateUpload:true, pubAplusUpload:false}); // true: an SVG can be chosen
@@ -162,7 +220,7 @@
     return {idle:() => queue};
   }
 
-  const api = {LIMITS, measure, readSvg, outSize, drawSvg, prepare, attach};
+  const api = {LIMITS, measure, readSvg, outSize, drawSvg, prepare, problem, coverCredit, attach, guardBackup};
   root.DampyPictures = api;
   if(typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

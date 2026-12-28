@@ -408,9 +408,10 @@
     const cover = pubCanvasJpeg(pubDrawCover(1600, 2560, art, true, Boolean(p.coverPassthrough)));
     const checked = S.check(id, m, {text:p.manuscript, cover:{width:1600, height:2560, bytes:cover.length}, images:plateSizes(plates)});
     if(checked.errors.length) throw Error(checked.errors.join(' '));
+    const credit = pubCoverCredit(); if(credit.status === 'missing') checked.warnings.push('The cover picture’s credit is missing: ' + credit.missing.join(', ') + '.');
     if(!art) checked.warnings.push('No cover artwork is imported, so the cover is a plain title card.');
     const map = p.placementMapRaw && plates.length ? pubParsePlacementMap(p.placementMapRaw, plates.length, pubSplitChapters(p.manuscript).length) : null;
-    const kindle = await pubBuildEpub(p.manuscript, cover, plates, p.references, false, map);
+    const kindle = await pubBuildEpub(p.manuscript, cover, plates, p.references, false, map, p.coverCredit);
     const edition = createZipBlob(S.adaptEpub(S.readStoredZip(new Uint8Array(await kindle.arrayBuffer())), m, checked.isbn)), names = S.fileNames(id, m, checked.isbn);
     const files = [{name:names.epub, data:new Uint8Array(await edition.arrayBuffer())}, {name:names.cover, data:cover}, {name:'Store_details.txt', data:S.metadataText(id, m, checked, names, r.released)}];
     mayExport();
@@ -923,6 +924,7 @@
 
   // Every chosen picture is measured before it is opened. What was refused, or made from an SVG, stays readable under the field.
   function guardPictures(){
+    root.DampyPictures.guardBackup(document, {pending:() => pubPendingDraftImages > 0, workspace:() => ({cover:pubCoverDataUrl, aplusAssets:pubAplusAssets})});
     const size = s => Math.floor(String(s || '').length * 0.75);
     return root.DampyPictures.attach(document, {busy:n => { pubPendingDraftImages += n; }, held:() => [pubCoverDataUrl, ...pubPlateAssets.map(a => a.data), ...pubAplusAssets.map(a => a.data)].reduce((n, d) => n + size(d), 0),
       say(field, bad, made){
