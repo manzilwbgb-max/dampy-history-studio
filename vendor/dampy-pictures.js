@@ -112,11 +112,15 @@
     }finally{ clearTimeout(timer); im.src = ''; URL.revokeObjectURL(url); canvas.width = canvas.height = 0; }
   }
 
-  // One chosen file: the same file when it is safe, or the PNG made from an SVG. Throws the reason in words.
+  // One chosen file: a copy of exactly the checked bytes when it is safe, or the PNG made from an SVG. Throws the reason in words.
   async function prepare(file, draw = drawSvg){
     if(file.size > LIMITS.MAX_FILE) throw Error('The file is ' + Math.ceil(file.size / MB) + ' MB. DAMPY opens pictures up to ' + LIMITS.MAX_FILE / MB + ' MB.');
     const b = new Uint8Array(await file.arrayBuffer()), p = measure(b);
-    if(p){ const bad = tooLarge(p, 'This picture'); if(bad) throw Error(bad + ' Save a smaller copy and import that. The original stays as it is.'); return {file, ...p}; }
+    if(p){
+      const bad = tooLarge(p, 'This picture'); if(bad) throw Error(bad + ' Save a smaller copy and import that. The original stays as it is.');
+      // The checked bytes go on, not the file. A file from a phone's picker may only be readable once, and it could change after the check.
+      return {file:new root.File([b], file.name, {type:file.type, lastModified:file.lastModified}), ...p};
+    }
     if(!looksSvg(b)) throw Error('This isn’t a JPG, PNG, WebP or SVG picture that DAMPY can check.');
     const svg = readSvg(new TextDecoder('utf-8', {fatal:false}).decode(b)), png = await draw(svg);
     if(!root.crypto?.subtle) throw Error('This device can’t record which SVG the picture came from.');
@@ -143,7 +147,7 @@
             if(x.from && !FIELDS[field.id]) throw Error('A+ pictures have to be JPG or PNG files.');
             if((total += x.file.size) > LIMITS.MAX_TOTAL){ total -= x.file.size; throw Error('The pictures for one book can be ' + LIMITS.MAX_TOTAL / MB + ' MB together. Remove some first.'); }
             good.push(x.file); if(x.from) made.push(x);
-          }catch(err){ bad.push(file.name + ': ' + (err instanceof RangeError ? 'this device has too little memory to check it.' : err.message)); }
+          }catch(err){ bad.push(file.name + ': ' + (err instanceof RangeError ? 'this device has too little memory to check it.' : err.name === 'NotReadableError' ? 'the file could not be read. Choose it again.' : err.message)); }
         }
         // The page's own listeners read field.files at once, so the checked list only stands in for that moment.
         const old = Object.getOwnPropertyDescriptor(field, 'files');

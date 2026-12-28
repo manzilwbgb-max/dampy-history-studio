@@ -772,6 +772,9 @@ test('I1', 'a picture’s size is read from its header, and one that needs too m
   const webp = Buffer.concat([Buffer.from('RIFF'), le(60, 4), Buffer.from('WEBPVP8X'), le(10, 4), le(0, 4), le(99, 3), le(49, 3), Buffer.from('VP8L'), le(6, 4), Buffer.from([0x2f]), le(11999 + 8999 * 16384, 4), le(0, 1), Buffer.alloc(12)]);
   same([size(png(9712, 9933)), size(jpg), size(webp), size(Buffer.concat([Buffer.from('GIF89a'), le(7, 2), le(5, 2), le(0, 4)])), size(Buffer.from('hello, this is not a picture at all'))], [['png', 9712, 9933], ['jpeg', 9930, 9000], ['webp', 12000, 9000], ['gif', 7, 5], null], 'Headers, past a preview inside the JPEG and past a small WebP canvas');
   for (const [w, h] of [[8000, 8000], [10000, 6250], [16384, 3906], [1, 1]]) same((await P.prepare(file(png(w, h)))).width, w, 'Allowed: ' + w + ' × ' + h);
+  // A file from a phone's picker may only be readable once, and it could change after the check.
+  let reads = 0; class Once extends File { arrayBuffer() { return reads++ ? Promise.reject(Error('gone')) : super.arrayBuffer(); } } const from = new Once([png(9, 9)], 'phone.png', { type: 'image/png', lastModified: 5 }), kept = (await P.prepare(from)).file;
+  same([kept.name, kept.type, kept.lastModified, Buffer.from(await kept.arrayBuffer()).equals(png(9, 9)), reads], ['phone.png', 'image/png', 5, true, 1], 'What was checked is what the book gets, from one read');
   for (const [b, re] of [[png(8000, 8001), /64 megapixels.*244 MB.*original stays/], [png(16385, 1), /16,384 on one side/], [png(0xFFFFFFFF, 0xFFFFFFFF), /on one side/], [Buffer.alloc(32 * 1024 * 1024 + 1), /33 MB/], [Buffer.from('MZ not a picture'), /isn’t a JPG/]]) await rejects(P.prepare(file(b)), re, 'Refused ' + re);
 });
 test('I2', 'an SVG counts every picture inside it, together too, and only a safe one is drawn, once and at a bounded size', async () => {
@@ -955,6 +958,7 @@ const BREAKS = [
   { name: 'a preview inside a JPEG counted as the picture', test: 'I1', file: pic, find: "i += 2 + Math.max(2, u16(i + 2));", put: "i += 2;" },
   { name: 'small WebP canvas hides a large frame', test: 'I1', file: pic, find: "if(kind === 'VP8L'){", put: "if(false){" },
   { name: 'one long side allowed', test: 'I1', file: pic, find: "if(p.width > LIMITS.MAX_EDGE || p.height > LIMITS.MAX_EDGE)", put: "if(false)" },
+  { name: 'picture read a second time after the check', test: 'I1', file: pic, find: "return {file:new root.File([b], file.name, {type:file.type, lastModified:file.lastModified}), ...p};", put: "return {file, ...p};" },
   { name: 'pictures in an SVG only counted one by one', test: 'I2', file: pic, find: "if(pixels > LIMITS.MAX_PIXELS) throw", put: "if(false) throw" },
   { name: 'only image tags counted', test: 'I2', file: pic, find: "for(const m of css.matchAll(", put: "for(const m of ''.matchAll(" },
   { name: 'missing outside picture not noticed', test: 'I2', file: pic, find: "if(!/^data:/i.test(u)) throw", put: "if(!/^data:/i.test(u)) return; if(false) throw" },
