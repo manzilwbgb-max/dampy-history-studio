@@ -174,7 +174,7 @@ final class PickedFilesCheck {
     }
 
     /** What the page holds, so that a failure says why. No picture or book text. */
-    static final String PAGE = "(()=>{const t=id=>(document.getElementById(id)||{textContent:''}).textContent.slice(0,300);try{return JSON.stringify({pending:pubPendingDraftImages,"
+    private static final String PAGE = "(()=>{const t=id=>(document.getElementById(id)||{textContent:''}).textContent.slice(0,300);try{return JSON.stringify({pending:pubPendingDraftImages,"
             + "cover:pubCoverDataUrl.slice(0,23)+pubCoverDataUrl.length,width:document.getElementById('pubCoverPreview').naturalWidth,aplus:pubAplusAssets.length,plates:pubPlateAssets.length,"
             + "note:t('pubCoverUpload-note'),plateNote:t('pubPlateUpload-note'),aplusNote:t('pubAplusUpload-note'),toast:t('toast'),status:t('pubStatus'),backup:t('backupStatus')});}catch(e){return String(e);}})()";
 
