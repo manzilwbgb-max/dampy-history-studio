@@ -118,7 +118,7 @@
     const b = new Uint8Array(await file.arrayBuffer()), p = measure(b);
     if(p){
       const bad = tooLarge(p, 'This picture'); if(bad) throw Error(bad + ' Save a smaller copy and import that. The original stays as it is.');
-      // The checked bytes go on, not the file. A file from a phone's picker may only be readable once, and it could change after the check.
+      // The checked bytes go on, not the file. The file on the device could change after the check.
       return {file:new root.File([b], file.name, {type:file.type, lastModified:file.lastModified}), ...p};
     }
     if(!looksSvg(b)) throw Error('This isn’t a JPG, PNG, WebP or SVG picture that DAMPY can check.');
