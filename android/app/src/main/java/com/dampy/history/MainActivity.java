@@ -14,6 +14,12 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.system.StructStat;
+import android.system.OsConstants;
+import android.system.Os;
+import android.system.ErrnoException;
+import android.os.SystemClock;
+import android.os.ParcelFileDescriptor;
 import android.util.Base64;
 import android.util.Log;
 import android.view.View;
@@ -69,6 +75,8 @@ public class MainActivity extends Activity {
     private static final int MAX_EXPORT_BYTES = 128 * 1024 * 1024;
     private static final int REQUEST_SAVE_FILE = 4201;
     private static final int REQUEST_PICK_FILES = 4202;
+    private static final int PICKED_FILE_TRIES = 40;
+    private static final long PICKED_FILE_WAIT_MS = 25;
     private static final Pattern MIME_TYPE_PATTERN =
             Pattern.compile("^[a-z0-9.+-]+/(\\*|[a-z0-9.+-]+)$");
     private static final String DEFAULT_BACKGROUND = "#0B0F17";
@@ -569,7 +577,45 @@ public class MainActivity extends Activity {
                 result = new Uri[] { data.getData() };
             }
         }
-        callback.onReceiveValue(result);
+        if (result == null || result.length == 0) {
+            callback.onReceiveValue(result);
+            return;
+        }
+        // This callback belongs to this choice, so a later picker can't get these files.
+        final Uri[] picked = result;
+        new Thread(() -> {
+            for (Uri uri : picked) waitUntilSettled(uri);
+            runOnUiThread(() -> callback.onReceiveValue(picked));
+        }, "DampyPickedFiles").start();
+    }
+
+    /**
+     * Android's photo picker makes the file behind a picked address when it is first opened. For a moment its
+     * size and change time still move. WebView notes both when it gets the address and refuses to read a file
+     * that no longer matches, so the page could not read the picture. The address is handed over once two
+     * openings in a row show the same file. If that never happens the page still gets it, and says so if the
+     * file can't be read.
+     */
+    private void waitUntilSettled(Uri uri) {
+        long lastSize = -1, lastTime = -1;
+        for (int i = 0; i < PICKED_FILE_TRIES; i++) {
+            final long size, time;
+            try (ParcelFileDescriptor file = getContentResolver().openFileDescriptor(uri, "r")) {
+                if (file == null) return;
+                StructStat stat = Os.fstat(file.getFileDescriptor());
+                if (!OsConstants.S_ISREG(stat.st_mode)) return; // A stream has no lasting size or time.
+                size = stat.st_size;
+                time = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1
+                        ? stat.st_mtim.tv_sec * 1000 + stat.st_mtim.tv_nsec / 1_000_000 : stat.st_mtime * 1000;
+            } catch (IOException | ErrnoException | RuntimeException e) {
+                return; // The page reports a file that can't be opened.
+            }
+            if (size > 0 && size == lastSize && time == lastTime) return;
+            lastSize = size;
+            lastTime = time;
+            SystemClock.sleep(PICKED_FILE_WAIT_MS);
+        }
+        Log.w(TAG, "DAMPY_PICKED_FILE_UNSETTLED");
     }
 
     private void restorePendingExport(Bundle state) {
