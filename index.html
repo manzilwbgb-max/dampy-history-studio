@@ -4105,17 +4105,45 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
         const W=window.DampyWrapBackup;
         const p=pubReadInputs();
         const exp=pubWrapExpectedSize(kind,p);
-        const rawBytes=await pubReadCoverWrap(file,exp.w,exp.h,label);
-        if(W&&!W.isPdfEnvelope(rawBytes))throw Error(label+' cover PDF envelope is damaged.');
+        let rawBytes,widthPt,heightPt,resolvedPages=exp.pages,expectedW=exp.w,expectedH=exp.h;
+        if(kind==='paperback'){
+          if(!file||file.size>45*1024*1024)throw Error(label+' cover must be a PDF no larger than 45 MB for on-device validation.');
+          rawBytes=new Uint8Array(await file.arrayBuffer());
+          if(W&&!W.isPdfEnvelope(rawBytes))throw Error(label+' cover PDF envelope is damaged.');
+          let pdf;
+          try{pdf=await PDFLib.PDFDocument.load(rawBytes,{updateMetadata:false});}
+          catch(e){throw Error(label+' cover cannot be read as an unlocked PDF.');}
+          if(pdf.isEncrypted||pdf.getPageCount()!==1)throw Error(label+' cover must be an unlocked one-page wrap PDF.');
+          const page=pdf.getPage(0),sz=page.getSize();
+          widthPt=sz.width;heightPt=sz.height;
+          if(page.getRotation().angle!==0||Math.abs(heightPt-9.25*72)>.72)
+            throw Error(label+' is '+(widthPt/72).toFixed(3)+' \u00d7 '+(heightPt/72).toFixed(3)+' in; expected height 9.250 in.');
+          const factor=pubSpineWidth({...p,pages:1});
+          const widthIn=widthPt/72;
+          if(Math.abs(widthIn-exp.w)<=0.01){
+            resolvedPages=exp.pages;
+          }else{
+            const inferred=Math.round((widthIn-12.25)/factor);
+            const expectedInferred=12.25+pubSpineWidth({...p,pages:inferred});
+            if(!(inferred>=24&&inferred<=828&&inferred%2===0&&Math.abs(widthIn-expectedInferred)<=0.01))
+              throw Error(label+' is '+widthIn.toFixed(3)+' \u00d7 '+(heightPt/72).toFixed(3)+' in; expected '+exp.w.toFixed(3)+' \u00d7 9.250 in from the selected print settings.');
+            resolvedPages=inferred;
+            expectedW=expectedInferred;
+          }
+        }else{
+          rawBytes=await pubReadCoverWrap(file,exp.w,exp.h,label);
+          if(W&&!W.isPdfEnvelope(rawBytes))throw Error(label+' cover PDF envelope is damaged.');
+          const pdf=await PDFLib.PDFDocument.load(rawBytes,{updateMetadata:false});
+          const sz=pdf.getPage(0).getSize();
+          widthPt=sz.width;heightPt=sz.height;
+        }
         const sha256=W?W.sha256Bytes(rawBytes):'';
-        const pdf=await PDFLib.PDFDocument.load(rawBytes,{updateMetadata:false});
-        const size=pdf.getPage(0).getSize();
         const ctx=W?W.computeWrapContext(p,pubCurrentManuscriptSha256(p.manuscript)):{pages:exp.pages,rawPages:Number(p.pages),trimW:p.trimW,trimH:p.trimH,interior:p.interior,editionLayout:p.editionLayout||'standard',hcW:p.hcW,hcH:p.hcH,manuscriptSha256:''};
         const blob=new Blob([rawBytes],{type:'application/pdf'});
         pubWrapAssets[kind]={
           kind,name:String(file.name||label.toLowerCase()+'-wrap.pdf'),blob,bytes:rawBytes.length,sha256,
-          widthPt:size.width,heightPt:size.height,widthIn:size.width/72,heightIn:size.height/72,
-          expectedW:exp.w,expectedH:exp.h,...ctx,savedAt:new Date().toISOString()
+          widthPt,heightPt,widthIn:widthPt/72,heightIn:heightPt/72,
+          expectedW,expectedH,...ctx,pages:resolvedPages,rawPages:resolvedPages,boundRawPages:Number(p.pages),savedAt:new Date().toISOString()
         };
         pubRefreshWrapStatuses(false);
         pubSetUnsaved(true);

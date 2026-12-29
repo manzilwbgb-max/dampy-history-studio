@@ -11,10 +11,10 @@ const root=process.env.TEST_ORIGIN||'http://127.0.0.1:8080';
  await p.evaluate(async()=>{await navigator.serviceWorker.register('sw.js');await navigator.serviceWorker.ready});
  await p.waitForFunction(()=>navigator.serviceWorker.controller!==null);
  const list=await p.evaluate(async()=>{const keys=await caches.keys();const cache=await caches.open(keys.find(k=>k.startsWith('dampy-history-shell-')));return (await cache.keys()).map(k=>k.url)});
- assert.equal(list.length,26);assert(list.includes(root+'/vendor/dampy-hybrid.js'));
+ assert.equal(list.length,27);assert(list.includes(root+'/vendor/dampy-hybrid.js'));assert(list.includes(root+'/vendor/dampy-wrap-backup.js'));
  await context.setOffline(true);
  await p.goto(root+'/?source=pwa');await p.waitForFunction(()=>!document.getElementById('pubSaveInputs').disabled);
- assert(await p.evaluate(()=>typeof window.DampyPublishing.currentPackage==='function' && !!window.DampyHybrid));console.log('PASS offline PWA restart, 26 local assets including hybrid and legacy restore');
+ assert(await p.evaluate(()=>typeof window.DampyPublishing.currentPackage==='function' && !!window.DampyHybrid && !!window.DampyWrapBackup));console.log('PASS offline PWA restart, 27 local assets including hybrid, wrap-backup and legacy restore');
  for(const width of [320,360,390,768,1366]){
    await p.setViewportSize({width,height:850});
    await p.evaluate(()=>switchTab('home'));

@@ -205,8 +205,13 @@
     }
     const wPages = Number(wrap.pages);
     const wRaw = Number(wrap.rawPages);
+    const wBoundRaw = Number(wrap.boundRawPages);
     if (!Number.isFinite(wPages) || wPages <= 0) {
       reasons.push('missing page count');
+    } else if (Number.isFinite(wBoundRaw) && wBoundRaw > 0) {
+      if (wBoundRaw !== ctx.rawPages) {
+        reasons.push('page count changed (' + wBoundRaw + ' \u2192 ' + ctx.rawPages + ')');
+      }
     } else if (wPages !== ctx.pages || (Number.isFinite(wRaw) && wRaw !== ctx.rawPages)) {
       const fromP = Number.isFinite(wRaw) && wRaw > 0 ? wRaw : wPages;
       const toP = ctx.rawPages > 0 ? ctx.rawPages : ctx.pages;
