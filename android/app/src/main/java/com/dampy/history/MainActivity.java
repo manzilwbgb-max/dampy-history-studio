@@ -73,7 +73,7 @@ public class MainActivity extends Activity {
     static final String START_URL = "https://" + APP_HOST + "/index.html";
     static final String EXTRA_OPEN_TAB = "dampy_open_tab";
     private static final String TAG = "DampyWeb";
-    private static final int MAX_EXPORT_BYTES = 128 * 1024 * 1024;
+    private static final long MAX_EXPORT_BYTES = 384L * 1024 * 1024;
     private static final int REQUEST_SAVE_FILE = 4201;
     private static final int REQUEST_PICK_FILES = 4202;
     private static final int PICKED_FILE_TRIES = 40;

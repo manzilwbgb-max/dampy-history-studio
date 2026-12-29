@@ -122,6 +122,14 @@ public class NativeExportTest {
                 PublishingChecks.verifyPlatePersistenceReopen(screen, dev);
                 return;
             }
+            if ("wrap-streaming-backup".equals(phase)) {
+                PublishingChecks.verifyWrapAndStreamingBackup(screen, dev);
+                return;
+            }
+            if ("wrap-streaming-backup-reopen".equals(phase)) {
+                PublishingChecks.verifyWrapAndStreamingBackupReopen(screen, dev);
+                return;
+            }
             // Each phase starts in a new process with the same app data.
             if ("reopen".equals(phase)) {
                 checkColdReopen(screen, dev);
