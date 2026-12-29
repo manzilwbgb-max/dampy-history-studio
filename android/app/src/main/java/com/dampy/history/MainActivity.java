@@ -166,9 +166,20 @@ public class MainActivity extends Activity {
         LinearLayout loading=new LinearLayout(this);
         loading.setOrientation(LinearLayout.VERTICAL);
         loading.setGravity(android.view.Gravity.CENTER);
-        loading.setBackgroundColor(STUDIO_INK);
-        getWindow().setStatusBarColor(STUDIO_INK);
-        getWindow().setNavigationBarColor(STUDIO_INK);
+        int emerald=getColor(R.color.dampy_brand_emerald);
+        loading.setBackgroundColor(emerald);
+        getWindow().setStatusBarColor(emerald);
+        getWindow().setNavigationBarColor(emerald);
+        // Decode a bounded display copy. The master is preserved in the resources.
+        android.graphics.BitmapFactory.Options options=new android.graphics.BitmapFactory.Options();
+        options.inSampleSize=4;
+        android.widget.ImageView logo=new android.widget.ImageView(this);
+        logo.setImageBitmap(android.graphics.BitmapFactory.decodeResource(
+                getResources(),R.drawable.dampy_brand_master,options));
+        logo.setContentDescription(getString(R.string.app_name));
+        android.util.DisplayMetrics screen=getResources().getDisplayMetrics();
+        int side=Math.min(Math.round(184*screen.density),Math.min(screen.widthPixels,screen.heightPixels)/2);
+        loading.addView(logo,side,side);
         ProgressBar spinner=new ProgressBar(this);
         spinner.setIndeterminateTintList(ColorStateList.valueOf(STUDIO_GOLD));
         loading.addView(spinner);

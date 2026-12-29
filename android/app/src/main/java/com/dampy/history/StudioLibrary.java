@@ -163,11 +163,16 @@ final class StudioLibrary {
             bar.addView(new View(app),new LinearLayout.LayoutParams(0,0,1));
             bar.addView(button("Contents",R.drawable.dampy_list,false,this::contents));
         } else {
-            TextView brand=label("Dampy Studio",18,PAPER);
+            TextView brand=label("DAMPY STUDIO",15,PAPER);
             brand.setTypeface(Typeface.DEFAULT_BOLD);
-            brand.setLetterSpacing(.035f);
-            brand.setCompoundDrawablesRelativeWithIntrinsicBounds(drawable(R.drawable.dampy_book,GOLD),null,null,null);
-            brand.setCompoundDrawablePadding(dp(9));
+            brand.setLetterSpacing(.11f);
+            // Keep the approved gold gradient. Navigation glyphs use a single tint.
+            Drawable mark=app.getDrawable(R.drawable.dampy_brand_mark);
+            if (mark != null) {
+                mark.setBounds(0,0,dp(36),dp(36));
+                brand.setCompoundDrawablesRelative(mark,null,null,null);
+                brand.setCompoundDrawablePadding(dp(9));
+            }
             weight(bar,brand);
             TextView more=button("Contents",0,false,this::contents);
             more.setTextSize(12);
