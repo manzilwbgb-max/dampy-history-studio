@@ -110,6 +110,10 @@ public class NativeExportTest {
                 PickedFilesCheck.run(screen, dev, "picked-files-reopen".equals(phase));
                 return;
             }
+            if ("hybrid-docx".equals(phase)) {
+                PublishingChecks.verifyHybridDocx(screen, dev);
+                return;
+            }
             // Each phase starts in a new process with the same app data.
             if ("reopen".equals(phase)) {
                 checkColdReopen(screen, dev);
@@ -1707,7 +1711,7 @@ public class NativeExportTest {
         return "'"+text.replace("\\","\\\\").replace("'","\\'")+"'";
     }
 
-    private static void waitForJs(ActivityScenario<MainActivity> screen,String truth) throws Exception {
+    static void waitForJs(ActivityScenario<MainActivity> screen,String truth) throws Exception {
         long deadline=SystemClock.elapsedRealtime()+45_000;
         do {
             if ("true".equals(eval(screen,"Boolean("+truth+")"))) return;
@@ -1723,7 +1727,7 @@ public class NativeExportTest {
         saveInDownloads(dev,label,null);
     }
 
-    private static void saveInDownloads(UiDevice dev,String label,String filename) {
+    static void saveInDownloads(UiDevice dev,String label,String filename) {
         assertTrue(label+" did not open Android's document picker",
             dev.wait(Until.hasObject(By.pkg(DOCUMENTS)), SAVE_TIMEOUT));
         BySelector roots=By.desc(Pattern.compile("show roots|open navigation drawer",Pattern.CASE_INSENSITIVE));
@@ -1763,7 +1767,7 @@ public class NativeExportTest {
         return false;
     }
 
-    private static void waitForPersistedExports(int expected) throws Exception {
+    static void waitForPersistedExports(int expected) throws Exception {
         long until=SystemClock.elapsedRealtime()+20_000;
         do {
             int completed=0;

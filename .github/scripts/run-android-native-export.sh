@@ -579,6 +579,45 @@ adb shell pm clear com.dampy.history
 run_offline_phase picked-files
 adb shell am force-stop com.dampy.history
 run_offline_phase picked-files-reopen
+adb shell am force-stop com.dampy.history
+run_offline_phase hybrid-docx
+hybrid_remote="$(adb shell -n find /sdcard/Download /sdcard/Documents -type f -name "dampy-hybrid-qa-kindle-create.zip" 2>/dev/null | tr -d '\r' | head -n 1 || true)"
+test -n "$hybrid_remote" || { echo "FAIL: DocumentsUI did not persist dampy-hybrid-qa-kindle-create.zip" >&2; adb shell -n ls -la /sdcard/Download /sdcard/Documents >&2 || true; capture_failure; exit 1; }
+adb pull "$hybrid_remote" "$out/dampy-hybrid-qa-kindle-create.zip"
+python3 - "$out/dampy-hybrid-qa-kindle-create.zip" <<'PY'
+import hashlib, json, sys, xml.etree.ElementTree as ET
+from io import BytesIO
+from pathlib import Path
+from zipfile import ZipFile
+
+p = Path(sys.argv[1])
+with ZipFile(p) as z:
+    assert z.testzip() is None, "CRC error in Android Hybrid DOCX kit ZIP"
+    assert set(z.namelist()) == {
+        "07_KINDLE_CREATE/Manuscript.docx",
+        "07_KINDLE_CREATE/result.json",
+        "07_KINDLE_CREATE/Desktop-return.html",
+        "07_KINDLE_CREATE/Read-me.txt",
+    }, f"Unexpected Hybrid kit members: {z.namelist()}"
+    doc = z.read("07_KINDLE_CREATE/Manuscript.docx")
+    res = json.loads(z.read("07_KINDLE_CREATE/result.json"))
+    html = z.read("07_KINDLE_CREATE/Desktop-return.html").decode("utf-8")
+assert res["version"] == 2 and res["kdpReady"] is False and res["outcome"] == "ok"
+assert res["files"][0]["role"] == "other" and res["files"][0]["name"] == "Manuscript.docx"
+assert res["files"][0]["bytes"] == len(doc) and res["files"][0]["sha256"] == hashlib.sha256(doc).hexdigest()
+assert res["disclosure"]["aiGeneratedText"] == "yes" and res["sourceSHA256"]
+assert "Content-Security-Policy" in html and res["sourceSHA256"] in html
+with ZipFile(BytesIO(doc)) as docx:
+    assert docx.testzip() is None, "CRC error in Android-exported Manuscript.docx"
+    for part in ("[Content_Types].xml", "_rels/.rels", "word/_rels/document.xml.rels", "word/styles.xml", "word/document.xml"):
+        ET.fromstring(docx.read(part))
+    body = docx.read("word/document.xml").decode("utf-8")
+    assert "Bells of the Invented Lake" in body
+    assert "The first bell" in body and "The quiet winter" in body
+    assert "বাংলা &amp; &lt;test&gt;" in body, "UTF-8/XML escaping missing in DOCX"
+    assert "Chapter references" in body and "https://example.edu/made-up-study" in body
+print(f"PASS: Android DocumentsUI Hybrid DOCX kit verified ({len(doc)} B DOCX, sha256={hashlib.sha256(doc).hexdigest()}).")
+PY
 grep -h 'storage-full' "$out/storage-full-instrumentation.txt" "$out/storage-full-logcat.txt" 2>/dev/null | head -n 3 || true
 echo "PASS: Unsaved typing survived backgrounding, full storage was reported, and a damaged saved edition did not lock the library."
 if [[ "${UPGRADE_VERIFY_PHASE:-0}" == "1" ]]; then

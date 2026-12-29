@@ -71,9 +71,101 @@ jobs:
       - name: India Kindle Store and KU transition (Feb 2027 cutoff)
         working-directory: .github/regression
         run: node india-transition-tests.cjs ../..
-      - name: Service worker offline shell v7 (mock environment)
+      - name: Service worker offline shell v9-emerald-hybrid (mock environment)
         working-directory: .github/regression
         run: node test-sw.cjs ../../sw.js
+      - name: Hybrid Kindle Create handoff (DOCX, V2 receipt, source digest, guards)
+        run: node .github/regression/hybrid.cjs
+
+  hybrid-browser:
+    name: Hybrid export offline PWA and bridge (Chromium, zero artifacts)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Playwright Chromium without touching lockfiles
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Run offline Hybrid browser, DOCX kit, story ZIP and bridge simulation
+        run: |
+          set -Eeuo pipefail
+          tmp_out="$(mktemp -d)"
+          python3 -m http.server 8080 --bind 127.0.0.1 > "$tmp_out/http.log" 2>&1 &
+          srv=$!
+          trap 'kill "$srv" 2>/dev/null || true; rm -rf "$tmp_out"' EXIT
+          for _ in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8080/ >/dev/null && break
+            sleep 1
+          done
+          (cd "$tmp_out" && NODE_PATH="${GITHUB_WORKSPACE}/node_modules" TEST_ORIGIN="http://127.0.0.1:8080" node "${GITHUB_WORKSPACE}/.github/regression/hybrid-browser.cjs")
+          python3 - "$tmp_out" <<'PY'
+          import hashlib, json, sys, xml.etree.ElementTree as ET
+          from io import BytesIO
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          out = Path(sys.argv[1])
+          kit = out / "synthetic-docx.zip"
+          story = out / "synthetic-story.zip"
+          bridge = out / "bridge-story.zip"
+          for p in (kit, story, bridge):
+              assert p.is_file() and p.stat().st_size > 0, f"Missing {p}"
+
+          def verify_story(path):
+              with ZipFile(path) as z:
+                  assert z.testzip() is None, f"CRC error in {path}"
+                  names = z.namelist()
+                  assert len(names) == len(set(names)), f"Duplicate entry in {path}"
+                  manifest_name = "00_START_HERE/FILE_MANIFEST.json"
+                  m = json.loads(z.read(manifest_name))
+                  assert {e["path"] for e in m["entries"]} == set(names) - {manifest_name}
+                  hashes = {}
+                  for e in m["entries"]:
+                      raw = z.read(e["path"])
+                      h = hashlib.sha256(raw).hexdigest()
+                      assert len(raw) == e["bytes"] and h == e["sha256"], f"Bad digest: {e['path']}"
+                      hashes[e["path"]] = h
+                  assert not any(n.lower().endswith((".kpf", ".kcb")) for n in names)
+                  return hashes, z.read("07_KINDLE_CREATE/Manuscript.docx"), json.loads(z.read("07_KINDLE_CREATE/result.json"))
+
+          with ZipFile(kit) as kz:
+              assert kz.testzip() is None
+              assert set(kz.namelist()) == {
+                  "07_KINDLE_CREATE/Manuscript.docx",
+                  "07_KINDLE_CREATE/result.json",
+                  "07_KINDLE_CREATE/Desktop-return.html",
+                  "07_KINDLE_CREATE/Read-me.txt",
+              }
+              kit_doc = kz.read("07_KINDLE_CREATE/Manuscript.docx")
+              kit_res = json.loads(kz.read("07_KINDLE_CREATE/result.json"))
+
+          h_story, story_doc, story_res = verify_story(story)
+          h_bridge, bridge_doc, _ = verify_story(bridge)
+          assert h_story == h_bridge, "Bridge story ZIP entries differ from browser story ZIP"
+          assert hashlib.sha256(kit_doc).digest() == hashlib.sha256(story_doc).digest() == hashlib.sha256(bridge_doc).digest()
+          for res in (kit_res, story_res):
+              assert res["version"] == 2 and res["kdpReady"] is False
+              assert res["files"][0]["role"] == "other"
+              assert res["files"][0]["bytes"] == len(kit_doc)
+              assert res["files"][0]["sha256"] == hashlib.sha256(kit_doc).hexdigest()
+              assert res["disclosure"]["aiGeneratedText"] == "yes"
+          with ZipFile(BytesIO(kit_doc)) as docx:
+              assert docx.testzip() is None
+              for part in ("[Content_Types].xml", "_rels/.rels", "word/_rels/document.xml.rels", "word/styles.xml", "word/document.xml"):
+                  ET.fromstring(docx.read(part))
+              body_xml = docx.read("word/document.xml").decode("utf-8")
+              assert "Bells of the Invented Lake" in body_xml and "Chapter references" in body_xml
+          print(f"PASS: Hybrid browser verified {len(h_story)}/{len(h_story)} manifest entries across browser and bridge ZIPs; DOCX SHA-256={hashlib.sha256(kit_doc).hexdigest()}")
+          PY
+
 
   free-sources:
     name: Free research sources still answer a browser (information only)
