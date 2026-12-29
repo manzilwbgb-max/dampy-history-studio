@@ -2,20 +2,21 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://books.google.com https://books.googleusercontent.com https://covers.openlibrary.org; connect-src 'self' https://www.googleapis.com https://openlibrary.org; font-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; worker-src 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://books.google.com https://books.googleusercontent.com https://covers.openlibrary.org; connect-src 'self' https://www.googleapis.com https://openlibrary.org https://en.wikipedia.org https://wikimedia.org; font-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; worker-src 'self';" />
   <meta name="referrer" content="no-referrer" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#10191c" />
+  <meta name="theme-color" content="#012820" />
   <meta name="description" content="Discover history book topics, organize research sources, build Kindle Direct Publishing book plans, and prepare promotional publishing materials." />
   <link rel="manifest" href="manifest.webmanifest" />
-  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="icon" href="icon-192.png" type="image/png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-title" content="Dampy History" />
+  <meta name="apple-mobile-web-app-title" content="DAMPY" />
   <title>DAMPY Studio 2.0 — Publishing Workspace</title>
   <!-- Libraries are bundled locally so the app also works offline and inside the Android app. -->
   <link rel="stylesheet" href="vendor/tailwind.css" />
+  <link rel="stylesheet" href="vendor/dampy-publishing.css" />
   <script src="vendor/chart.umd.js"></script>
   <script src="vendor/lucide.min.js"></script>
   <script src="vendor/pdf-lib.min.js" defer></script>
@@ -23,6 +24,15 @@
   <script src="vendor/dampy-print-font.js" defer></script>
   <script src="vendor/dampy-production-pdf.js" defer></script>
   <script src="vendor/dampy-legacy-restore.js" defer></script>
+  <script src="vendor/dampy-royalty.js" defer></script>
+  <script src="vendor/dampy-select.js" defer></script>
+  <script src="vendor/dampy-research.js" defer></script>
+  <script src="vendor/dampy-bookrun.js" defer></script>
+  <script src="vendor/dampy-weekly.js" defer></script>
+  <script src="vendor/dampy-pictures.js" defer></script>
+  <script src="vendor/dampy-result.js" defer></script>
+  <script src="vendor/dampy-hybrid.js" defer></script>
+  <script src="vendor/dampy-publishing-ui.js" defer></script>
   <style>
     :root {
       --bg-base: #0b0f17;
@@ -191,6 +201,26 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
 .dampy-hero{background:linear-gradient(120deg,#1c3335,#142126);border:1px solid #405957;border-radius:20px;padding:24px;display:flex;flex-direction:column;gap:15px;}
 .dampy-hero h2{font-size:clamp(26px,4vw,43px);line-height:1.12;letter-spacing:-.045em;font-weight:750;color:#f7e6c4;max-width:650px;margin:0;}
 .dampy-hero p{max-width:600px;color:#c6d4d0;font-size:14px;line-height:1.6;}
+.folio-kit{max-width:680px;background:linear-gradient(145deg,#1a393b,#102429);border-radius:14px;border:1px solid #456565;padding:18px;display:grid;gap:14px;scroll-margin-top:86px;color:#f6eddc}
+.folio-kit>*{min-width:0}
+.folio-kit h4{font:normal 26px Georgia,"Noto Serif",serif;margin:0}
+.folio-kicker{display:flex;align-items:center;gap:9px;font-weight:700;font-size:11px;color:#9fddc8;letter-spacing:.1em}
+.folio-kicker span{margin-left:auto;font-weight:500;font-size:12px;letter-spacing:0;color:#e8cf9f}
+.folio-kit p,.folio-kit label,.folio-kit summary{font-size:14px;line-height:1.55;color:#d1e2de}
+.folio-kit label{font-weight:600;overflow-wrap:anywhere}
+.folio-kit label.folio-toggle{display:flex;gap:11px;align-items:center;cursor:pointer;min-height:48px}
+.folio-kit input[type=checkbox]{flex:none;accent-color:#efc679;width:22px;height:22px}
+.folio-kit details{border-top:1px solid #425c60;min-width:0}
+.folio-kit details>*{margin-top:12px;display:block}
+.folio-kit details summary{display:list-item;color:#f4d59d;font-weight:600;cursor:pointer;min-height:44px;padding:11px 0;margin-top:4px}
+.folio-kit input[type=file]{font-size:13px;width:100%;min-width:0}
+.folio-kit #kitStatus{color:#ffe0a9;overflow-wrap:anywhere}
+.folio-kit #kitStatus:empty{display:none}
+.folio-kit .dampy-outline{padding:10px 12px;border-radius:9px}
+.folio-kit .folio-go{display:flex;align-items:center;justify-content:center;gap:8px;background:#f4ca82;color:#102327;border:1px solid #f6da9e;font-size:14px;font-weight:700;padding:12px;border-radius:12px;min-height:48px}
+.folio-kit svg,#goHybrid svg{width:19px;height:19px;flex-shrink:0}
+.folio-kit button:disabled{opacity:.65;cursor:wait}
+@media(max-width:420px){.folio-kit{padding:12px}.folio-kicker{flex-wrap:wrap}}
 .dampy-hero button{align-self:flex-start;padding:13px 17px;border-radius:12px;min-height:46px;display:flex;align-items:center;gap:8px;}
 .dampy-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px;}
 .dampy-tile{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:9px;min-height:148px;background:#152125;border:1px solid #344548;border-radius:15px;padding:16px;color:#f7f1e5;}
@@ -277,7 +307,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
   
 /* A single surface and type hierarchy from the library into Studio. */
 .dampy-header,.dampy-nav{background:#0a171b;}
-.dampy-mark{background:#14304a;color:#fff6df;border:1px solid #b18a45;}
+.dampy-mark{background:#012820;border:1px solid #966f34;}
 .dampy-title,.dampy-hero h2{font-family:Georgia,"Noto Serif",serif;letter-spacing:-.025em;font-weight:500;}
 .dampy-tile,.dampy-check,.dampy-main .surface-card{border-color:#304447;}
 .dampy-nav .tab-pill[aria-current=page]{box-shadow:inset 0 -2px #f4ca82;background:#14282c;color:#f4ca82;}
@@ -288,17 +318,85 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
 .text-slate-500{color:#9fb0bd!important;}
 .skip-link{position:fixed;left:12px;top:-80px;z-index:100;background:#f4ca82;color:#0a171b;font-weight:700;padding:10px 14px;border-radius:10px;text-decoration:none;}
 .skip-link:focus{top:12px;}
+.dampy-sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;}
+.dampy-workflow-rail{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:12px 14px;border:1px solid #304447;border-radius:12px;background:#101b1e;}
+.dampy-workflow-rail span{font-size:11px;color:#b9c9c9;margin-right:auto;}
+.dampy-workflow-rail button{min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid #3a4b4e;background:#14282c;color:#e6efed;font-size:12px;font-weight:650;}
+.dampy-workflow-rail button:hover,.dampy-workflow-rail button:focus-visible{background:#1f383d;border-color:#f4ca82;color:#fff6df;}
+@media(max-width:640px){
+.dampy-workflow-rail{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+.dampy-workflow-rail span{grid-column:1/-1;margin-right:0;}
+.dampy-workflow-rail button{width:100%;text-align:center;}
+}
+.dampy-aplus-note{font-size:12px;line-height:1.5;color:#eacb94;background:#20231b;border:1px solid #594e34;border-radius:10px;padding:10px 12px;}
+.dampy-aplus-strip{display:flex;gap:8px;overflow-x:auto;padding:8px 2px 10px;-webkit-overflow-scrolling:touch;scrollbar-width:thin;}
+.dampy-aplus-chip{flex:0 0 auto;width:72px;min-height:44px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:5px;border-radius:10px;border:1px solid #3a4b4e;background:#0e181c;color:#f4f1e9;text-align:center;}
+.dampy-aplus-chip:hover,.dampy-aplus-chip:focus-visible{border-color:#f4ca82;background:#1c292d;}
+.dampy-aplus-chip img{width:60px;height:45px;object-fit:cover;border-radius:6px;display:block;}
+.dampy-aplus-chip-meta{display:flex;width:100%;justify-content:space-between;align-items:center;font-size:10px;font-weight:700;line-height:1;}
+.dampy-aplus-chip-num{color:#f4ca82;font-variant-numeric:tabular-nums;}
+.dampy-aplus-chip-mod{font-size:10px;font-weight:700;color:#8ee3d2;background:#14282c;border:1px solid #304447;border-radius:6px;padding:2px 6px;}
+.dampy-aplus-card{transition:border-color .15s ease,opacity .15s ease;}
+.dampy-aplus-card.dragging{opacity:.55;border-color:#f4ca82!important;}
+.dampy-aplus-card.drag-over{border-color:#8ee3d2!important;box-shadow:0 0 0 2px rgba(142,227,210,.35)!important;}
+.dampy-aplus-card-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+.dampy-aplus-badge{font-size:11px;font-weight:750;color:#0a171b;background:#f4ca82;border-radius:999px;padding:3px 9px;line-height:1.2;font-variant-numeric:tabular-nums;}
+.dampy-aplus-handle{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;border-radius:8px;border:1px dashed #4a5e61;color:#c9d7d7;cursor:grab;user-select:none;font-size:13px;}
+.dampy-aplus-handle:active{cursor:grabbing;}
+.dampy-aplus-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+.dampy-aplus-btn{min-height:44px;min-width:44px;padding:8px 10px;border-radius:9px;border:1px solid #3a4b4e;background:#1c292d;color:#dce6e4;font-size:12px;font-weight:650;cursor:pointer;}
+.dampy-aplus-btn:hover:not(:disabled){background:#263b3c;border-color:#f4ca82;color:#fff6df;}
+.dampy-aplus-btn:disabled{opacity:.42;cursor:not-allowed;}
+.dampy-aplus-remove{min-height:44px;min-width:44px;padding:8px 12px;border-radius:9px;border:1px solid #6b333d;background:#26161a;color:#fda4af;font-size:12px;font-weight:650;width:100%;cursor:pointer;}
+.dampy-aplus-remove:hover{background:#3a1d24;border-color:#fb7185;}
 @media(max-width:800px){
-.dampy-title{line-height:1.17;}
+html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
+.dampy-title{line-height:1.17;text-wrap:balance;}
 .dampy-main input,.dampy-main select,.dampy-main textarea{font-size:16px;}
 }
+/* Manuscript lab and workspace backup */
+.dampy-btn{padding:10px 13px;border-radius:10px;font-size:12px;font-weight:650;display:inline-flex;align-items:center;gap:7px;}
+.dampy-btn svg{width:16px;height:16px;flex:none;}
+.dampy-lab-summary{grid-template-columns:repeat(4,minmax(0,1fr));margin:0;}
+.dampy-lab-summary .dampy-check span{display:block;font-size:20px;font-weight:750;letter-spacing:-.02em;font-variant-numeric:tabular-nums;}
+.dampy-lab-summary .dampy-check small{display:block;margin-top:4px;font-size:11px;line-height:1.45;color:#b5c4c4;}
+.dampy-meter{height:8px;margin-top:8px;border-radius:999px;background:#0b1417;border:1px solid #35474a;overflow:hidden;}
+.dampy-meter i{display:block;height:100%;background:#7fd5c3;}
+.dampy-issues{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px;}
+.dampy-issue{padding:10px 12px;border:1px solid #35474a;border-left:4px solid #7fd5c3;border-radius:10px;background:#101b1e;font-size:13px;line-height:1.55;color:#dce6e4;}
+.dampy-issue.is-high{border-left-color:#f08a7e;}
+.dampy-issue.is-medium{border-left-color:#e6bc79;}
+.dampy-issue small{display:block;margin-top:5px;font-size:12px;color:#aebebe;}
+.dampy-rows{display:flex;flex-direction:column;gap:8px;}
+.dampy-row{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;padding:10px 12px;border:1px solid #2f3f43;border-radius:10px;background:#111c1f;font-size:12px;color:#c6d4d0;}
+.dampy-row b{flex:1 1 220px;min-width:0;font-size:13px;color:#f4f1e9;}
+.dampy-lab details{padding:10px 12px;border:1px solid #2f3f43;border-radius:10px;background:#111c1f;font-size:12px;line-height:1.55;color:#c6d4d0;}
+.dampy-lab summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:13px;font-weight:650;color:#dce6e4;}
+.dampy-lab details ol{margin:8px 0 0;padding-left:22px;list-style:decimal;}
+.dampy-event{display:grid;grid-template-columns:auto 8.5rem minmax(0,1fr);gap:6px 10px;align-items:start;padding:10px 12px;border:1px solid #2f3f43;border-radius:10px;background:#111c1f;}
+.dampy-event.is-on{border-color:#7fd5c3;}
+.dampy-event input[type=checkbox]{width:20px;height:20px;margin-top:11px;accent-color:#7fd5c3;}
+.dampy-event-date{padding-top:10px;font-size:13px;font-weight:750;color:#f0cb8b;overflow-wrap:anywhere;}
+.dampy-event-body input{width:100%;min-height:44px;padding:9px 10px;border:1px solid #425357;font-size:13px;}
+.dampy-event-body small{display:block;margin-top:5px;font-size:11px;line-height:1.45;color:#9fb0b1;}
+.dampy-backup{display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid #304447;border-radius:14px;background:#14282c;color:#dce6e4;font-size:13px;line-height:1.6;}
+.dampy-backup-actions{display:flex;flex-wrap:wrap;align-items:center;gap:10px;}
+.dampy-backup label{font-size:12px;color:#c8d5d3;max-width:100%;}
+.dampy-backup input[type=file]{display:block;max-width:100%;margin-top:6px;font-size:12px;}
+@media(max-width:800px){
+.dampy-lab-summary{grid-template-columns:repeat(2,minmax(0,1fr));}
+.dampy-event{grid-template-columns:auto minmax(0,1fr);}
+.dampy-event-body{grid-column:1/-1;}
+}
+
+
 </style>
 </head>
 <body class="min-h-screen flex flex-col">
 <a href="#mainContent" class="skip-link">Skip to main workspace</a>
 <header class="dampy-header">
   <div class="dampy-top">
-    <div class="dampy-brand"><div class="dampy-mark"><img src="icon.svg" alt="" width="34" height="34" style="display:block;width:100%;height:100%;border-radius:inherit;object-fit:cover"/></div><div><div class="dampy-wordmark">DAMPY STUDIO</div><div class="dampy-subbrand">PUBLISHING WORKSPACE 2.0</div></div></div>
+    <div class="dampy-brand"><div class="dampy-mark"><img src="icon-192.png" alt="" width="34" height="34" style="display:block;width:100%;height:100%;border-radius:inherit;object-fit:cover"/></div><div><div class="dampy-wordmark">DAMPY STUDIO</div><div class="dampy-subbrand">PUBLISHING WORKSPACE 2.0</div></div></div>
     <div class="dampy-actions"><a id="headerAuthorLink" class="dampy-outline" href="https://share.google/m4m6ubNMiOr8dDPjD" target="_blank" rel="noopener noreferrer"><i data-lucide="user-round" aria-hidden="true"></i><span id="headerAuthorLabel">Author: Dampy</span></a>
     <button id="headerExportBtn" type="button" class="dampy-outline" aria-label="Export planning package"><i data-lucide="archive" aria-hidden="true"></i><span class="dampy-action-label">Export plan</span></button>
     <a class="dampy-outline mobile-kdp-link" href="https://kdp.amazon.com/" target="_blank" rel="noopener noreferrer" aria-label="Open Amazon KDP"><i data-lucide="external-link" aria-hidden="true"></i><span class="dampy-action-label">KDP</span></a></div>
@@ -310,12 +408,14 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
 <button type="button" data-tab="production" class="tab-pill" aria-current="false"><i data-lucide="package-check" aria-hidden="true"></i><span>Production</span></button><button id="dampyMore" class="dampy-more" type="button" aria-expanded="false" aria-label="More publishing tools"><i data-lucide="grid-2x2" aria-hidden="true"></i><span>More</span></button><button type="button" data-tab="sources" class="tab-pill dampy-secondary" aria-current="false"><i data-lucide="library" aria-hidden="true"></i><span>Sources</span><span id="sourceCountBadge" class="ml-1 text-[10px]">7</span></button>
 <button type="button" data-tab="hype" class="tab-pill dampy-secondary" aria-current="false"><i data-lucide="megaphone" aria-hidden="true"></i><span>Marketing</span></button>
 <button type="button" data-tab="revenue" class="tab-pill dampy-secondary" aria-current="false"><i data-lucide="calculator" aria-hidden="true"></i><span>Royalties</span></button>
-<button type="button" data-tab="weekly" class="tab-pill dampy-secondary" aria-current="false"><i data-lucide="calendar-days" aria-hidden="true"></i><span>Pipeline</span></button></nav>
+<button type="button" data-tab="weekly" class="tab-pill dampy-secondary" aria-current="false"><i data-lucide="calendar-days" aria-hidden="true"></i><span>Pipeline</span></button>
+<button type="button" data-tab="lab" class="tab-pill dampy-secondary" aria-current="false"><i data-lucide="flask-conical" aria-hidden="true"></i><span>Lab</span></button></nav>
 
   <!-- Main Workspace -->
   <main id="mainContent" tabindex="-1" class="dampy-main">
 <div class="dampy-pagehead"><div><div class="dampy-eyebrow" id="dampySectionLabel">Your studio</div><h1 class="dampy-title" id="dampySectionTitle">Publishing dashboard</h1><p class="dampy-description" id="dampySectionDescription">Plan, prepare and validate a documentary book from one private workspace.</p></div><div class="dampy-profile">Default profile · 6 × 9 in · 128 pages · Premium Color · 60 plates</div></div>
 
+    <div id="dampySelectNotice" role="status" hidden></div>
     <!-- Active Project Banner -->
     <section class="dampy-banner surface-card-gold rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
       <div class="flex items-start sm:items-center gap-3 min-w-0">
@@ -333,8 +433,8 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       </div>
       <div class="flex flex-wrap items-center gap-2 shrink-0">
         <div class="text-right pr-2 border-r border-slate-700/70">
-          <div class="text-[10px] uppercase tracking-wider text-slate-400">Illustrative estimate</div>
-          <div id="bannerRevenueReadout" class="text-sm sm:text-base font-extrabold text-emerald-400">$0.00</div>
+          <div class="text-[10px] uppercase tracking-wider text-slate-400">Base scenario</div>
+          <div id="bannerRevenueReadout" class="text-sm sm:text-base font-extrabold text-emerald-400">No sales entered</div>
         </div>
         <button type="button" id="bannerZipBtn" class="gold-btn px-3 py-2 rounded-xl text-xs inline-flex items-center gap-1.5">
           <i data-lucide="package-check" class="w-3.5 h-3.5"></i>
@@ -347,9 +447,15 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
     </section>
 
 <section id="view-home" class="space-y-5">
-<div class="dampy-hero"><div class="dampy-eyebrow">Research → production → review</div><h2>Bring history to the page.</h2><p>Use a guided documentary publishing workflow, then verify the actual manuscript, images and print files before submitting to Amazon.</p><button type="button" class="gold-btn" data-dampy-go="production">Open production workspace <i data-lucide="arrow-right"></i></button></div>
-<div class="dampy-steps"><button type="button" class="dampy-tile" data-dampy-go="trends"><i data-lucide="search" aria-hidden="true"></i><strong>Discover topics</strong><span>Explore research leads and catalogue results.</span></button><button type="button" class="dampy-tile" data-dampy-go="sources"><i data-lucide="library" aria-hidden="true"></i><strong>Collect evidence</strong><span>Organize historical sources and references.</span></button><button type="button" class="dampy-tile" data-dampy-go="builder"><i data-lucide="book-open" aria-hidden="true"></i><strong>Build your book</strong><span>Develop the title, outline, description and keywords.</span></button><button type="button" class="dampy-tile" data-dampy-go="production"><i data-lucide="package-check" aria-hidden="true"></i><strong>Prepare files</strong><span>Import manuscript, artwork, illustrations and A+ assets.</span></button><button type="button" class="dampy-tile" data-dampy-go="hype"><i data-lucide="megaphone" aria-hidden="true"></i><strong>Plan your launch</strong><span>Prepare promotional copy and A+ module plans.</span></button><button type="button" class="dampy-tile" data-dampy-go="revenue"><i data-lucide="calculator" aria-hidden="true"></i><strong>Model royalties</strong><span>Compare illustrative format and KU scenarios.</span></button><button type="button" class="dampy-tile" data-dampy-go="weekly"><i data-lucide="calendar-days" aria-hidden="true"></i><strong>Manage pipeline</strong><span>Organize the next publishing projects.</span></button></div>
-<div class="dampy-readiness"><strong>Production readiness</strong><br>Planning exports and proof PDFs are available; final print files, rights verification, official cover templates and previewer approval are still required. No Amazon upload or submission is performed by this app. Use the official KDP Bookshelf on a desktop or laptop.</div></section>
+<div class="dampy-hero"><div class="dampy-eyebrow">Research → production → review</div><h2>Bring history to the page.</h2><p>Use a guided documentary publishing workflow, then verify the actual manuscript, images and print files before submitting to Amazon.</p><button type="button" class="gold-btn" data-dampy-go="production">Open production workspace <i data-lucide="arrow-right"></i></button>
+<button id="goHybrid" type="button" class="dampy-outline"><i data-lucide="files" aria-hidden="true"></i>Hybrid export</button></div>
+<div class="dampy-steps"><button type="button" class="dampy-tile" data-dampy-go="trends"><i data-lucide="search" aria-hidden="true"></i><strong>Discover topics</strong><span>Explore research leads and catalogue results.</span></button><button type="button" class="dampy-tile" data-dampy-go="sources"><i data-lucide="library" aria-hidden="true"></i><strong>Collect evidence</strong><span>Organize historical sources and references.</span></button><button type="button" class="dampy-tile" data-dampy-go="builder"><i data-lucide="book-open" aria-hidden="true"></i><strong>Build your book</strong><span>Develop the title, outline, description and keywords.</span></button><button type="button" class="dampy-tile" data-dampy-go="production"><i data-lucide="package-check" aria-hidden="true"></i><strong>Prepare files</strong><span>Import manuscript, artwork, illustrations and A+ assets.</span></button><button type="button" class="dampy-tile" data-dampy-go="hype"><i data-lucide="megaphone" aria-hidden="true"></i><strong>Plan your launch</strong><span>Prepare promotional copy and A+ module plans.</span></button><button type="button" class="dampy-tile" data-dampy-go="revenue"><i data-lucide="calculator" aria-hidden="true"></i><strong>Model royalties</strong><span>Compare illustrative format and KU scenarios.</span></button><button type="button" class="dampy-tile" data-dampy-go="weekly"><i data-lucide="calendar-days" aria-hidden="true"></i><strong>Manage pipeline</strong><span>Organize the next publishing projects.</span></button><button type="button" class="dampy-tile" data-dampy-go="lab"><i data-lucide="flask-conical" aria-hidden="true"></i><strong>Check the manuscript</strong><span>Test citations, wording and dates before export.</span></button></div>
+<div class="dampy-readiness"><strong>Production readiness</strong><br>Planning exports and proof PDFs are available; final print files, rights verification, official cover templates and previewer approval are still required. No Amazon upload or submission is performed by this app. Use the official KDP Bookshelf on a desktop or laptop.</div>
+<div class="dampy-backup" id="dampyBackup"><div><strong>Workspace backup</strong><br>Your book plan, research list, manuscript, sources, cover and A+ images are kept only in this browser or app. Download a backup before clearing app data or changing devices. Illustration plates are not stored by the app, so keep your original image files.</div>
+<div class="dampy-backup-actions"><button type="button" id="backupExport" class="gold-btn dampy-btn"><i data-lucide="database-backup" aria-hidden="true"></i>Download backup</button><label>Restore from a backup file<input id="backupImport" type="file" accept=".json,application/json"></label></div>
+<div id="backupReview" class="dampy-check hidden"><b id="backupSummary"></b><span>Restoring replaces the book plan, manuscript, sources, cover and A+ images on this device with the backup. The current workspace is kept, so you can undo the restore.</span><div class="dampy-backup-actions mt-2"><button type="button" id="backupApply" class="gold-btn dampy-btn">Replace workspace</button><button type="button" id="backupCancel" class="dampy-outline dampy-btn">Cancel</button></div></div>
+<button type="button" id="backupUndo" class="dampy-outline dampy-btn hidden">Undo the last restore</button>
+<p id="backupStatus" class="text-xs" role="status"></p></div></section>
     <!-- ==================== TAB 1: TREND RADAR ==================== -->
     <section id="view-trends" class="space-y-6">
 <div class="surface-card rounded-2xl p-4 sm:p-6 space-y-4" id="dampyBookChat">
@@ -369,6 +475,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
   </div>
   <div id="dampyChatLinks" class="dampy-research-links"></div>
 </div>
+<div id="researchPanel" class="dpub-stack"></div>
 <div class="surface-card rounded-2xl p-4 sm:p-6 space-y-4" id="launchAdvisor">
   <div class="dampy-eyebrow">Research only · no publishing access</div>
   <h2 class="text-xl font-extrabold text-white">Book Opportunity Assistant</h2>
@@ -412,9 +519,9 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
           <div class="text-[11px] text-slate-400 mt-1">Check current KDP marketplace rules</div>
         </div>
         <div class="surface-card rounded-2xl p-4">
-          <div class="text-xs text-slate-400">KENP Planning Input</div>
-          <div class="text-2xl font-extrabold text-sky-400 mt-1">$0.0045</div>
-          <div class="text-[11px] text-slate-400 mt-1">Enter a current estimate in Simulator</div>
+          <div class="text-xs text-slate-400">Kindle Unlimited payout per page</div>
+          <div class="text-2xl font-extrabold text-sky-400 mt-1">Varies</div>
+          <div class="text-[11px] text-slate-400 mt-1">Changes monthly. Enter yours in Royalties</div>
         </div>
         <div class="surface-card rounded-2xl p-4">
           <div class="text-xs text-slate-400">Premium Color Print Cost</div>
@@ -796,169 +903,25 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       </div>
     </section>
 
-    <!-- ==================== TAB 5: REVENUE & ROYALTY SIMULATOR ==================== -->
+    <!-- ==================== TAB 5: ROYALTY ESTIMATOR ==================== -->
     <section id="view-revenue" class="hidden space-y-6">
 <div class="surface-card rounded-2xl p-4 sm:p-6 space-y-4" id="profitLab">
-  <div class="dampy-eyebrow">Commercial planning · US assumptions</div><h2 class="text-xl font-extrabold text-white">Profit &amp; launch risk</h2>
-  <p class="text-sm text-slate-300">Compare the existing royalty estimate against ads and monthly production costs. These are hypothetical scenarios, not sales predictions. Print and Kindle estimates use US assumptions; INR conversion is illustrative.</p>
+  <div class="dampy-eyebrow">Your numbers · Amazon’s rates</div><h2 class="text-xl font-extrabold text-white">Royalties, costs and break-even</h2>
+  <p class="text-sm text-slate-300">What is left each month after your costs, for the sales you type below. These are scenarios, not predictions or tax advice.</p>
   <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-    <label class="text-xs text-slate-300">Monthly ads (USD)<input id="profitAds" type="number" min="0" step="0.01" value="0" class="block w-full mt-1 p-3"></label>
-    <label class="text-xs text-slate-300">Monthly other costs (USD)<input id="profitCosts" type="number" min="0" step="0.01" value="0" class="block w-full mt-1 p-3"></label>
-    <label class="text-xs text-slate-300">One-time production budget (USD)<input id="profitStartup" type="number" min="0" step="0.01" value="0" class="block w-full mt-1 p-3"></label>
+    <label class="text-xs text-slate-300">Monthly ads (<span data-roy-currency>USD</span>)<input id="profitAds" type="number" min="0" step="0.01" value="0" class="block w-full mt-1 p-3"></label>
+    <label class="text-xs text-slate-300">Monthly other costs (<span data-roy-currency>USD</span>)<input id="profitCosts" type="number" min="0" step="0.01" value="0" class="block w-full mt-1 p-3"></label>
+    <label class="text-xs text-slate-300">One-time production budget (<span data-roy-currency>USD</span>)<input id="profitStartup" type="number" min="0" step="0.01" value="0" class="block w-full mt-1 p-3"></label>
   </div>
-  <div class="dampy-checks"><div class="dampy-check"><b>Low · 50% of assumed volume</b><span id="profitLow">—</span></div><div class="dampy-check"><b>Base · entered volume</b><span id="profitBase">—</span></div><div class="dampy-check"><b>High · 150% of assumed volume</b><span id="profitHigh">—</span></div></div>
+  <div class="dampy-checks"><div class="dampy-check"><b>Low</b><span id="profitLow">—</span></div><div class="dampy-check"><b>Base</b><span id="profitBase">—</span></div><div class="dampy-check"><b>High</b><span id="profitHigh">—</span></div></div>
   <p id="profitPayback" class="text-sm text-slate-300" role="status"></p>
-  <div class="dampy-research-links"><a class="dampy-outline" href="https://kdp.amazon.com/en_US/royalty-calculator" target="_blank" rel="noopener noreferrer">Official print calculator ↗</a><a class="dampy-outline" href="https://kdp.amazon.com/en_US/help/topic/G200634560" target="_blank" rel="noopener noreferrer">eBook price rules ↗</a></div>
 </div>
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <!-- Controls -->
-        <div class="lg:col-span-6 surface-card rounded-2xl p-5 space-y-5">
-          <div class="flex items-center justify-between">
-            <div>
-              <h3 class="text-base font-bold text-white">KDP Royalty &amp; Volume Scenario Controls</h3>
-              <p class="text-xs text-slate-400">Synced with your active page count &amp; trim size from the Package Builder.</p>
-            </div>
-            <div class="flex items-center gap-1.5 text-xs">
-              <label for="fxInrRate" class="text-slate-400">USD→INR:</label>
-              <input id="fxInrRate" type="number" step="0.5" value="84.5"
-                     class="w-16 px-2 py-1 rounded-lg bg-slate-900 border border-slate-700 text-amber-300 font-bold text-right" />
-            </div>
-          </div>
-
-          <!-- eBook Settings -->
-          <div class="p-3.5 rounded-xl bg-slate-900/75 border border-slate-800 space-y-3">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-sky-300 uppercase tracking-wider">1. Kindle eBook (KDP Select)</span>
-              <span id="simEbookUnitRoyalty" class="text-xs font-bold text-emerald-400">Royalty: $0.00/sale</span>
-            </div>
-            <div class="grid grid-cols-3 gap-2.5">
-              <div>
-                <label for="simEbookPrice" class="block text-[11px] text-slate-400 mb-1">List Price ($)</label>
-                <input id="simEbookPrice" type="number" step="0.50" min="0.99" max="50" value="6.99"
-                       class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white" />
-              </div>
-              <div>
-                <label for="simEbookMb" class="block text-[11px] text-slate-400 mb-1">File Size (MB)</label>
-                <input id="simEbookMb" type="number" step="1" min="1" max="80" value="12"
-                       class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white" />
-              </div>
-              <div>
-                <label for="simEbookUnits" class="block text-[11px] text-slate-400 mb-1">Monthly Sales</label>
-                <input id="simEbookUnits" type="number" step="5" min="0" max="5000" value="90"
-                       class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white" />
-              </div>
-            </div>
-            <div id="ebookTierAlert" class="text-[11px] text-slate-400"></div>
-          </div>
-
-          <!-- KENP Settings -->
-          <div class="p-3.5 rounded-xl bg-slate-900/75 border border-slate-800 space-y-3">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-violet-300 uppercase tracking-wider">2. Kindle Unlimited (KENP Reads)</span>
-              <span id="simKenpFullRead" class="text-xs font-bold text-emerald-400">$0.00 / full read</span>
-            </div>
-            <div class="grid grid-cols-3 gap-2.5">
-              <div>
-                <label for="simKenpPages" class="block text-[11px] text-slate-400 mb-1">KENP Pages</label>
-                <input id="simKenpPages" type="number" step="10" min="40" max="1000" value="220"
-                       class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white" />
-              </div>
-              <div>
-                <label for="simKenpRate" class="block text-[11px] text-slate-400 mb-1">Rate ($/pg)</label>
-                <input id="simKenpRate" type="number" step="0.0001" min="0.0030" max="0.0060" value="0.0045"
-                       class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white" />
-              </div>
-              <div>
-                <label for="simKenpReaders" class="block text-[11px] text-slate-400 mb-1">Full Reads/Mo</label>
-                <input id="simKenpReaders" type="number" step="10" min="0" max="5000" value="140"
-                       class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white" />
-              </div>
-            </div>
-          </div>
-
-          <!-- Paperback Premium Color -->
-          <div class="p-3.5 rounded-xl bg-slate-900/75 border border-slate-800 space-y-3">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-amber-300 uppercase tracking-wider">3. Premium Color Paperback</span>
-              <span id="simPbUnitRoyalty" class="text-xs font-bold text-emerald-400">Royalty: $0.00/sale</span>
-            </div>
-            <div class="grid grid-cols-3 gap-2.5">
-              <div>
-                <label for="simPbPrice" class="block text-[11px] text-slate-400 mb-1">List Price ($)</label>
-                <input id="simPbPrice" type="number" step="1" min="9.99" max="150" value="24.99"
-                       class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white" />
-              </div>
-              <div>
-                <label class="block text-[11px] text-slate-400 mb-1">Print Cost / Min</label>
-                <div id="simPbPrintInfo" class="px-2.5 py-1.5 rounded-lg bg-slate-950/60 border border-slate-800 text-xs text-slate-300">$9.32 / $15.53</div>
-              </div>
-              <div>
-                <label for="simPbUnits" class="block text-[11px] text-slate-400 mb-1">Monthly Sales</label>
-                <input id="simPbUnits" type="number" step="5" min="0" max="3000" value="45"
-                       class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white" />
-              </div>
-            </div>
-          </div>
-
-          <!-- Hardcover Premium Color -->
-          <div class="p-3.5 rounded-xl bg-slate-900/75 border border-slate-800 space-y-3">
-            <div class="flex items-center justify-between">
-              <span class="text-xs font-bold text-rose-300 uppercase tracking-wider">4. Premium Color Hardcover</span>
-              <span id="simHcUnitRoyalty" class="text-xs font-bold text-emerald-400">Royalty: $0.00/sale</span>
-            </div>
-            <div class="grid grid-cols-3 gap-2.5">
-              <div>
-                <label for="simHcPrice" class="block text-[11px] text-slate-400 mb-1">List Price ($)</label>
-                <input id="simHcPrice" type="number" step="1" min="14.99" max="200" value="34.99"
-                       class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white" />
-              </div>
-              <div>
-                <label class="block text-[11px] text-slate-400 mb-1">Print Cost / Min</label>
-                <div id="simHcPrintInfo" class="px-2.5 py-1.5 rounded-lg bg-slate-950/60 border border-slate-800 text-xs text-slate-300">$13.97 / $23.28</div>
-              </div>
-              <div>
-                <label for="simHcUnits" class="block text-[11px] text-slate-400 mb-1">Monthly Sales</label>
-                <input id="simHcUnits" type="number" step="5" min="0" max="2000" value="25"
-                       class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-white" />
-              </div>
-            </div>
-            <div id="hcPageWarning" class="hidden text-[11px] text-rose-400">KDP Hardcovers require at least 75 pages. Increase page count in Package Builder to publish Hardcover.</div>
-          </div>
-        </div>
-
-        <!-- Revenue Output & Chart -->
-        <div class="lg:col-span-6 space-y-5">
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div class="surface-card-gold rounded-2xl p-5">
-              <div class="text-xs text-slate-400 uppercase tracking-wider">Projected Monthly Net</div>
-              <div id="simMonthlyUsd" class="text-3xl font-extrabold text-emerald-400 mt-1">$0.00</div>
-              <div id="simMonthlyInr" class="text-sm font-bold text-amber-300 mt-1">₹0</div>
-            </div>
-            <div class="surface-card rounded-2xl p-5">
-              <div class="text-xs text-slate-400 uppercase tracking-wider">Projected Annual Net (12 Mo)</div>
-              <div id="simAnnualUsd" class="text-3xl font-extrabold text-white mt-1">$0.00</div>
-              <div id="simAnnualInr" class="text-sm font-bold text-sky-300 mt-1">₹0</div>
-            </div>
-          </div>
-
-          <div class="surface-card rounded-2xl p-5">
-            <h3 class="text-sm sm:text-base font-bold text-white mb-3">Monthly Revenue Mix by Format (USD)</h3>
-            <div class="relative h-72 w-full">
-              <canvas id="revenueMixChart"></canvas>
-            </div>
-          </div>
-
-          <div class="surface-card rounded-2xl p-4 text-xs text-slate-300 space-y-1.5">
-            <div class="font-bold text-amber-300">KDP Planning Notes (verify current rules before publishing):</div>
-            <p>• <strong>eBook royalties:</strong> Royalty eligibility and delivery charges vary by marketplace and current KDP rules. Check the live KDP pricing page before setting a price.</p>
-            <p>• <strong>Tax:</strong> Complete the KDP tax interview accurately and confirm any India–US treaty treatment with a qualified tax professional.</p>
-          </div>
-        </div>
-      </div>
+      <div id="royaltyPanel" class="dpub-stack"></div>
     </section>
 
     <!-- ==================== TAB 6: WEEKLY EBOOK PIPELINE ==================== -->
     <section id="view-weekly" class="hidden space-y-6">
+      <div id="selectPanel" class="dpub-stack"></div>
       <div class="surface-card-gold rounded-2xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div class="space-y-1">
           <div class="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-amber-300">
@@ -982,7 +945,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
 
       <div class="surface-card p-4 rounded-2xl space-y-2">
   <strong>Automatic weekly research</strong>
-  <p class="text-xs text-slate-300">On the first connected launch each week the app searches public book catalogues. Leads are not bestseller claims. Match the results against current storefront signals before choosing what to produce.</p>
+  <p class="text-xs text-slate-300">The first time DAMPY is open with a connection each week, it finds and ranks public topics on the Research tab and searches public book catalogues. Nothing runs while DAMPY is closed. Leads are not bestseller claims. Match the results against current storefront signals before choosing what to produce.</p>
   <p id="dampyAutoWeekStatus" role="status" class="text-xs text-slate-300"></p>
   <button type="button" id="dampyAutoWeekResults" class="dampy-outline">Open research results</button>
 </div>
@@ -1000,6 +963,41 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
           <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800"><strong class="text-white">07_Revenue_Pricing.csv</strong><br/>Scenario estimates only; verify current KDP print costs.</div>
           <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800"><strong class="text-white">README_PREPUBLICATION_CHECKLIST.txt</strong><br/>Pre-publication checklist; the ZIP does not contain a finished manuscript or EPUB.</div>
         </div>
+      </div>
+    </section>
+
+    <!-- ==================== MANUSCRIPT LAB (ON-DEVICE CHECKS) ==================== -->
+    <section id="view-lab" class="hidden space-y-5 dampy-lab">
+      <div class="surface-card rounded-2xl p-4 sm:p-6 space-y-4">
+        <div class="dampy-eyebrow">Runs on this device · nothing is uploaded</div>
+        <h2 class="text-xl font-extrabold text-white">Manuscript lab</h2>
+        <p class="text-sm text-slate-300">Checks the manuscript and chapter sources you entered in Production. The lab reads the text only: it cannot tell whether a source really supports a claim, so verify each citation yourself.</p>
+        <div class="dampy-backup-actions"><button type="button" id="labRunBtn" class="gold-btn dampy-btn"><i data-lucide="list-checks" aria-hidden="true"></i>Run all checks</button><button type="button" class="dampy-outline dampy-btn" data-dampy-go="production"><i data-lucide="file-pen-line" aria-hidden="true"></i>Edit manuscript and sources</button></div>
+        <p id="labInputStatus" class="text-xs text-slate-300" role="status"></p>
+        <div class="dampy-checks dampy-lab-summary" aria-live="polite">
+          <div class="dampy-check"><b>Manuscript</b><span id="labWords">—</span><small id="labWordsNote"></small></div>
+          <div class="dampy-check"><b>Readability</b><span id="labReadability">—</span><small id="labReadabilityNote"></small><div class="dampy-meter" aria-hidden="true"><i id="labReadabilityMeter" style="width:0%"></i></div></div>
+          <div class="dampy-check"><b>Citations</b><span id="labCitationCount">—</span><small id="labCitationNote"></small></div>
+          <div class="dampy-check"><b>Timeline</b><span id="labEventCount">—</span><small id="labEventNote"></small></div>
+        </div>
+      </div>
+      <div class="surface-card rounded-2xl p-4 sm:p-6 space-y-3">
+        <h3 class="font-bold text-amber-200">1. Citation check</h3>
+        <p class="text-xs text-slate-300">Uses the same rules as the KDP review ZIP: one line per source, written as Chapter index | citation | HTTPS URL, and at least one source for every section.</p>
+        <ul id="labCitationIssues" class="dampy-issues"></ul>
+        <div id="labCitationRows" class="dampy-rows"></div>
+      </div>
+      <div class="surface-card rounded-2xl p-4 sm:p-6 space-y-3">
+        <h3 class="font-bold text-amber-200">2. Writing check</h3>
+        <p class="text-xs text-slate-300">Flags typos such as doubled words, very long sentences, leftover placeholders, vague attributions and absolute claims. Treat each flag as a prompt to reread, not a rule.</p>
+        <ul id="labWritingIssues" class="dampy-issues"></ul>
+        <details id="labLongSentencesBox" class="hidden"><summary>Longest sentences</summary><ol id="labLongSentences"></ol></details>
+      </div>
+      <div class="surface-card rounded-2xl p-4 sm:p-6 space-y-3">
+        <h3 class="font-bold text-amber-200">3. Timeline builder</h3>
+        <p class="text-xs text-slate-300">Finds years, dates, centuries and "million years ago" in the manuscript and lists them in time order. Untick what you don't need, edit the wording, then copy or download the timeline. It is not added to the manuscript.</p>
+        <div class="dampy-backup-actions"><button type="button" id="labTimelineCopy" class="gold-btn dampy-btn"><i data-lucide="copy" aria-hidden="true"></i>Copy timeline</button><button type="button" id="labTimelineDownload" class="dampy-outline dampy-btn"><i data-lucide="download" aria-hidden="true"></i>Download .txt</button><button type="button" id="labTimelineReset" class="dampy-outline dampy-btn"><i data-lucide="rotate-ccw" aria-hidden="true"></i>Reset edits</button></div>
+        <div id="labTimeline" class="dampy-rows"></div>
       </div>
     </section>
 
@@ -1022,7 +1020,15 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         </div>
         <button type="button" id="pubLegacyUndo" class="hidden dampy-outline rounded-xl px-4 py-2 text-sm font-bold">Undo restore</button>
       </div>
-      <div class="dampy-checks" aria-live="polite"><div class="dampy-check"><b>Manuscript</b><span id="dampyManuscriptStatus">Not added</span></div><div class="dampy-check"><b>Illustrations</b><span id="dampyPlateStatus">0 / 60 imported</span></div><div class="dampy-check"><b>Publication status</b><span>Manual validation required</span></div></div><div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div class="dampy-checks" aria-live="polite"><div class="dampy-check"><b>Manuscript</b><span id="dampyManuscriptStatus">Not added</span></div><div class="dampy-check"><b>Illustrations</b><span id="dampyPlateStatus">0 / 60 imported</span></div><div class="dampy-check"><b>Publication status</b><span>Manual validation required</span></div></div>
+      <div class="dampy-workflow-rail" role="group" aria-label="Publishing workflow shortcuts">
+        <span>Aligned Studio tools (keep offline edits saved before switching):</span>
+        <button type="button" data-dampy-go="trends">Weekly Research</button>
+        <button type="button" data-dampy-go="revenue">Royalty Estimator</button>
+        <button type="button" data-dampy-go="weekly">90-Day Pipeline</button>
+        <button type="button" data-dampy-go="lab">Lab &amp; Sources</button>
+      </div>
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div class="surface-card rounded-xl p-4 space-y-3">
           <h3 class="font-bold text-amber-200">1. Manuscript for Kindle EPUB</h3>
           <label for="pubManuscript" class="block text-xs text-slate-400">Book body / manuscript text</label>
@@ -1038,6 +1044,13 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
           <input id="pubCoverUpload" type="file" accept="image/jpeg,image/png,image/webp" class="w-full text-xs text-slate-300"/>
           <label class="flex items-start gap-2 text-xs text-slate-300"><input id="pubCoverPassthrough" type="checkbox"> Finished cover artwork — keep untouched (do not add overlay, border or title text)</label>
           <img id="pubCoverPreview" class="hidden w-32 aspect-[2/3] object-cover rounded-lg border border-amber-500/30" alt="Cover artwork preview"/>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <label class="text-xs text-slate-300">Where the cover picture comes from<select id="pubCoverOrigin" class="block w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 p-2 text-white"><option value="">Choose</option><option value="authentic">Archive or someone else’s picture</option><option value="original">I made it</option><option value="ai">AI-generated</option></select></label>
+            <label class="text-xs text-slate-300">Creator (for AI, the tool)<input id="pubCoverCreator" type="text" maxlength="200" autocomplete="off" class="block w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 p-2 text-white"/></label>
+            <label class="text-xs text-slate-300">Licence<input id="pubCoverLicence" type="text" maxlength="200" autocomplete="off" placeholder="CC BY 4.0" class="block w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 p-2 text-white"/></label>
+            <label class="text-xs text-slate-300">Source (web address or archive)<input id="pubCoverSource" type="text" maxlength="500" autocomplete="off" class="block w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 p-2 text-white"/></label>
+          </div>
+          <p id="pubCoverCreditStatus" class="text-xs text-amber-200" role="status"></p>
           <p class="text-xs text-slate-400">Unless marked as finished cover artwork, the app adds your title, subtitle and author to the uploaded image. If no image is supplied, it creates a typographic cover.</p>
           <div class="grid grid-cols-2 gap-2">
             <label class="text-xs text-slate-400">Trim width (inches)<input id="pubTrimWidth" type="number" value="6" readonly class="block w-full mt-1 rounded-lg bg-slate-950 border border-slate-700 p-2 text-white"/></label>
@@ -1092,6 +1105,10 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         <label for="pubAplusUpload" class="block text-xs text-slate-300">Upload A+ module artwork (JPG or PNG)</label>
         <input id="pubAplusUpload" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" multiple class="w-full text-xs text-slate-300"/>
         <p class="text-xs text-slate-300">Choose a layout, module number and descriptive alt text for every image. Review exports use RGB JPEG under 2 MB.</p>
+        <p class="dampy-aplus-note">Android’s photo picker may return images in library order instead of tap order. Use <strong>Move up</strong> / <strong>Move down</strong> (or drag the ⋮⋮ handle) to set the exact export order (#1–#N). Reordering clears review checks and saves automatically offline.</p>
+        <div id="pubAplusOrderStatus" class="text-xs text-slate-300" aria-live="polite">0 A+ images · Export order matches #1–#N below</div>
+        <div id="pubAplusOrderPreview" class="dampy-aplus-strip hidden" role="group" aria-label="Numbered A+ export order preview"></div>
+        <div id="pubAplusAnnounce" class="dampy-sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
         <div id="pubAplusList" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
         <label for="pubAplusCopy" class="block text-xs text-slate-300">A+ module headlines, captions, and comparison-table copy</label>
         <textarea id="pubAplusCopy" rows="3" class="w-full rounded-lg bg-slate-950 border border-slate-700 p-3 text-sm text-white" placeholder="Write A+ module headlines, image captions and comparison-table copy..."></textarea>
@@ -1116,6 +1133,21 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
           <p class="text-xs text-slate-300">This checks inputs only. It does not validate the printed page count, rights, or Amazon approval.</p>
           <ul id="pubInputChecklist" class="space-y-1 text-xs text-slate-200" aria-live="polite"></ul>
         </div>
+        <section id="hybrid" class="folio-kit" aria-labelledby="kitTitle">
+          <div class="folio-kicker"><i data-lucide="book-copy" aria-hidden="true"></i> KINDLE CREATE <span>Optional</span></div>
+          <h4 id="kitTitle">Hybrid export</h4>
+          <p>Approve the outline, finish all chapters, then send the book from Research to Production. The editable DOCX includes headings, chapter text and references. Your illustrated EPUB, print interiors and covers stay in the review ZIP.</p>
+          <label class="folio-toggle"><input type="checkbox" id="kitEnabled"> Include the DOCX kit in my review ZIP</label>
+          <button id="kitOnly" class="folio-go" type="button"><i data-lucide="download" aria-hidden="true"></i> Save DOCX kit separately</button>
+          <details><summary>Bring back a desktop project</summary>
+            <p>Extract the kit. Use Kindle Create on desktop. Open Desktop-return.html locally, then choose its receipt and the exact original files together below. Use a ZIP of the whole project folder to keep companion files.</p>
+            <label for="kitFiles">desktop-return.json + KPF and/or KCB or project ZIP</label>
+            <input id="kitFiles" type="file" multiple>
+            <button type="button" id="kitClear" class="dampy-outline">Clear selection</button>
+            <p>Optional · 80 MiB combined. Selected files are included in the saved ZIP. Keep project backups private. Verify the book in Kindle Previewer.</p>
+          </details>
+          <p id="kitStatus" role="status" aria-live="polite"></p>
+        </section>
         <button type="button" id="pubExportReviewBundle" class="dampy-outline rounded-xl px-5 py-3 text-sm font-bold">Assemble complete story review ZIP</button>
       </div>
       <div class="surface-card rounded-xl p-4 space-y-2">
@@ -1648,13 +1680,11 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
     };
 
     let trendChartInstance = null;
-    let revenueChartInstance = null;
     let toastTimer = null;
 
     // ==================== PERSISTENCE (SAFE) ====================
-    function saveState() {
-      try {
-        localStorage.setItem('dampy_kdp_studio_v1', JSON.stringify({
+    function dampyStateSnapshot() {
+      return {
           pkg: state.pkg,
           sim: state.sim,
           sources: state.sources,
@@ -1663,7 +1693,11 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
           activeWeekNumber: state.activeWeekNumber,
           completedWeeks: state.completedWeeks,
           mockupMode: state.mockupMode
-        }));
+      };
+    }
+    function saveState() {
+      try {
+        localStorage.setItem('dampy_kdp_studio_v1', JSON.stringify(dampyStateSnapshot()));
         stateSaveBlocked(false);
       } catch (e) {
         // Storage can be full (for example with an older saved draft and its images), so say so
@@ -1813,84 +1847,6 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       return found.src;
     }
 
-    // ==================== 2026 KDP EXACT MATH ====================
-    function calcPrintCosts(pages, trim) {
-      let pbCost = 0;
-      if (pages <= 40) {
-        pbCost = trim === 'large' ? 4.20 : 3.60;
-      } else {
-        pbCost = 1.00 + pages * (trim === 'large' ? 0.080 : 0.065);
-      }
-      // Hardcover regular trim: $5.65 + $0.065/page (large trim adds ~$0.015/pg differential)
-      const hcEligible = pages >= 75;
-      const hcCost = hcEligible ? (5.65 + pages * (trim === 'large' ? 0.080 : 0.065)) : 0;
-      const minPrintPrice = cost => {
-        const at50 = cost / 0.50;
-        if (at50 < 9.99) return at50;
-        return Math.max(9.99, cost / 0.60);
-      };
-      return {
-        pbCost,
-        pbMinPrice: minPrintPrice(pbCost),
-        hcEligible,
-        hcCost,
-        hcMinPrice: hcEligible ? minPrintPrice(hcCost) : 0
-      };
-    }
-
-    function calcRevenueMetrics() {
-      const { pages, trim } = state.pkg;
-      const s = state.sim;
-      const print = calcPrintCosts(pages, trim);
-
-      // eBook 2026 rules: 70% for $2.99 - $12.99 minus $0.15/MB; 35% otherwise (or if 35% beats 70% on heavy files)
-      const in70Window = s.ebookPrice >= 2.99 && s.ebookPrice <= 12.99;
-      const printGapOk = !(s.pbPrice > 0) || s.ebookPrice <= s.pbPrice * 0.80;
-      const deliveryFee = s.ebookMb * 0.15;
-      const r70 = in70Window ? Math.max(0, (s.ebookPrice - deliveryFee) * 0.70) : 0;
-      const r35 = s.ebookPrice * 0.35;
-      const bestEbookTier = (in70Window && r70 >= r35) ? '70%' : '35%';
-      const ebookUnit = bestEbookTier === '70%' ? r70 : r35;
-      const ebookMonthly = ebookUnit * s.ebookUnits;
-
-      // KENP
-      const kenpFullRead = s.kenpPages * s.kenpRate;
-      const kenpMonthly = state.pkg.kdpSelect ? (kenpFullRead * s.kenpReaders) : 0;
-
-      // Paperback
-      const pbRate = s.pbPrice >= 9.99 ? 0.60 : 0.50;
-      const pbUnit = Math.max(0, (s.pbPrice * pbRate) - print.pbCost);
-      const pbMonthly = pbUnit * s.pbUnits;
-
-      // Hardcover
-      const hcRate = s.hcPrice >= 9.99 ? 0.60 : 0.50;
-      const hcUnit = print.hcEligible ? Math.max(0, (s.hcPrice * hcRate) - print.hcCost) : 0;
-      const hcMonthly = hcUnit * s.hcUnits;
-
-      const totalMonthlyUsd = ebookMonthly + kenpMonthly + pbMonthly + hcMonthly;
-      return {
-        print,
-        in70Window,
-        printGapOk,
-        deliveryFee,
-        r70,
-        r35,
-        bestEbookTier,
-        ebookUnit,
-        ebookMonthly,
-        kenpFullRead,
-        kenpMonthly,
-        pbUnit,
-        pbMonthly,
-        hcUnit,
-        hcMonthly,
-        totalMonthlyUsd,
-        totalAnnualUsd: totalMonthlyUsd * 12,
-        totalMonthlyInr: totalMonthlyUsd * s.fxInr,
-        totalAnnualInr: totalMonthlyUsd * 12 * s.fxInr
-      };
-    }
-
     function calcHypeScore() {
       const p = state.pkg;
       const checks = [
@@ -1909,7 +1865,6 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
     // ==================== RENDERERS ====================
     function renderHeaderAndBanner() {
       const p = state.pkg;
-      const rev = calcRevenueMetrics();
       const hype = calcHypeScore();
       const safeUrl = isSafeHttpUrl(p.authorUrl) ? p.authorUrl : 'https://share.google/m4m6ubNMiOr8dDPjD';
 
@@ -1922,11 +1877,11 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       const trimLabel = p.trim === 'large' ? '8.5" × 11" Large' : '6" × 9" Regular';
       document.getElementById('bannerMetaLine').textContent =
         `By ${p.author} • ${p.pages} Pages • ${trimLabel} • ${p.finish} Premium Color • Planning checklist: ${hype.score}/100`;
-      document.getElementById('bannerRevenueReadout').textContent =
-        `$${rev.totalMonthlyUsd.toFixed(0)}/mo (₹${Math.round(rev.totalMonthlyInr).toLocaleString('en-IN')})`;
+      document.getElementById('bannerRevenueReadout').textContent = DampyPublishing.royaltyBanner();
     }
 
     function renderTrends() {
+      DampyPublishing.renderResearch();
       const q = state.trendSearch.trim().toLowerCase();
       const filtered = TRENDING_BOOKS_2026.filter(b => {
         const matchQ = !q || b.title.toLowerCase().includes(q) || b.author.toLowerCase().includes(q) || b.hook.toLowerCase().includes(q) || b.subNiche.toLowerCase().includes(q);
@@ -1992,16 +1947,15 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       const ebook70At999 = (9.99 - 12 * 0.15) * 0.70; // $5.73
       const pbAt2499 = (24.99 * 0.60) - pbPrint; // $5.67
       const hcAt3499 = (34.99 * 0.60) - hcPrint; // $7.02
-      const kenp220 = 220 * 0.0045; // $0.99
 
       trendChartInstance = new Chart(ctx, {
         type: 'bar',
         data: {
-          labels: ['KU Full Read (220 KENP)', 'Kindle $6.99 (12MB)', 'Kindle $9.99 (12MB)', 'Color PB $24.99 (128p)', 'Color HC $34.99 (128p)'],
+          labels: ['Kindle $6.99 (12MB)', 'Kindle $9.99 (12MB)', 'Color PB $24.99 (128p)', 'Color HC $34.99 (128p)'],
           datasets: [{
-            label: 'Net Royalty per Unit / Full Read (USD)',
-            data: [kenp220, ebook70At699, ebook70At999, pbAt2499, hcAt3499].map(v => Number(v.toFixed(2))),
-            backgroundColor: ['#8b5cf6', '#38bdf8', '#0ea5e9', '#d4a853', '#f43f5e'],
+            label: 'Net Royalty per Unit (USD)',
+            data: [ebook70At699, ebook70At999, pbAt2499, hcAt3499].map(v => Number(v.toFixed(2))),
+            backgroundColor: ['#38bdf8', '#0ea5e9', '#d4a853', '#f43f5e'],
             borderRadius: 8
           }]
         },
@@ -2204,88 +2158,8 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
     }
 
     function renderRevenueSimulator() {
-      dampyProfitRefresh();
-      const m = calcRevenueMetrics();
-      const s = state.sim;
-
-      document.getElementById('fxInrRate').value = s.fxInr;
-      document.getElementById('simEbookPrice').value = s.ebookPrice;
-      document.getElementById('simEbookMb').value = s.ebookMb;
-      document.getElementById('simEbookUnits').value = s.ebookUnits;
-      document.getElementById('simKenpPages').value = s.kenpPages;
-      document.getElementById('simKenpRate').value = s.kenpRate;
-      document.getElementById('simKenpReaders').value = s.kenpReaders;
-      document.getElementById('simPbPrice').value = s.pbPrice;
-      document.getElementById('simPbUnits').value = s.pbUnits;
-      document.getElementById('simHcPrice').value = s.hcPrice;
-      document.getElementById('simHcUnits').value = s.hcUnits;
-
-      document.getElementById('simEbookUnitRoyalty').textContent = `Best: ${m.bestEbookTier} ($${m.ebookUnit.toFixed(2)}/sale)`;
-      const alertEl = document.getElementById('ebookTierAlert');
-      if (!m.in70Window) {
-        alertEl.innerHTML = `<span class="text-amber-400">Outside $2.99–$12.99 window: 35% tier applies ($${m.r35.toFixed(2)}/sale).</span>`;
-      } else if (m.r35 > m.r70) {
-        alertEl.innerHTML = `<span class="text-amber-300">Heavy file (${s.ebookMb} MB = $${m.deliveryFee.toFixed(2)} fee): 35% tier ($${m.r35.toFixed(2)}) beats 70% ($${m.r70.toFixed(2)}). Compress images to unlock higher 70% profit!</span>`;
-      } else {
-        alertEl.innerHTML = `<span class="text-emerald-400">Optimal 70% tier active ($${m.deliveryFee.toFixed(2)} delivery fee deducted). Beats 35% by +$${(m.r70 - m.r35).toFixed(2)}/sale.</span>`;
-      }
-
-      document.getElementById('simKenpFullRead').textContent = state.pkg.kdpSelect
-        ? `$${m.kenpFullRead.toFixed(2)} / full read`
-        : 'Disabled (Enable KDP Select)';
-
-      document.getElementById('simPbUnitRoyalty').textContent = `Royalty: $${m.pbUnit.toFixed(2)}/sale`;
-      document.getElementById('simPbPrintInfo').textContent = `$${m.print.pbCost.toFixed(2)} / Min $${m.print.pbMinPrice.toFixed(2)}`;
-
-      document.getElementById('simHcUnitRoyalty').textContent = m.print.hcEligible
-        ? `Royalty: $${m.hcUnit.toFixed(2)}/sale`
-        : 'Needs 75+ pages';
-      document.getElementById('simHcPrintInfo').textContent = m.print.hcEligible
-        ? `$${m.print.hcCost.toFixed(2)} / Min $${m.print.hcMinPrice.toFixed(2)}`
-        : 'N/A (<75 pp)';
-      document.getElementById('hcPageWarning').classList.toggle('hidden', m.print.hcEligible);
-
-      document.getElementById('simMonthlyUsd').textContent = '$' + m.totalMonthlyUsd.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      document.getElementById('simMonthlyInr').textContent = '₹' + Math.round(m.totalMonthlyInr).toLocaleString('en-IN') + ' / month';
-      document.getElementById('simAnnualUsd').textContent = '$' + m.totalAnnualUsd.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
-      document.getElementById('simAnnualInr').textContent = '₹' + Math.round(m.totalAnnualInr).toLocaleString('en-IN') + ' / year';
-
-      renderRevenueMixChart(m);
+      DampyPublishing.renderRoyalty(true);
     }
-
-    function renderRevenueMixChart(m) {
-      const ctx = document.getElementById('revenueMixChart');
-      if (!ctx || typeof Chart === 'undefined') return;
-      if (revenueChartInstance) revenueChartInstance.destroy();
-
-      revenueChartInstance = new Chart(ctx, {
-        type: 'doughnut',
-        data: {
-          labels: ['Kindle eBook Sales', 'KDP Select KENP', 'Premium Color PB', 'Premium Color HC'],
-          datasets: [{
-            data: [m.ebookMonthly, m.kenpMonthly, m.pbMonthly, m.hcMonthly].map(v => Number(v.toFixed(2))),
-            backgroundColor: ['#38bdf8', '#8b5cf6', '#d4a853', '#f43f5e'],
-            borderColor: '#0b0f17',
-            borderWidth: 3
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          cutout: '62%',
-          plugins: {
-            legend: {
-              position: 'bottom',
-              labels: { color: '#cbd5e1', padding: 14, font: { size: 11 } }
-            },
-            tooltip: {
-              callbacks: { label: c => ` ${c.label}: $${c.parsed.toFixed(2)}/mo` }
-            }
-          }
-        }
-      });
-    }
-
 
     function dampyKeywordInit(){
       const seed=document.getElementById('kwSeed'),market=document.getElementById('kwMarket'),evidence=document.getElementById('kwEvidence'),review=document.getElementById('kwReview'),status=document.getElementById('kwStatus');
@@ -2362,7 +2236,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
           document.getElementById('launch-'+i+'-store').href='https://'+launchStoreHost(market.value)+'/s?i=digital-text&k='+q;
         }
         drafts[market.value]=latest;drafts.market=market.value;
-        try{localStorage.setItem(key,JSON.stringify(drafts));}catch(e){}
+        try{localStorage.setItem(key,JSON.stringify(drafts));}catch(e){stateSaveBlocked(true);}
         const scored=launchAssess(latest), rec=document.getElementById('launchRecommendation');
         if(!scored.length)rec.textContent='No recommendation yet. Enter both observations, their date within 30 days, and your ratings. Topics with no demand signal are not ranked.';
         else{
@@ -2402,19 +2276,549 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       market.addEventListener('change',build);
       build();
     }
-    function dampyProfitRefresh(){
-      const el=document.getElementById('profitAds');if(!el)return;
-      const m=calcRevenueMetrics(),a=state.sim,ads=Math.max(0,Number(a.profitAds)||0),cost=Math.max(0,Number(a.profitCosts)||0),startup=Math.max(0,Number(a.profitStartup)||0),fixed=ads+cost;
-      const money=n=>(n<0?'-':'')+String.fromCharCode(36)+Math.abs(n).toFixed(2);
-      [ ['profitLow',.5],['profitBase',1],['profitHigh',1.5] ].forEach(([id,k])=>document.getElementById(id).textContent=money(m.totalMonthlyUsd*k-fixed)+' / month');
-      const base=m.totalMonthlyUsd-fixed;
-      document.getElementById('profitPayback').textContent=base>0?(startup>0?'Illustrative payback at base volume: '+(startup/base).toFixed(1)+' months, before tax.':'No one-time budget entered; monthly contribution before tax: '+money(base)+'.'):'Base case does not cover monthly expenses; no positive payback estimate.';
-    }
+    function dampyProfitRefresh(){DampyPublishing.renderRoyalty(false);renderHeaderAndBanner();}
     function dampyProfitInit(){
       [['profitAds','profitAds'],['profitCosts','profitCosts'],['profitStartup','profitStartup']].forEach(([id,key])=>{const el=document.getElementById(id);el.value=Number(state.sim[key])||0;el.addEventListener('input',()=>{state.sim[key]=Math.max(0,Number(el.value)||0);saveState();dampyProfitRefresh();});});
       dampyProfitRefresh();
     }
 
+
+    // ==================== MANUSCRIPT LAB (ON-DEVICE) ====================
+    // Reads the Production manuscript and sources and reports problems. Nothing leaves the device.
+    const LAB_TIMELINE_KEY = 'dampy_lab_timeline_v1';
+    let labTimelineEdits = {};
+    let labEvents = [];
+    const LAB_MONTHS = ['january','february','march','april','may','june','july','august','september','october','november','december'];
+    const LAB_ABBREV = /\b(Mr|Mrs|Ms|Dr|Prof|St|Mt|Ft|Gen|Col|Capt|Lt|Sgt|Rev|Jr|Sr|No|Nos|Vol|Fig|pp|p|c|ca|cf|vs|etc|e\.g|i\.e|approx|est|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\./g;
+
+    function labSentences(text) {
+      const protectedText = String(text || '')
+        .replace(LAB_ABBREV, (m) => m.slice(0, -1) + '\u2024')
+        .replace(/\b([A-Z])\.(?=\s*[A-Z]\.)/g, '$1\u2024')
+        .replace(/\b(B\.C|A\.D|B\.C\.E|C\.E)\./g, (m) => m.replace(/\./g, '\u2024'));
+      return protectedText
+        .split(/\n\s*\n/)
+        .flatMap((para) => para.replace(/\s+/g, ' ').trim().split(/(?<=[.!?\u2026])["'\u201d\u2019)\]]*\s+(?=["'\u201c\u2018(\[]?[A-Z0-9])/))
+        .map((s) => s.replace(/\u2024/g, '.').trim())
+        .filter((s) => /[A-Za-z]/.test(s));
+    }
+    function labWords(text) {
+      return String(text || '').replace(/[#*_\x60]/g, ' ').replace(/\s+/g, ' ').trim().split(' ').filter((w) => /[A-Za-z0-9]/.test(w));
+    }
+    function labSyllables(word) {
+      let w = word.toLowerCase().replace(/[^a-z]/g, '');
+      if (!w) return 0;
+      if (w.length <= 3) return 1;
+      w = w.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, '').replace(/^y/, '');
+      const groups = w.match(/[aeiouy]{1,2}/g);
+      return Math.max(1, groups ? groups.length : 1);
+    }
+    function labClip(s, n = 180) {
+      s = String(s || '').trim();
+      return s.length > n ? s.slice(0, n - 1).trimEnd() + '\u2026' : s;
+    }
+    function labIssue(level, text, detail = '') {
+      return { level, text, detail };
+    }
+
+    function labCheckCitations(manuscript, references) {
+      const issues = [];
+      const rows = [];
+      if (!manuscript.trim()) {
+        issues.push(labIssue('high', 'Add the manuscript in Production first.', 'The citation check needs the chapters to match sources against.'));
+        return { issues, rows, valid: 0, lines: 0 };
+      }
+      const chapters = pubSplitChapters(manuscript);
+      const grouped = chapters.map(() => []);
+      const seenUrl = new Map();
+      const seenLine = new Map();
+      let lines = 0;
+      let valid = 0;
+      String(references || '').split(/\r?\n/).forEach((text, i) => {
+        if (!text.trim()) return;
+        lines++;
+        const n = i + 1;
+        const row = text.split('|').map((x) => x.trim());
+        const ch = Number(row[0]);
+        if (row.length !== 3 || !Number.isInteger(ch) || row[1].length < 6) {
+          issues.push(labIssue('high', 'Source line ' + n + ' is not in the format Chapter index | citation | HTTPS URL.', labClip(text, 140)));
+          return;
+        }
+        if (ch < 1 || ch > chapters.length) {
+          issues.push(labIssue('high', 'Source line ' + n + ' points to section ' + ch + ', but the manuscript has ' + chapters.length + ' section' + (chapters.length === 1 ? '' : 's') + '.', labClip(row[1], 140)));
+          return;
+        }
+        let u;
+        try { u = new URL(row[2]); } catch (e) {
+          issues.push(labIssue('high', 'Source line ' + n + ' has an address that is not a valid URL.', labClip(row[2], 140)));
+          return;
+        }
+        if (u.protocol !== 'https:' || u.username || u.password) {
+          issues.push(labIssue('high', 'Source line ' + n + ' needs a public https:// address.', labClip(row[2], 140)));
+          return;
+        }
+        valid++;
+        grouped[ch - 1].push({ line: n, citation: row[1], url: u.href });
+        const lineKey = ch + '|' + row[1].toLowerCase() + '|' + u.href;
+        if (seenLine.has(lineKey)) issues.push(labIssue('medium', 'Source line ' + n + ' repeats line ' + seenLine.get(lineKey) + '.', labClip(row[1], 140)));
+        else seenLine.set(lineKey, n);
+        const urlKey = u.href.replace(/[#?].*$/, '').replace(/\/$/, '');
+        if (seenUrl.has(urlKey) && seenUrl.get(urlKey).citation.toLowerCase() !== row[1].toLowerCase()) {
+          issues.push(labIssue('low', 'Lines ' + seenUrl.get(urlKey).line + ' and ' + n + ' use the same address with different citations.', 'Check that both citations describe the same work.'));
+        } else if (!seenUrl.has(urlKey)) seenUrl.set(urlKey, { line: n, citation: row[1] });
+        if (!/\b(1[0-9]{3}|20[0-9]{2})\b|\bn\.d\./i.test(row[1])) {
+          issues.push(labIssue('medium', 'Source line ' + n + ' has no year.', 'Add the publication year, or n.d. if the source has none. ' + labClip(row[1], 120)));
+        }
+        const host = u.hostname.replace(/^www\./, '');
+        if (/(^|\.)google\.[a-z.]+$/.test(host) && /\/search/.test(u.pathname) || /^(bing\.com|duckduckgo\.com|search\.yahoo\.com)$/.test(host)) {
+          issues.push(labIssue('medium', 'Source line ' + n + ' links to a search results page, not a source.', 'Open the result you used and cite that page.'));
+        } else if (/^(bit\.ly|tinyurl\.com|t\.co|goo\.gl|share\.google|ow\.ly|rb\.gy|is\.gd)$/.test(host)) {
+          issues.push(labIssue('medium', 'Source line ' + n + ' uses a short link.', 'Readers can\u2019t see where it goes. Use the full address of the source.'));
+        } else if (/(^|\.)wikipedia\.org$/.test(host)) {
+          issues.push(labIssue('low', 'Source line ' + n + ' cites Wikipedia.', 'Where you can, cite the original source that the article relies on.'));
+        } else if (/^(facebook\.com|m\.facebook\.com|instagram\.com|x\.com|twitter\.com|tiktok\.com|threads\.net)$/.test(host)) {
+          issues.push(labIssue('low', 'Source line ' + n + ' cites a social media post.', 'A post is weak evidence for a historical fact. Prefer a book, archive or museum page.'));
+        }
+      });
+      const vague = /\b(studies (?:show|suggest|have shown)|research (?:shows|suggests)|historians (?:say|believe|agree)|experts (?:say|believe|agree)|scientists (?:say|believe|agree)|it is (?:said|believed|thought) that|some (?:say|believe)|many (?:believe|say)|legend has it|according to (?:some|many|experts|historians|sources))\b/i;
+      const figure = /\d+(?:[.,]\d+)?\s*(?:%|per ?cent|million|billion|thousand)\b|\u201c[^\u201d]{40,}\u201d|"[^"]{40,}"|\baccording to\b/i;
+      let vagueCount = 0;
+      chapters.forEach((c, i) => {
+        const sentences = labSentences(c.body);
+        const claims = sentences.filter((s) => figure.test(s)).length;
+        const words = labWords(c.body).length;
+        sentences.forEach((s) => {
+          if (vague.test(s) && vagueCount < 8) {
+            vagueCount++;
+            issues.push(labIssue('medium', 'Vague attribution in \u201c' + labClip(c.title, 60) + '\u201d.', 'Name who said it and add their source: \u201c' + labClip(s, 150) + '\u201d'));
+          }
+        });
+        const count = grouped[i].length;
+        if (!count) {
+          issues.push(labIssue('high', 'Section ' + (i + 1) + ', \u201c' + labClip(c.title, 70) + '\u201d, has no source.', claims ? claims + ' sentence' + (claims === 1 ? '' : 's') + ' in it quote someone or give figures. The KDP review ZIP needs at least one source per section.' : 'The KDP review ZIP needs at least one source per section.'));
+        }
+        rows.push({ index: i + 1, title: c.title, words, sources: count, claims });
+      });
+      const used = new Set([].concat(...grouped).map((e) => e.url.replace(/[#?].*$/, '').replace(/\/$/, '')));
+      const unused = (state.sources || []).filter((s) => s.included && s.url && !used.has(String(s.url).replace(/[#?].*$/, '').replace(/\/$/, '')));
+      if (unused.length) {
+        issues.push(labIssue('low', unused.length + ' source' + (unused.length === 1 ? ' is' : 's are') + ' marked \u201cIn Bibliography\u201d in Sources but not listed in Production.', 'Only the Production source list goes into the book. Examples: ' + unused.slice(0, 3).map((s) => labClip(s.title, 60)).join('; ')));
+      }
+      if (!lines) issues.unshift(labIssue('high', 'No chapter sources entered yet.', 'Add one line per source in Production: Chapter index | citation | HTTPS URL.'));
+      return { issues, rows, valid, lines };
+    }
+
+    function labCheckWriting(manuscript) {
+      const issues = [];
+      const text = String(manuscript || '');
+      const words = labWords(text);
+      const body = text.split('\n').filter((l) => !/^\s*#{1,3}\s/.test(l)).join('\n');
+      const sentences = labSentences(body);
+      if (!words.length) return { issues: [labIssue('high', 'Add the manuscript in Production first.')], words: 0, sentences: 0, flesch: null, long: [] };
+      const syllables = words.reduce((sum, w) => sum + labSyllables(w), 0);
+      const avg = words.length / Math.max(1, sentences.length);
+      const flesch = Math.max(0, Math.min(100, 206.835 - 1.015 * avg - 84.6 * (syllables / words.length)));
+      const placeholder = text.match(/\b(TODO|TBD|TKTK|XXX|FIXME|lorem ipsum)\b|\[(?:citation needed|source|cite|insert[^\]]*|image[^\]]*)\]|\?\?\?/gi) || [];
+      if (placeholder.length) issues.push(labIssue('high', placeholder.length + ' placeholder' + (placeholder.length === 1 ? '' : 's') + ' left in the text.', 'Found: ' + Array.from(new Set(placeholder.map((x) => x.trim()))).slice(0, 6).join(', ')));
+      const doubled = [];
+      body.replace(/\b([A-Za-z']+)\s+\1\b/gi, (m, w, offset) => {
+        if (!/^(had|that|is|do|very|bye|no|knock|tut|so|blah)$/i.test(w) && doubled.length < 8) doubled.push(labClip(body.slice(Math.max(0, offset - 40), offset + m.length + 40).replace(/\s+/g, ' '), 110));
+        return m;
+      });
+      doubled.forEach((d) => issues.push(labIssue('high', 'Doubled word.', '\u2026' + d + '\u2026')));
+      const scored = sentences.map((s) => ({ s, n: labWords(s).length })).sort((a, b) => b.n - a.n);
+      const long = scored.filter((x) => x.n > 35);
+      const veryLong = long.filter((x) => x.n > 50).length;
+      if (long.length) issues.push(labIssue(veryLong ? 'high' : 'medium', long.length + ' sentence' + (long.length === 1 ? ' runs' : 's run') + ' past 35 words' + (veryLong ? ', ' + veryLong + ' past 50' : '') + '.', 'Long sentences are harder to follow, especially on a phone or Kindle. The longest are listed below.'));
+      const passive = /\b(am|is|are|was|were|be|been|being)\s+(?:\w+ly\s+)?(\w+ed|built|made|known|found|seen|taken|given|written|done|held|thought|born|shown|told|kept|lost|won|led|sold|brought|caught|taught|fought|bought|chosen|drawn|driven|eaten|fallen|forgotten|hidden|risen|spoken|stolen|thrown|worn|buried|destroyed)\b/i;
+      const passiveCount = sentences.filter((s) => passive.test(s)).length;
+      if (sentences.length >= 10 && passiveCount / sentences.length > 0.25) issues.push(labIssue('medium', Math.round(100 * passiveCount / sentences.length) + '% of sentences look passive.', 'Passive voice hides who did what. Where it matters, name the person or group acting.'));
+      const filler = words.filter((w) => /^(very|really|just|actually|basically|quite|rather|somewhat|literally|truly)$/i.test(w.replace(/[^A-Za-z]/g, ''))).length;
+      if (filler / words.length > 0.01) issues.push(labIssue('low', filler + ' filler words (very, really, just, actually\u2026).', 'Cutting most of them makes the prose firmer.'));
+      const absolute = sentences.filter((s) => /\b(undoubtedly|unquestionably|without (?:a|any) doubt|proved|proven|proves|everyone knows|the first ever|the greatest|the most important|definitely|certainly|always|never)\b/i.test(s));
+      absolute.slice(0, 6).forEach((s) => issues.push(labIssue('low', 'Absolute claim: check it is supported.', '\u201c' + labClip(s, 160) + '\u201d')));
+      if (absolute.length > 6) issues.push(labIssue('low', (absolute.length - 6) + ' more sentences with absolute words like \u201calways\u201d or \u201cproved\u201d.'));
+      const openQ = (text.match(/\u201c/g) || []).length, closeQ = (text.match(/\u201d/g) || []).length, straight = (text.match(/"/g) || []).length;
+      const openP = (text.match(/\(/g) || []).length, closeP = (text.match(/\)/g) || []).length;
+      if (openQ !== closeQ || straight % 2) issues.push(labIssue('medium', 'Quotation marks don\u2019t pair up.', 'Opening \u201c ' + openQ + ', closing \u201d ' + closeQ + ', straight " ' + straight + '. A quote may be left open.'));
+      if (openP !== closeP) issues.push(labIssue('medium', 'Brackets don\u2019t pair up.', '( ' + openP + ' and ) ' + closeP + '.'));
+      let run = 1;
+      for (let i = 1; i < sentences.length; i++) {
+        const a = (sentences[i - 1].match(/^[\W]*(\w+)/) || [])[1], b = (sentences[i].match(/^[\W]*(\w+)/) || [])[1];
+        run = a && b && a.toLowerCase() === b.toLowerCase() ? run + 1 : 1;
+        if (run === 3) { issues.push(labIssue('low', 'Three sentences in a row start with \u201c' + b + '\u201d.', '\u201c' + labClip(sentences[i], 120) + '\u201d')); }
+      }
+      const spacing = (body.match(/ {2,}\S| [,.;:!?](?!\.)/g) || []).length;
+      if (spacing) issues.push(labIssue('low', spacing + ' spacing slip' + (spacing === 1 ? '' : 's') + ' (double spaces or a space before punctuation).'));
+      return { issues, words: words.length, sentences: sentences.length, flesch, long: long.slice(0, 8) };
+    }
+
+    function labFindEvents(manuscript) {
+      const events = [];
+      const seen = new Set();
+      const monthRe = LAB_MONTHS.join('|');
+      const patterns = [
+        { re: new RegExp('\\b(\\d+(?:\\.\\d+)?)\\s*(million|billion|thousand)\\s+years\\s+ago\\b', 'gi'), key: (m) => -Number(m[1]) * ({ thousand: 1e3, million: 1e6, billion: 1e9 })[m[2].toLowerCase()], label: (m) => m[1] + ' ' + m[2].toLowerCase() + ' years ago' },
+        { re: /\b(\d{1,3}(?:,\d{3})+|\d+)\s*years\s+ago\b/gi, key: (m) => -Number(m[1].replace(/,/g, '')), label: (m) => m[1] + ' years ago' },
+        { re: new RegExp('\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(' + monthRe + ')\\s+(\\d{3,4})\\b', 'gi'), key: (m) => Number(m[3]) + LAB_MONTHS.indexOf(m[2].toLowerCase()) / 12 + Number(m[1]) / 372, label: (m) => m[1] + ' ' + m[2][0].toUpperCase() + m[2].slice(1).toLowerCase() + ' ' + m[3] },
+        { re: new RegExp('\\b(' + monthRe + ')\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+(\\d{3,4})\\b', 'gi'), key: (m) => Number(m[3]) + LAB_MONTHS.indexOf(m[1].toLowerCase()) / 12 + Number(m[2]) / 372, label: (m) => m[1][0].toUpperCase() + m[1].slice(1).toLowerCase() + ' ' + m[2] + ', ' + m[3] },
+        { re: new RegExp('\\b(' + monthRe + ')\\s+(\\d{4})\\b', 'gi'), key: (m) => Number(m[2]) + LAB_MONTHS.indexOf(m[1].toLowerCase()) / 12, label: (m) => m[1][0].toUpperCase() + m[1].slice(1).toLowerCase() + ' ' + m[2] },
+        { re: /\b(\d{1,2})(?:st|nd|rd|th)\s+century(\s+(?:BCE|BC|B\.C\.))?/gi, key: (m) => (m[2] ? -1 : 1) * ((Number(m[1]) - 1) * 100 + 50), label: (m) => m[0].replace(/\s+/g, ' ').trim() },
+        { re: /\b(\d{1,5})\s*(BCE|BC|B\.C\.E\.|B\.C\.)(?=[\s,.;:)]|$)/g, key: (m) => -Number(m[1]), label: (m) => m[1] + ' ' + m[2] },
+        { re: /\b(?:AD|A\.D\.)\s*(\d{1,4})\b|\b(\d{1,4})\s*(?:CE|AD|A\.D\.)(?=[\s,.;:)]|$)/g, key: (m) => Number(m[1] || m[2]), label: (m) => m[0].trim() },
+        { re: /\bthe\s+((?:1\d|20)\d0)s\b/g, key: (m) => Number(m[1]) + 5, label: (m) => 'the ' + m[1] + 's' },
+        { re: /\b(1[0-9]{3}|20[0-9]{2})\b(?!\s*(?:%|km|kilomet|miles?|metres?|meters?|feet|ft|kg|tons?|tonnes|people|soldiers|men|women|pages|words|years ago))/g, key: (m) => Number(m[1]), label: (m) => m[1] }
+      ];
+      pubSplitChapters(manuscript).forEach((c) => {
+        labSentences(c.body).forEach((s) => {
+          const taken = [];
+          for (const p of patterns) {
+            p.re.lastIndex = 0;
+            let m;
+            while ((m = p.re.exec(s))) {
+              const start = m.index, end = start + m[0].length;
+              if (taken.some(([a, b]) => start < b && end > a)) continue;
+              if (/^\d{4}$/.test(m[0]) && /[$\u20ac\u00a3\u20b9]\s*$/.test(s.slice(0, start))) continue;
+              taken.push([start, end]);
+              const label = p.label(m);
+              const id = 'e' + Array.from(c.title + '|' + label + '|' + s).reduce((h, ch) => (Math.imul(h, 31) + ch.charCodeAt(0)) | 0, 7).toString(36);
+              if (seen.has(id)) continue;
+              seen.add(id);
+              events.push({ id, label, sort: p.key(m), text: labClip(s, 220), chapter: c.title, order: events.length });
+            }
+          }
+        });
+      });
+      return events.sort((a, b) => a.sort - b.sort || a.order - b.order);
+    }
+
+    function labRenderIssues(el, issues, okText) {
+      const order = { high: 0, medium: 1, low: 2 };
+      const sorted = issues.slice().sort((a, b) => order[a.level] - order[b.level]);
+      el.innerHTML = sorted.length ? sorted.map((x) => '<li class="dampy-issue is-' + x.level + '"><b>' + escapeHtml(x.level === 'high' ? 'Fix' : x.level === 'medium' ? 'Check' : 'Note') + ':</b> ' + escapeHtml(x.text) + (x.detail ? '<small>' + escapeHtml(x.detail) + '</small>' : '') + '</li>').join('') : '<li class="dampy-issue">' + escapeHtml(okText) + '</li>';
+    }
+    function labTimelineLines() {
+      return labEvents.filter((e) => (labTimelineEdits[e.id] || {}).on !== false).map((e) => e.label + ' \u2014 ' + ((labTimelineEdits[e.id] || {}).text ?? e.text));
+    }
+    function labSaveTimeline() {
+      try { localStorage.setItem(LAB_TIMELINE_KEY, JSON.stringify(labTimelineEdits)); } catch (e) { /* storage full */ }
+    }
+    function labRenderTimeline() {
+      const box = document.getElementById('labTimeline');
+      const chosen = labEvents.filter((e) => (labTimelineEdits[e.id] || {}).on !== false).length;
+      document.getElementById('labEventCount').textContent = labEvents.length ? labEvents.length + ' dated' : 'None found';
+      document.getElementById('labEventNote').textContent = labEvents.length ? chosen + ' in the timeline' : 'Years, dates and centuries are picked up';
+      if (!labEvents.length) { box.innerHTML = '<div class="dampy-row">No dates found yet. Add the manuscript in Production, then come back.</div>'; return; }
+      box.innerHTML = labEvents.map((e) => {
+        const ed = labTimelineEdits[e.id] || {};
+        const on = ed.on !== false;
+        return '<div class="dampy-event' + (on ? ' is-on' : '') + '" data-event="' + escapeHtml(e.id) + '"><input type="checkbox" aria-label="Include ' + escapeHtml(e.label) + '"' + (on ? ' checked' : '') + '><div class="dampy-event-date">' + escapeHtml(e.label) + '</div><div class="dampy-event-body"><input type="text" maxlength="300" aria-label="Timeline text for ' + escapeHtml(e.label) + '" value="' + escapeHtml(ed.text ?? e.text) + '"><small>From \u201c' + escapeHtml(labClip(e.chapter, 70)) + '\u201d</small></div></div>';
+      }).join('');
+    }
+
+    function dampyLabRun() {
+      const manuscript = document.getElementById('pubManuscript').value;
+      const references = document.getElementById('pubReferences').value;
+      const w = labCheckWriting(manuscript);
+      const c = labCheckCitations(manuscript, references);
+      labEvents = labFindEvents(manuscript);
+      document.getElementById('labInputStatus').textContent = manuscript.trim() ? 'Checked ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ' from the text in Production. Run again after edits.' : 'No manuscript yet. Paste it in Production, then run the checks.';
+      document.getElementById('labWords').textContent = w.words ? w.words.toLocaleString() + ' words' : 'Not added';
+      document.getElementById('labWordsNote').textContent = w.words ? w.sentences.toLocaleString() + ' sentences \u00b7 ' + (w.words / Math.max(1, w.sentences)).toFixed(1) + ' words each' : '';
+      const f = w.flesch;
+      document.getElementById('labReadability').textContent = f == null ? '\u2014' : Math.round(f) + ' / 100';
+      document.getElementById('labReadabilityNote').textContent = f == null ? '' : f >= 70 ? 'Easy to read' : f >= 50 ? 'Fairly easy, general adult level' : f >= 30 ? 'Demanding, close to academic' : 'Very hard going';
+      document.getElementById('labReadabilityMeter').style.width = (f == null ? 0 : Math.round(f)) + '%';
+      const high = c.issues.filter((x) => x.level === 'high').length;
+      document.getElementById('labCitationCount').textContent = high ? high + ' to fix' : c.issues.length ? c.issues.length + ' to check' : 'All clear';
+      document.getElementById('labCitationNote').textContent = c.valid + ' valid source line' + (c.valid === 1 ? '' : 's') + (c.lines > c.valid ? ' of ' + c.lines : '');
+      labRenderIssues(document.getElementById('labCitationIssues'), c.issues, 'Every section has a source and every line is in the right format. The lab cannot confirm that the sources say what the text claims.');
+      document.getElementById('labCitationRows').innerHTML = c.rows.map((r) => '<div class="dampy-row"><b>' + r.index + '. ' + escapeHtml(labClip(r.title, 80)) + '</b><span>' + r.words.toLocaleString() + ' words</span><span>' + r.sources + ' source' + (r.sources === 1 ? '' : 's') + '</span><span>' + r.claims + ' quote' + (r.claims === 1 ? '' : 's') + ' or figure' + (r.claims === 1 ? '' : 's') + '</span></div>').join('');
+      labRenderIssues(document.getElementById('labWritingIssues'), w.issues, 'No writing problems flagged.');
+      const longBox = document.getElementById('labLongSentencesBox');
+      longBox.classList.toggle('hidden', !w.long.length);
+      document.getElementById('labLongSentences').innerHTML = w.long.map((x) => '<li>' + x.n + ' words: ' + escapeHtml(labClip(x.s, 260)) + '</li>').join('');
+      labRenderTimeline();
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function dampyLabInit() {
+      try { const v = JSON.parse(localStorage.getItem(LAB_TIMELINE_KEY) || '{}'); if (v && typeof v === 'object' && !Array.isArray(v)) labTimelineEdits = v; } catch (e) { /* ignore */ }
+      document.getElementById('labRunBtn').addEventListener('click', () => { dampyLabRun(); showToast('Checks updated.'); });
+      const box = document.getElementById('labTimeline');
+      box.addEventListener('change', (e) => {
+        const row = e.target.closest('[data-event]');
+        if (!row || e.target.type !== 'checkbox') return;
+        const id = row.dataset.event;
+        labTimelineEdits[id] = Object.assign({}, labTimelineEdits[id], { on: e.target.checked });
+        row.classList.toggle('is-on', e.target.checked);
+        labSaveTimeline();
+        const chosen = labEvents.filter((x) => (labTimelineEdits[x.id] || {}).on !== false).length;
+        document.getElementById('labEventNote').textContent = chosen + ' in the timeline';
+      });
+      box.addEventListener('input', (e) => {
+        const row = e.target.closest('[data-event]');
+        if (!row || e.target.type !== 'text') return;
+        const id = row.dataset.event;
+        labTimelineEdits[id] = Object.assign({}, labTimelineEdits[id], { text: e.target.value });
+        labSaveTimeline();
+      });
+      document.getElementById('labTimelineCopy').addEventListener('click', () => {
+        const lines = labTimelineLines();
+        if (!lines.length) { showToast('Nothing selected in the timeline.'); return; }
+        copyText(lines.join('\n'), 'Timeline');
+      });
+      document.getElementById('labTimelineDownload').addEventListener('click', () => {
+        const lines = labTimelineLines();
+        if (!lines.length) { showToast('Nothing selected in the timeline.'); return; }
+        const title = state.pkg.title || 'DAMPY book';
+        const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'dampy-book';
+        saveBlob(new Blob([title + ' \u2014 timeline\n\n' + lines.join('\n') + '\n'], { type: 'text/plain;charset=utf-8' }), slug + '-timeline.txt');
+      });
+      document.getElementById('labTimelineReset').addEventListener('click', () => {
+        labTimelineEdits = {};
+        labSaveTimeline();
+        labRenderTimeline();
+        showToast('Timeline edits cleared.');
+      });
+    }
+
+    // ==================== WORKSPACE BACKUP (ON-DEVICE) ====================
+    // One JSON file holds the book plan and other dampy_* settings (localStorage) and the editor
+    // draft (IndexedDB: fields, cover, A+ images in their order). Restoring checks the whole file
+    // first, asks before replacing anything, keeps the current workspace under 'before-workspace-restore'
+    // for Undo, and changes nothing if any part cannot be written.
+    // dampy_pub_inputs (the pre-IndexedDB copy) is neither backed up nor touched.
+    const DAMPY_BACKUP_KIND = 'dampy-workspace-backup';
+    const DAMPY_BACKUP_VERSION = 2;
+    const DAMPY_KEY_RE = /^dampy_[a-z0-9_]{1,60}$/;
+    const DAMPY_BACKUP_SKIP = new Set(['dampy_pub_inputs']);
+    const DAMPY_IMAGE_RE = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/;
+    const DAMPY_BACKUP_STASH = 'before-workspace-restore';
+    let dampyPendingBackup = null;
+
+    function dampyWorkspaceKeys() {
+      const keys = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && DAMPY_KEY_RE.test(k) && !DAMPY_BACKUP_SKIP.has(k)) keys.push(k);
+      }
+      return keys.sort();
+    }
+    function dampyDraftStore(mode, key, value) {
+      return new Promise((resolve, reject) => {
+        const opening = indexedDB.open('dampy_publishing_draft', 1);
+        opening.onupgradeneeded = () => opening.result.createObjectStore('drafts');
+        opening.onerror = () => reject(opening.error);
+        opening.onsuccess = () => {
+          const db = opening.result;
+          db.onversionchange = () => db.close();
+          try {
+            const tx = db.transaction('drafts', mode), store = tx.objectStore('drafts');
+            const result = mode === 'readonly' ? store.get(key) : value === null ? store.delete(key) : store.put(value, key);
+            tx.oncomplete = () => { db.close(); resolve(result.result); };
+            tx.onabort = () => { db.close(); reject(tx.error || Error('Storage transaction aborted.')); };
+          } catch (error) { db.close(); reject(error); }
+        };
+      });
+    }
+    // The editor's current inputs, as the backup stores them (images as data URLs).
+    function dampyBackupDraft() {
+      const draft = Object.fromEntries(pubDraftFields.map(([id, key]) => [key, document.getElementById(id).value]));
+      draft.coverPassthrough = Boolean(document.getElementById('pubCoverPassthrough')?.checked);
+      draft.cover = pubCoverDataUrl || '';
+      draft.aplusAssets = (Array.isArray(pubAplusAssets) ? pubAplusAssets : []).map(({ name, data, layout, module, alt }) => ({ name: String(name || ''), data, layout: String(layout || ''), module: String(module || '1'), alt: String(alt || '') }));
+      return draft;
+    }
+    function dampyBackupCollect() {
+      if (pubPendingDraftImages) throw Error('Wait for cover and A+ images to finish loading, then download the backup.');
+      const keys = {};
+      dampyWorkspaceKeys().forEach((k) => { keys[k] = localStorage.getItem(k); });
+      keys.dampy_kdp_studio_v1 = JSON.stringify(dampyStateSnapshot());
+      if (Object.keys(labTimelineEdits).length) keys[LAB_TIMELINE_KEY] = JSON.stringify(labTimelineEdits);
+      return { app: 'DAMPY History Studio', kind: DAMPY_BACKUP_KIND, version: DAMPY_BACKUP_VERSION, createdAt: new Date().toISOString(), keys, draft: dampyBackupDraft() };
+    }
+    function dampyBackupSummary(b) {
+      let studio = {};
+      try { studio = JSON.parse(b.keys.dampy_kdp_studio_v1 || '{}') || {}; } catch (e) { studio = {}; }
+      const draft = b.draft || {};
+      const words = labWords(draft.manuscript || '').length;
+      const refs = String(draft.references || '').split(/\r?\n/).filter((x) => x.trim()).length;
+      const when = new Date(b.createdAt);
+      const parts = [
+        studio.pkg && studio.pkg.title ? '\u201c' + labClip(studio.pkg.title, 70) + '\u201d' : 'Untitled book plan',
+        words ? words.toLocaleString() + ' manuscript words' : 'no manuscript',
+        refs + ' chapter source' + (refs === 1 ? '' : 's'),
+        (Array.isArray(studio.sources) ? studio.sources.length : 0) + ' research sources',
+        draft.cover ? 'a cover image' : 'no cover image',
+        draft.aplusAssets.length + ' A+ image' + (draft.aplusAssets.length === 1 ? '' : 's')
+      ];
+      return 'Backup from ' + (isNaN(when) ? 'an unknown date' : when.toLocaleString()) + ': ' + parts.join(', ') + '.';
+    }
+    // Also check declared MIME type and decoded size before offering a workspace restore.
+    function dampyCheckRestorePictures(d) {
+      const {measure, LIMITS} = DampyPictures;
+      let total = 0;
+      for (const url of [d.cover, ...d.aplusAssets.map(a => a.data)]) {
+        if (!url) continue;
+        const start = url.indexOf(',') + 1;
+        const bytes = Math.floor((url.length - start) * 3 / 4) - (url.endsWith('==') ? 2 : url.endsWith('=') ? 1 : 0);
+        total += bytes;
+        if (bytes > LIMITS.MAX_FILE || total > LIMITS.MAX_TOTAL) throw Error('The backup exceeds the picture file limit.');
+        let pic;
+        try { pic = measure(dataUriToBytes(url)); } catch { throw Error('An image in this backup is damaged.'); }
+        if (!pic || !url.startsWith('data:image/' + pic.type + ';') || !pic.width || !pic.height ||
+            Math.max(pic.width, pic.height) > LIMITS.MAX_EDGE || pic.width * pic.height > LIMITS.MAX_PIXELS)
+          throw Error('A picture has invalid or excessive dimensions or a mismatched type.');
+      }
+    }
+    function dampyBackupValidate(text) {
+      let b;
+      try { b = JSON.parse(text); } catch (e) { throw Error('This file is not a DAMPY backup (it is not valid JSON). Nothing was changed.'); }
+      const bad = (why) => Error(why + ' Nothing was changed.');
+      if (!b || typeof b !== 'object' || b.kind !== DAMPY_BACKUP_KIND) throw bad('This file is not a DAMPY workspace backup.');
+      if (b.version !== DAMPY_BACKUP_VERSION) throw bad('This backup was made by a different version of DAMPY.');
+      if (!b.keys || typeof b.keys !== 'object' || Array.isArray(b.keys)) throw bad('This backup is missing the book plan.');
+      for (const k of Object.keys(b.keys)) {
+        if (!DAMPY_KEY_RE.test(k) || DAMPY_BACKUP_SKIP.has(k) || typeof b.keys[k] !== 'string') throw bad('This backup contains an unexpected item (' + labClip(k, 40) + ').');
+        try { JSON.parse(b.keys[k]); } catch (e) { throw bad('Part of this backup is damaged (' + k + ').'); }
+      }
+      if (typeof b.keys.dampy_kdp_studio_v1 !== 'string') throw bad('This backup is missing the book plan.');
+      const d = b.draft;
+      if (!d || typeof d !== 'object' || Array.isArray(d)) throw bad('This backup is missing the editor draft.');
+      for (const [, key] of pubDraftFields) if (d[key] != null && typeof d[key] !== 'string') throw bad('Part of this backup is damaged (' + key + ').');
+      if (typeof d.coverPassthrough !== 'boolean') throw bad('Part of this backup is damaged (coverPassthrough).');
+      if (d.cover !== '' && !(typeof d.cover === 'string' && DAMPY_IMAGE_RE.test(d.cover))) throw bad('The cover image in this backup is damaged.');
+      if (!Array.isArray(d.aplusAssets) || d.aplusAssets.length > 200) throw bad('The A+ images in this backup are damaged.');
+      d.aplusAssets.forEach((a, i) => {
+        if (!a || typeof a !== 'object' || typeof a.data !== 'string' || !DAMPY_IMAGE_RE.test(a.data)) throw bad('A+ image ' + (i + 1) + ' in this backup is damaged.');
+        for (const f of ['name', 'layout', 'module', 'alt']) if (typeof a[f] !== 'string') throw bad('A+ image ' + (i + 1) + ' in this backup is damaged.');
+      });
+      try { dampyCheckRestorePictures(d); } catch (e) { throw bad(e.message); }
+      // Check that the stored bytes can be turned into blobs before offering restore.
+      try {
+        if (d.cover) pubDraftImageBlob(d.cover);
+        d.aplusAssets.forEach((a) => pubDraftImageBlob(a.data));
+      } catch (e) { throw bad('An image in this backup is damaged.'); }
+      return b;
+    }
+    // Writes a workspace (localStorage keys and the stored draft object). If either part fails,
+    // both are put back as they were.
+    async function dampyWorkspaceWrite(keys, draftRecord) {
+      const beforeKeys = {};
+      dampyWorkspaceKeys().forEach((k) => { beforeKeys[k] = localStorage.getItem(k); });
+      const beforeDraft = await dampyDraftStore('readonly', 'current');
+      const putKeys = (set) => {
+        dampyWorkspaceKeys().forEach((k) => localStorage.removeItem(k));
+        Object.entries(set).forEach(([k, v]) => localStorage.setItem(k, v));
+      };
+      try {
+        putKeys(keys);
+        await dampyDraftStore('readwrite', 'current', draftRecord);
+      } catch (e) {
+        try { putKeys(beforeKeys); } catch (x) { /* best effort */ }
+        try { await dampyDraftStore('readwrite', 'current', beforeDraft === undefined ? null : beforeDraft); } catch (x) { /* the draft write failed, so it is unchanged */ }
+        throw Error('There is not enough storage on this device to restore this. Your current workspace was kept.');
+      }
+    }
+    function dampyDraftRecord(d) {
+      const record = Object.fromEntries(pubDraftFields.map(([, key]) => [key, d[key] == null ? '' : d[key]]));
+      record.coverPassthrough = Boolean(d.coverPassthrough);
+      record.cover = d.cover ? pubDraftImageBlob(d.cover) : null;
+      record.aplusAssets = d.aplusAssets.map(({ data, ...fields }) => ({ ...fields, blob: pubDraftImageBlob(data) }));
+      return record;
+    }
+    async function dampyBackupApply(b) {
+      if (!pubDraftReadable) throw Error('The saved draft on this device could not be opened, so restoring is paused to protect it. Nothing was changed.');
+      if (pubPendingDraftImages) throw Error('Wait for cover and A+ images to finish loading, then restore again. Nothing was changed.');
+      const record = dampyDraftRecord(b.draft);
+      const current = dampyBackupCollect();
+      const currentRecord = dampyDraftRecord(current.draft);
+      // Pause autosave, so it can't write the old editor inputs over the restored draft, and let a
+      // save already under way finish first.
+      pubDraftReadable = false;
+      try { await pubDraftWrite; } catch (e) { /* the copy below holds the editor's inputs */ }
+      try {
+        // Keep the current workspace for Undo before replacing it.
+        await dampyDraftStore('readwrite', DAMPY_BACKUP_STASH, { keys: current.keys, draft: currentRecord, savedAt: current.createdAt });
+        try { await dampyWorkspaceWrite(b.keys, record); }
+        catch (e) { await dampyDraftStore('readwrite', DAMPY_BACKUP_STASH, null).catch(() => {}); throw e; }
+      } catch (e) {
+        pubDraftReadable = true;
+        throw Error(/Nothing was changed|was kept/.test(e.message) ? e.message : 'The backup could not be restored. Nothing was changed.');
+      }
+    }
+    async function dampyBackupUndo() {
+      if (!pubDraftReadable) throw Error('The saved draft on this device could not be opened, so undo is paused to protect it. Nothing was changed.');
+      const stash = await dampyDraftStore('readonly', DAMPY_BACKUP_STASH);
+      if (!stash) throw Error('There is no earlier workspace to go back to.');
+      pubDraftReadable = false;
+      try { await pubDraftWrite; } catch (e) { /* replaced below */ }
+      try {
+        await dampyWorkspaceWrite(stash.keys, stash.draft);
+        await dampyDraftStore('readwrite', DAMPY_BACKUP_STASH, null);
+      } catch (e) { pubDraftReadable = true; throw e; }
+    }
+    function dampyBackupInit() {
+      const status = document.getElementById('backupStatus');
+      const review = document.getElementById('backupReview');
+      const input = document.getElementById('backupImport');
+      const undo = document.getElementById('backupUndo');
+      let pick = 0;
+      const closeReview = () => { ++pick; dampyPendingBackup = null; review.classList.add('hidden'); input.value = ''; };
+      dampyDraftStore('readonly', DAMPY_BACKUP_STASH).then((x) => { if (x) undo.classList.remove('hidden'); }, () => {});
+      document.getElementById('backupExport').addEventListener('click', () => {
+        let b;
+        try { b = dampyBackupCollect(); } catch (e) { status.textContent = e.message; return; }
+        const json = JSON.stringify(b);
+        const day = new Date().toISOString().slice(0, 10);
+        saveBlob(new Blob([json], { type: 'application/json' }), 'dampy-workspace-backup-' + day + '.json');
+        status.textContent = 'Backup prepared (' + (json.length / 1048576).toFixed(json.length < 1048576 ? 2 : 1) + ' MB). Keep the file somewhere safe, such as Google Drive.';
+      });
+      input.addEventListener('change', () => {
+        const file = input.files && input.files[0];
+        if (!file) return;
+        // Reject the earlier choice immediately, including callbacks from a slow reader.
+        closeReview();
+        const selected = pick;
+        if (file.size > 80 * 1024 * 1024) { status.textContent = 'That file is larger than 80 MB, so it is not a DAMPY backup. Nothing was changed.'; input.value = ''; return; }
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (selected !== pick) return;
+          try {
+            dampyPendingBackup = dampyBackupValidate(String(reader.result));
+            document.getElementById('backupSummary').textContent = dampyBackupSummary(dampyPendingBackup);
+            review.classList.remove('hidden');
+            status.textContent = '';
+          } catch (e) { closeReview(); status.textContent = e.message; }
+        };
+        reader.onerror = () => { if (selected !== pick) return; closeReview(); status.textContent = 'The file could not be read. Nothing was changed.'; };
+        reader.readAsText(file);
+      });
+      document.getElementById('backupCancel').addEventListener('click', () => { closeReview(); status.textContent = 'Restore cancelled. Nothing changed.'; });
+      const apply = document.getElementById('backupApply');
+      apply.addEventListener('click', async () => {
+        if (!dampyPendingBackup || apply.disabled) return;
+        apply.disabled = true;
+        try {
+          await dampyBackupApply(dampyPendingBackup);
+          closeReview();
+          status.textContent = 'Workspace restored. Reloading\u2026';
+          setTimeout(() => location.reload(), 400);
+        } catch (e) { closeReview(); status.textContent = e.message; }
+        finally { apply.disabled = false; }
+      });
+      undo.addEventListener('click', async () => {
+        if (undo.disabled) return;
+        undo.disabled = true;
+        try {
+          await dampyBackupUndo();
+          status.textContent = 'The earlier workspace is back. Reloading\u2026';
+          setTimeout(() => location.reload(), 400);
+        } catch (e) { status.textContent = e.message; }
+        finally { undo.disabled = false; }
+      });
+    }
 
     const dampySections = {
       home:['Your studio','Publishing dashboard','Plan, prepare and validate a documentary book from one private workspace.'],
@@ -2424,7 +2828,8 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       production:['04 / Production','Prepare publishing files','Import original content and artwork, export proofs and check the readiness report.'],
       hype:['05 / Marketing','Launch toolkit','Prepare A+ content plans, promotional scripts and a launch checklist.'],
       revenue:['06 / Finance','Royalty scenarios','Explore illustrative sales and Kindle Unlimited scenarios, not guaranteed income.'],
-      weekly:['07 / Projects','Publishing pipeline','Organize and prioritize your next projects.']
+      weekly:['07 / Projects','Publishing pipeline','Organize and prioritize your next projects.'],
+      lab:['08 / Quality','Manuscript lab','Check citations, wording and dates on this device before you export.']
     };
     function dampyRefreshReadiness() {
       const manuscript=document.getElementById('pubManuscript'), count=document.getElementById('dampyManuscriptStatus');
@@ -2446,13 +2851,14 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       });
       ['dampySectionLabel','dampySectionTitle','dampySectionDescription'].forEach((id,i)=>document.getElementById(id).textContent=dampySections[tabId][i]);
       const nav=document.getElementById('dampyNav'), more=document.getElementById('dampyMore');
-      if(nav&&more){const secondary=['sources','hype','revenue','weekly'].includes(tabId);nav.classList.toggle('expanded',secondary);more.setAttribute('aria-expanded',String(secondary));}
+      if(nav&&more){const secondary=['sources','hype','revenue','weekly','lab'].includes(tabId);nav.classList.toggle('expanded',secondary);more.setAttribute('aria-expanded',String(secondary));}
       if (tabId === 'trends') renderTrends();
       if (tabId === 'sources') renderSources();
       if (tabId === 'builder') renderBuilder();
       if (tabId === 'hype') renderHypeKit();
       if (tabId === 'revenue') renderRevenueSimulator();
       if (tabId === 'weekly') renderWeeklyPipeline();
+      if (tabId === 'lab') dampyLabRun();
       if (tabId === 'production') dampyRefreshReadiness();
       renderHeaderAndBanner();
       if(window.lucide)lucide.createIcons();
@@ -2556,8 +2962,6 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
 
     function downloadKdpUploadZip() {
       const p = state.pkg;
-      const rev = calcRevenueMetrics();
-      const s = state.sim;
       const slug = (p.title || 'dampy-kdp-package').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 42);
       const authorUrl = isSafeHttpUrl(p.authorUrl) ? p.authorUrl : 'https://share.google/m4m6ubNMiOr8dDPjD';
       const plates = Math.max(12, Math.round(p.pages * 0.28));
@@ -2575,7 +2979,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         `Cover Finish: ${p.finish}`,
         `Page Count: ${p.pages} pages (${plates} illustration placeholders (not generated image files))`,
         `KDP Select 90-Day Exclusivity: ${p.kdpSelect ? 'YES - Enroll in Kindle Unlimited' : 'NO'}`,
-        `KDP AI-Generated Content Disclosure: ${p.aiDisclosure ? 'Reminder enabled. Declare only the AI-generated text, images, or translations actually used. KDP does not require disclosure of AI-assisted content.' : 'Pending'}`,
+        `KDP AI-Generated Content Disclosure: ${p.aiDisclosure ? 'Reminder enabled. Declare only the AI-generated text, images, or translations actually used. AI-generated text has to be disclosed even after you edited it. KDP does not require disclosure of AI-assisted content.' : 'Pending'} ${DampyPublishing.aiNote()}`.trim(),
         '',
         '--- 7 AMAZON KDP BACKEND KEYWORDS ---',
         ...p.keywords.map((k, i) => `${i + 1}. ${k}`),
@@ -2602,14 +3006,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         `4. Dampy Catalog Cross-Sell Chart: Link to ${authorUrl}`
       ].join('\n');
 
-      const revenueCsv = [
-        'Format,ListPriceUSD,PrintOrDeliveryCostUSD,RoyaltyPerUnitUSD,MonthlyUnits,MonthlyNetUSD,MonthlyNetINR',
-        `Kindle eBook (${rev.bestEbookTier}),${s.ebookPrice.toFixed(2)},${rev.deliveryFee.toFixed(2)},${rev.ebookUnit.toFixed(2)},${s.ebookUnits},${rev.ebookMonthly.toFixed(2)},${Math.round(rev.ebookMonthly * s.fxInr)}`,
-        `KDP Select KENP (${s.kenpPages}p),0.00,0.00,${rev.kenpFullRead.toFixed(2)},${s.kenpReaders},${rev.kenpMonthly.toFixed(2)},${Math.round(rev.kenpMonthly * s.fxInr)}`,
-        `Premium Color Paperback,${s.pbPrice.toFixed(2)},${rev.print.pbCost.toFixed(2)},${rev.pbUnit.toFixed(2)},${s.pbUnits},${rev.pbMonthly.toFixed(2)},${Math.round(rev.pbMonthly * s.fxInr)}`,
-        `Premium Color Hardcover,${s.hcPrice.toFixed(2)},${rev.print.hcCost.toFixed(2)},${rev.hcUnit.toFixed(2)},${s.hcUnits},${rev.hcMonthly.toFixed(2)},${Math.round(rev.hcMonthly * s.fxInr)}`,
-        `TOTAL MONTHLY,,,,,${rev.totalMonthlyUsd.toFixed(2)},${Math.round(rev.totalMonthlyInr)}`
-      ].join('\n');
+      const revenueCsv = DampyPublishing.royaltyCsv();
 
       const uploadGuide = [
         `KDP PRE-PUBLICATION CHECKLIST — ${p.title} by ${p.author}`,
@@ -2618,7 +3015,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         'Step 1: Open https://kdp.amazon.com and click "+ Create" -> Kindle eBook.',
         'Step 2: Paste Title, Subtitle, Author ("Dampy"), 7 Keywords, and 3 Categories from 01_KDP_Metadata_Keywords_Categories.txt.',
         'Step 3: Paste the HTML description from 02_Amazon_Book_Description_HTML.html into the Book Description box.',
-        'Step 4: In KDP, answer separately for AI-generated text, images, and translations as applicable. AI-assisted content does not require disclosure.',
+        `Step 4: In KDP, answer separately for AI-generated text, images, and translations as applicable. AI-generated text has to be disclosed even after you edited it. AI-assisted content does not require disclosure. ${DampyPublishing.aiNote()}`.trim(),
         'Step 5: The included Markdown file is a planning outline, not a finished manuscript or EPUB. Write, fact-check, cite and format the complete book; create a compliant full-wrap print cover and ebook cover separately before uploading.',
         'Step 6: Review current KDP Select terms and marketplace-specific royalty eligibility before enrolling or setting a price.',
         'Step 7: Use the pricing CSV as a scenario estimate only. Confirm current trim, page-count, ink, paper, printing cost and minimum list price in the KDP Print Cost Calculator.',
@@ -2652,7 +3049,11 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       return {date:new Date(days*86400000).toISOString().slice(0,10),index:Math.floor(days/7)};
     }
 
-    async function dampyStartWeeklyResearch(){
+    // Two open windows take turns, so the second one finds the first one's saved answer instead of asking again.
+    function dampyStartWeeklyResearch(){
+      return navigator.locks?.request?navigator.locks.request('dampy-weekly-catalogue',{},dampyRunWeeklyResearch):dampyRunWeeklyResearch();
+    }
+    async function dampyRunWeeklyResearch(){
       const week=dampyWeekStamp(),key='dampy_weekly_catalogue_v2';
       const note=document.getElementById('dampyAutoWeekStatus'),input=document.getElementById('liveBookSearchInput');
       const leads=['Dholavira water engineering','Derinkuyu underground cities','ancient Mediterranean shipwrecks','Nabta Playa archaeology','Roman water engineering','ancient Red Sea trade'];
@@ -2680,11 +3081,12 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       note.textContent=completed?'Week of '+week.date+' · '+topic+' · '+result:'Could not complete the weekly catalogue check. It will retry on the next app launch.';
       if(completed){
         cached={week:week.date,topic,message:result,records:outcome.records||[]};
-        try{localStorage.setItem(key,JSON.stringify(cached));}catch(e){}
+        try{localStorage.setItem(key,JSON.stringify(cached));}catch(e){note.textContent+=' This device could not save the result, so it is looked up again next time.';}
       }
     }
 
     function renderWeeklyPipeline() {
+      DampyPublishing.renderSelect();
       const grid = document.getElementById('weeklyScheduleGrid');
       const startDate = new Date();
       startDate.setHours(0, 0, 0, 0);
@@ -2734,13 +3136,12 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
     // ==================== EXPORTS ====================
     function buildMarkdownPackage() {
       const p = state.pkg;
-      const rev = calcRevenueMetrics();
       const bib = state.sources.filter(s => s.included)
         .map((s, i) => `${i + 1}. **${s.title}** — ${s.url}\n   - *${s.category} (${s.chapter}):* ${s.note}`)
         .join('\n');
       const outline = p.chapters.map((c, i) => `- **${c[0]}** *(Illustration Plan ${i * 3 + 1}–${i * 3 + 3})*: ${c[1]}`).join('\n');
 
-      return `# ${p.title}\n## ${p.subtitle}\n\n- **Author Pen Name:** ${p.author}\n- **Amazon Author Page:** ${p.authorUrl}\n- **Edition Badge:** ${p.badge}\n- **Print Specs:** ${p.pages} Pages • ${p.trim === 'large' ? '8.5" x 11" Large Trim' : '6" x 9" Regular Trim'} • Premium Color • ${p.finish} Cover\n- **KDP Select 90-Day Exclusivity:** ${p.kdpSelect ? 'Yes' : 'No'}\n- **KDP AI-Generated Content Disclosure:** ${p.aiDisclosure ? 'Reminder included; declaration not submitted' : 'Pending'}\n\n---\n\n## Amazon KDP 7 Backend Keywords\n${p.keywords.map((k, i) => `${i + 1}. ${k}`).join('\n')}\n\n## BISAC Categories\n${p.categories.map((c, i) => `${i + 1}. ${c}`).join('\n')}\n\n## Amazon KDP HTML Description\n\`\`\`html\n${generateKdpBlurbHtml().htmlCode}\n\`\`\`\n\n## 12-Chapter Illustrated Documentary Outline\n${outline}\n\n## Research Source List — verify before publication\nThese are saved source leads. Independently verify each URL, factual claim, author, publication date and page reference before using it in a manuscript.\n\n${bib}\n\n## Planning Estimate — Not a Royalty Quote\nConfirm all rates and print costs in the current KDP calculator for the selected marketplace.\n\n## Projected Monthly Revenue\n- **Total Monthly Net:** $${rev.totalMonthlyUsd.toFixed(2)} (₹${Math.round(rev.totalMonthlyInr).toLocaleString('en-IN')})\n- **Total Annual Net:** $${rev.totalAnnualUsd.toFixed(2)} (₹${Math.round(rev.totalAnnualInr).toLocaleString('en-IN')})\n`;
+      return `# ${p.title}\n## ${p.subtitle}\n\n- **Author Pen Name:** ${p.author}\n- **Amazon Author Page:** ${p.authorUrl}\n- **Edition Badge:** ${p.badge}\n- **Print Specs:** ${p.pages} Pages • ${p.trim === 'large' ? '8.5" x 11" Large Trim' : '6" x 9" Regular Trim'} • Premium Color • ${p.finish} Cover\n- **KDP Select 90-Day Exclusivity:** ${p.kdpSelect ? 'Yes' : 'No'}\n- **KDP AI-Generated Content Disclosure:** ${p.aiDisclosure ? 'Reminder included; declaration not submitted' : 'Pending'}\n\n---\n\n## Amazon KDP 7 Backend Keywords\n${p.keywords.map((k, i) => `${i + 1}. ${k}`).join('\n')}\n\n## BISAC Categories\n${p.categories.map((c, i) => `${i + 1}. ${c}`).join('\n')}\n\n## Amazon KDP HTML Description\n\`\`\`html\n${generateKdpBlurbHtml().htmlCode}\n\`\`\`\n\n## 12-Chapter Illustrated Documentary Outline\n${outline}\n\n## Research Source List — verify before publication\nThese are saved source leads. Independently verify each URL, factual claim, author, publication date and page reference before using it in a manuscript.\n\n${bib}\n\n## Planning Estimate — Not a Royalty Quote\nConfirm all rates and print costs in the current KDP calculator for the selected marketplace.\n\n## Royalty scenarios\n${DampyPublishing.royaltySummary()}\n`;
     }
 
     function downloadFile(filename, content, mime) {
@@ -3093,28 +3494,6 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         saveState();
         renderHypeKit();
       });
-
-      // Revenue Simulator
-      const bindSim = (id, key) => {
-        document.getElementById(id).addEventListener('input', e => {
-          const val = parseFloat(e.target.value);
-          state.sim[key] = Number.isFinite(val) && val >= 0 ? val : 0;
-          saveState();
-          renderRevenueSimulator();
-          renderHeaderAndBanner();
-        });
-      };
-      bindSim('fxInrRate', 'fxInr');
-      bindSim('simEbookPrice', 'ebookPrice');
-      bindSim('simEbookMb', 'ebookMb');
-      bindSim('simEbookUnits', 'ebookUnits');
-      bindSim('simKenpPages', 'kenpPages');
-      bindSim('simKenpRate', 'kenpRate');
-      bindSim('simKenpReaders', 'kenpReaders');
-      bindSim('simPbPrice', 'pbPrice');
-      bindSim('simPbUnits', 'pbUnits');
-      bindSim('simHcPrice', 'hcPrice');
-      bindSim('simHcUnits', 'hcUnits');
     }
 
     function dampyBookChatInit(){
@@ -3183,6 +3562,8 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       dampyProfitInit();
       dampyLaunchAdvisorInit();
       dampyBookChatInit();
+      dampyLabInit();
+      dampyBackupInit();
       document.querySelectorAll('[data-dampy-go]').forEach(btn=>btn.addEventListener('click',()=>switchTab(btn.dataset.dampyGo)));
       const more=document.getElementById('dampyMore'),nav=document.getElementById('dampyNav');
       more.addEventListener('click',()=>{const open=nav.classList.toggle('expanded');more.setAttribute('aria-expanded',String(open));});
@@ -3190,6 +3571,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       new MutationObserver(dampyRefreshReadiness).observe(document.getElementById('pubPlateStatus'),{childList:true,characterData:true,subtree:true});
       switchTab('home');
       dampyStartWeeklyResearch();
+      DampyPublishing.init();
       if (window.lucide) lucide.createIcons();
     });
 
@@ -3223,9 +3605,6 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         return false;
       });
     }
-    window.dampyFlushDraft=()=>{void pubAutosave();};
-    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')void pubAutosave();});
-    window.addEventListener('pagehide',()=>{void pubAutosave();});
     function pubClearStoryReady() {
       const ack = document.getElementById('pubStoryReady');
       if (ack) { ack.checked = false; ack.dataset.title = ''; }
@@ -3236,6 +3615,9 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       pubClearStoryReady();
       pubSetUnsaved(true);
     }
+    window.dampyFlushDraft=()=>{void pubAutosave();};
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')void pubAutosave();});
+    window.addEventListener('pagehide',()=>{void pubAutosave();});
     function pubReadInputs() {
       return {
         manuscript: document.getElementById('pubManuscript').value.trim(),
@@ -3251,7 +3633,8 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         coverPassthrough: Boolean(document.getElementById('pubCoverPassthrough')?.checked),
         editionLayout: document.getElementById('pubEditionLayout')?.value || 'standard',
         editionScope: document.getElementById('pubEditionScope')?.value || 'both_pb_hc',
-        placementMapRaw: (document.getElementById('pubPlacementMap')?.value || '').trim()
+        placementMapRaw: (document.getElementById('pubPlacementMap')?.value || '').trim(),
+        coverCredit: pubCoverCredit().line
       };
     }
     function pubSpineWidth(p) {
@@ -3412,6 +3795,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       const chapters=pubSplitChapters(p.manuscript),r=pubParseSources(p.references,chapters,requireAll);
       const text=r.grouped.flatMap(items=>items.map(x=>'Section '+x.chapter+' · '+x.citation+' — '+x.url));
       const images=plates.map((x,i)=>'Plate '+(i+1)+' · '+x.caption+' — '+x.credit);
+      if(p.coverCredit)images.unshift(p.coverCredit);
       if(text.length||images.length)chapters.push({title:'Sources',body:[...text,...images].join('\n\n'),appendix:true});
       return chapters;
     }
@@ -3434,7 +3818,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       if(seen.size!==plateCount)throw Error('Placement map must cover every plate ('+seen.size+'/'+plateCount+').');
       return list;
     }
-    async function pubBuildEpub(manuscript,coverJpg,plates=[],references='',requireAll=false,placementMap=null) {
+    async function pubBuildEpub(manuscript,coverJpg,plates=[],references='',requireAll=false,placementMap=null,coverCredit='') {
       const title=pubEsc(state.pkg.title),author=pubEsc(state.pkg.author),subtitle=pubEsc(state.pkg.subtitle||'');
       const description=String(state.pkg.description||'').trim();
       const categories=Array.isArray(state.pkg.categories)?state.pkg.categories.filter(Boolean):[];
@@ -3450,7 +3834,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
           mapByChapter.get(entry.chapterIndex).push(entry.plateIndex);
         }
       }
-      if(sourceData.all.length||plates.length)chapters.push({title:'Sources',body:'',appendix:'sources'});
+      if(sourceData.all.length||plates.length||coverCredit)chapters.push({title:'Sources',body:'',appendix:'sources'});
       const refsList=records=>records.length?'<ol>'+records.map(x=>'<li>'+pubEsc(x.citation)+' <a href="'+pubEsc(x.url)+'">Source</a></li>').join('')+'</ol>':'';
       const figures=[];
       for(let i=0;i<plates.length;i++){
@@ -3462,7 +3846,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         let body='';
         if(c.appendix==='sources'){
           body=refsList(sourceData.grouped.flat().map(x=>({...x,citation:'Section '+x.chapter+' · '+x.citation})))+
-            (plates.length?'<ol>'+plates.map((x,idx)=>'<li>Plate '+(idx+1)+' · '+pubEsc(x.caption)+' — '+pubEsc(x.credit)+'</li>').join('')+'</ol>':'');
+            (plates.length?'<ol>'+plates.map((x,idx)=>'<li>Plate '+(idx+1)+' · '+pubEsc(x.caption)+' — '+pubEsc(x.credit)+'</li>').join('')+'</ol>':'')+(coverCredit?'<p>'+pubEsc(coverCredit)+'</p>':'');
         }else if(mapByChapter.size){
           body=(mapByChapter.get(i)||[]).map(pi=>figures[pi].html).join('');
         }else{
@@ -3485,7 +3869,8 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       ['pubStoryDescription','storyDescription'], ['pubStoryKeywords','storyKeywords'],
       ['pubAplusCopy','aplus'], ['pubPageCount','pages'], ['pubInteriorType','interior'],
       ['pubPlateTarget','plateTarget'], ['pubHcWidth','hcW'], ['pubHcHeight','hcH'],
-      ['pubPlacementMap','placementMap'], ['pubEditionLayout','editionLayout'], ['pubEditionScope','editionScope']
+      ['pubPlacementMap','placementMap'], ['pubEditionLayout','editionLayout'], ['pubEditionScope','editionScope'],
+      ['pubCoverOrigin','coverOrigin'], ['pubCoverCreator','coverCreator'], ['pubCoverLicence','coverLicence'], ['pubCoverSource','coverSource']
     ];
     let pubDraftReadable=false, pubPendingDraftImages=0;
     function pubDraftRequest(mode,value) {
@@ -3575,7 +3960,41 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       if(pubCoverDataUrl){const im=document.getElementById('pubCoverPreview');im.src=pubCoverDataUrl;im.classList.remove('hidden');}
       pubRenderAplus();
     }
+    function kitInputs(){
+      const manuscript=document.getElementById('pubManuscript').value.trim();
+      return {title:state.pkg.title,subtitle:state.pkg.subtitle||'',author:state.pkg.author||'',manuscript,chapters:pubSplitChapters(manuscript)};
+    }
+    function hybridKit(selected){
+      return DampyHybrid.build(DampyPublishing.currentPackage,createZipBlob,selected,kitInputs);
+    }
+    function initKit(){
+      const el=id=>document.getElementById(id);
+      const status=el('kitStatus'), files=el('kitFiles'), enabled=el('kitEnabled'), btn=el('kitOnly');
+      el('goHybrid').onclick=()=>{
+        switchTab('production');
+        requestAnimationFrame(()=>{ el('hybrid').scrollIntoView({block:'center',behavior:'instant'});enabled.focus({preventScroll:true}); });
+      };
+      files.onchange=()=>{
+        if(files.files.length) enabled.checked=true;
+        status.textContent=files.files.length ? 'Selected for verification: '+Array.from(files.files,f=>f.name).join(', ') : '';
+      };
+      el('kitClear').onclick=()=>{ files.value=''; status.textContent='Desktop files cleared.'; };
+      enabled.onchange=()=>{ if(!enabled.checked)el('kitClear').click(); };
+      btn.onclick=async()=>{
+        btn.disabled=files.disabled=enabled.disabled=el('kitClear').disabled=true;
+        try{
+          status.textContent='Checking the current manuscript…';
+          const kit=await hybridKit(Array.from(files.files)), blob=createZipBlob(kit.files);
+          if(blob.size>125*1024*1024)throw Error('The kit exceeds the mobile ZIP limit.');
+          await kit.recheck();
+          status.textContent='Kit prepared for manuscript '+kit.result.manuscriptSha256.slice(0,12)+'. Select where to save it.';
+          saveBlob(blob,'dampy-'+kit.result.manuscriptSha256.slice(0,12)+'-kindle-create.zip',()=>showToast('DOCX kit saved.'));
+        }catch(e){status.textContent=e.message;}
+        finally{btn.disabled=files.disabled=enabled.disabled=el('kitClear').disabled=false;}
+      };
+    }
     function pubInit() {
+      initKit();
       const refresh=()=>{const p=pubReadInputs();const spine=pubSpineWidth(p),coverW=2*p.trimW+spine+.25,coverH=p.trimH+.25;document.getElementById('pubSpineReadout').textContent='KDP formula: spine '+spine.toFixed(6)+' in • paperback wrap '+coverW.toFixed(6)+' × '+coverH.toFixed(3)+' in. Compare with the official KDP template before upload.';};
       ['pubPageCount','pubInteriorType'].forEach(id=>document.getElementById(id).addEventListener('input',refresh));
       // Read in selection order, even when a second batch arrives during an import.
@@ -3590,7 +4009,11 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       document.getElementById('pubCoverUpload').addEventListener('change',e=>{
         const file=e.target.files[0];
         if(file)queueDraftImage(file,data=>{
+          // A credit belongs to one picture, so another picture starts without one.
+          const other=Boolean(pubCoverDataUrl)&&pubCoverDataUrl!==data;
+          if(other)for(const id of ['pubCoverOrigin','pubCoverCreator','pubCoverLicence','pubCoverSource'])document.getElementById(id).value='';
           pubCoverDataUrl=data;
+          pubShowCoverCredit(other?'This is another picture, so the old credit was cleared.':'');
           const im=document.getElementById('pubCoverPreview');
           im.src=data;im.classList.remove('hidden');
           pubClearStoryReady();
@@ -3623,7 +4046,8 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       document.getElementById('pubCheckInputs').addEventListener('click',pubShowInputChecklist);
       const storyAck=document.getElementById('pubStoryReady');
       storyAck.addEventListener('change',()=>{storyAck.dataset.title=storyAck.checked?String(state.pkg.title||'').trim():'';});
-      const dirtyFields=['pubManuscript','pubReferences','pubPaperbackCoverPdf','pubHardcoverCoverPdf','pubCoverUpload','pubAplusUpload','pubPlateUpload','pubAplusCopy','pubStoryDescription','pubStoryKeywords','pubPlacementMap','pubPageCount','pubInteriorType','pubPlateTarget','pubHcWidth','pubHcHeight','pubEditionLayout','pubEditionScope','pubCoverPassthrough'];
+      const dirtyFields=['pubManuscript','pubReferences','pubPaperbackCoverPdf','pubHardcoverCoverPdf','pubCoverUpload','pubAplusUpload','pubPlateUpload','pubAplusCopy','pubStoryDescription','pubStoryKeywords','pubPlacementMap','pubPageCount','pubInteriorType','pubPlateTarget','pubHcWidth','pubHcHeight','pubEditionLayout','pubEditionScope','pubCoverPassthrough','pubCoverOrigin','pubCoverCreator','pubCoverLicence','pubCoverSource'];
+      for(const id of ['pubCoverOrigin','pubCoverCreator','pubCoverLicence','pubCoverSource','pubCoverPassthrough'])document.getElementById(id).addEventListener(id==='pubCoverOrigin'||id==='pubCoverPassthrough'?'change':'input',()=>pubShowCoverCredit());
       const changeDirtyIds=new Set(['pubPageCount','pubPlateTarget','pubHcWidth','pubHcHeight']);
       for(const id of dirtyFields){
         const node=document.getElementById(id);
@@ -3700,7 +4124,11 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       try {
         for(const file of files){
           if(/\.json$/i.test(file.name)||file.type==='application/json'){if(found.spec)throw new R.RestoreError('Choose only one .JSON Spec file.');found.spec=R.readLegacySpec(await file.text());}
-          else {if(found.pkg)throw new R.RestoreError('Choose only one Complete KDP ZIP.');found.pkg=await R.readLegacyPackage(new Uint8Array(await file.arrayBuffer()));}
+          else {
+            if(found.pkg)throw new R.RestoreError('Choose only one Complete KDP ZIP.');
+            found.pkg = await R.readLegacyPackage(new Uint8Array(await file.arrayBuffer()));
+            const bad=DampyPictures.problem(found.pkg);if(bad)throw new R.RestoreError(bad);
+          }
         }
       } catch(error){
         pubLegacyShow([['text-rose-200',(error instanceof R.RestoreError?error.message:'Could not read this file: '+error.message)+' Nothing was changed.']],false);
@@ -3752,7 +4180,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
           pubRenderPlan();
         }
         document.getElementById('pubManuscript').dispatchEvent(new Event('input',{bubbles:true}));
-        pubSetUnsaved(true);
+        pubMarkAplusDirty();
         await pubWriteDraft();
         pubLegacyPending=null;
         document.getElementById('pubLegacyActions').classList.add('hidden');
@@ -3780,7 +4208,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         state.checklist=plan.checklist;state.completedWeeks=plan.completedWeeks;
         saveState();pubRenderPlan();
         document.getElementById('pubManuscript').dispatchEvent(new Event('input',{bubbles:true}));
-        pubSetUnsaved(true);
+        pubMarkAplusDirty();
         await pubWriteDraft();
         await pubDraftStash('readwrite',null);
         document.getElementById('pubLegacyUndo').classList.add('hidden');
@@ -3829,14 +4257,144 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       overlay:['Image & Text Overlay',970,300,1,1],left:['Single Left Image',600,180,1,1],
       three:['Three Images and Text',300,300,3,3],compare:['Comparison Chart',150,300,1,5]
     };
-    function pubRenderAplus(){
-      const el=document.getElementById('pubAplusList');if(!el)return;
-      el.innerHTML=pubAplusAssets.map((a,i)=>'<div class="surface-card p-2 space-y-2 min-w-0"><img src="'+a.data+'" alt="A+ image '+(i+1)+'" class="w-full rounded-lg"/><div class="text-xs break-words">'+pubEsc(a.name)+'</div><label class="text-xs block">Layout<select class="p-1 block w-full" data-aplus="layout" data-id="'+i+'"><option value="">Choose layout</option>'+Object.entries(pubAplusSpecs).map(([k,s])=>'<option value="'+k+'">'+s[0]+'</option>').join('')+'</select></label><label class="text-xs block">Module (1–5)<input type="number" min="1" max="5" class="p-1 block w-full" data-aplus="module" data-id="'+i+'"/></label><label class="text-xs block">Descriptive alt text<input maxlength="180" class="p-1 block w-full" data-aplus="alt" data-id="'+i+'"/></label><button type="button" class="text-rose-300" data-remove-aplus="'+i+'">Remove</button></div>').join('');
-      el.querySelectorAll('[data-aplus]').forEach(node=>{
-        const a=pubAplusAssets[Number(node.dataset.id)],k=node.dataset.aplus;
-        node.value=a[k]??(k==='module'?'1':'');node.addEventListener('input',()=>{a[k]=node.value;pubMarkAplusDirty();});
+    let pubAplusDragIndex=-1;
+    function pubAnnounceAplus(message){
+      const live=document.getElementById('pubAplusAnnounce');
+      if(live)live.textContent=message;
+    }
+    function pubRenderAplusPreview(){
+      const status=document.getElementById('pubAplusOrderStatus');
+      const strip=document.getElementById('pubAplusOrderPreview');
+      const n=pubAplusAssets.length;
+      if(status){
+        status.textContent=n
+          ? n+' A+ image'+(n===1?'':'s')+' · Export order #1–#'+n+' (move cards to adjust; autosaves offline)'
+          : '0 A+ images · Export order matches #1–#N below';
+      }
+      if(!strip)return;
+      if(!n){strip.innerHTML='';strip.classList.add('hidden');return;}
+      strip.classList.remove('hidden');
+      strip.innerHTML=pubAplusAssets.map((a,i)=>{
+        const mod=String(a.module??'1')||'1';
+        return '<button type="button" class="dampy-aplus-chip" data-jump-aplus="'+i+'" data-preview-order="'+(i+1)+'" data-preview-name="'+pubEsc(a.name)+'" aria-label="Jump to position '+(i+1)+' of '+n+': '+pubEsc(a.name)+', module '+pubEsc(mod)+'"><img src="'+a.data+'" alt=""/><span class="dampy-aplus-chip-meta"><span class="dampy-aplus-chip-num">#'+(i+1)+'</span><span data-preview-mod="'+i+'">M'+pubEsc(mod)+'</span></span></button>';
+      }).join('');
+      strip.querySelectorAll('[data-jump-aplus]').forEach(btn=>{
+        btn.addEventListener('click',()=>{
+          const card=document.getElementById('aplus-card-'+btn.dataset.jumpAplus);
+          if(card){
+            if(card.scrollIntoView)card.scrollIntoView({behavior:'smooth',block:'nearest'});
+            const target=card.querySelector('[data-move-aplus-up]:not(:disabled),[data-move-aplus-down]:not(:disabled),[data-aplus="layout"]');
+            if(target)target.focus();
+          }
+        });
       });
-      el.querySelectorAll('[data-remove-aplus]').forEach(b=>b.addEventListener('click',()=>{pubAplusAssets.splice(Number(b.dataset.removeAplus),1);pubRenderAplus();pubMarkAplusDirty();}));
+    }
+    function pubMoveAplus(fromIndex,toIndex,focusDir){
+      const n=pubAplusAssets.length;
+      if(!Number.isInteger(fromIndex)||!Number.isInteger(toIndex)||fromIndex<0||fromIndex>=n||toIndex<0||toIndex>=n||fromIndex===toIndex)return false;
+      const [moved]=pubAplusAssets.splice(fromIndex,1);
+      pubAplusAssets.splice(toIndex,0,moved);
+      pubRenderAplus();
+      pubMarkAplusDirty();
+      pubAnnounceAplus('Moved '+moved.name+' to position '+(toIndex+1)+' of '+n+'.');
+      const el=document.getElementById('pubAplusList');
+      if(el){
+        const preferred=focusDir==='down'
+          ? el.querySelector('[data-move-aplus-down="'+toIndex+'"]:not(:disabled)')||el.querySelector('[data-move-aplus-up="'+toIndex+'"]:not(:disabled)')
+          : el.querySelector('[data-move-aplus-up="'+toIndex+'"]:not(:disabled)')||el.querySelector('[data-move-aplus-down="'+toIndex+'"]:not(:disabled)');
+        if(preferred)preferred.focus();
+      }
+      return true;
+    }
+    function pubRenderAplus(){
+      const el=document.getElementById('pubAplusList');
+      pubRenderAplusPreview();
+      if(!el)return;
+      const n=pubAplusAssets.length;
+      el.innerHTML=pubAplusAssets.map((a,i)=>{
+        const mod=String(a.module??'1')||'1';
+        const escName=pubEsc(a.name);
+        return '<div id="aplus-card-'+i+'" class="surface-card dampy-aplus-card p-2 space-y-2 min-w-0" data-aplus-card="'+i+'" data-aplus-order="'+(i+1)+'" data-aplus-name="'+escName+'">'
+          +'<div class="dampy-aplus-card-head">'
+          +'<span class="dampy-aplus-badge">#'+(i+1)+' of '+n+'</span>'
+          +'<span class="dampy-aplus-chip-mod" data-aplus-mod-badge="'+i+'">M'+pubEsc(mod)+'</span>'
+          +'<span class="dampy-aplus-handle" draggable="true" data-aplus-drag="'+i+'" title="Drag to reorder" aria-hidden="true">⋮⋮</span>'
+          +'</div>'
+          +'<img src="'+a.data+'" alt="A+ image '+(i+1)+' of '+n+': '+escName+'" class="w-full rounded-lg"/>'
+          +'<div class="text-xs break-words">'+escName+'</div>'
+          +'<div class="dampy-aplus-actions" role="group" aria-label="Reorder '+escName+' (position '+(i+1)+' of '+n+')">'
+          +'<button type="button" class="dampy-aplus-btn" data-move-aplus-up="'+i+'" aria-label="Move '+escName+' up from position '+(i+1)+' to '+i+'"'+(i===0?' disabled':'')+'>↑ Move up</button>'
+          +'<button type="button" class="dampy-aplus-btn" data-move-aplus-down="'+i+'" aria-label="Move '+escName+' down from position '+(i+1)+' to '+(i+2)+'"'+(i===n-1?' disabled':'')+'>↓ Move down</button>'
+          +'</div>'
+          +'<label class="text-xs block">Layout<select class="p-1 block w-full" data-aplus="layout" data-id="'+i+'"><option value="">Choose layout</option>'+Object.entries(pubAplusSpecs).map(([k,s])=>'<option value="'+k+'">'+s[0]+'</option>').join('')+'</select></label>'
+          +'<label class="text-xs block">Module (1–5)<input type="number" min="1" max="5" class="p-1 block w-full" data-aplus="module" data-id="'+i+'"/></label>'
+          +'<label class="text-xs block">Descriptive alt text<input maxlength="180" class="p-1 block w-full" data-aplus="alt" data-id="'+i+'"/></label>'
+          +'<button type="button" class="dampy-aplus-remove" data-remove-aplus="'+i+'" aria-label="Remove '+escName+' from position '+(i+1)+'">Remove</button>'
+          +'</div>';
+      }).join('');
+      el.querySelectorAll('[data-aplus]').forEach(node=>{
+        const idx=Number(node.dataset.id),a=pubAplusAssets[idx],k=node.dataset.aplus;
+        node.value=a[k]??(k==='module'?'1':'');
+        node.addEventListener('input',()=>{
+          a[k]=node.value;
+          if(k==='module'){
+            const modText='M'+(String(node.value||'1')||'1');
+            const badge=el.querySelector('[data-aplus-mod-badge="'+idx+'"]');
+            const prevBadge=document.querySelector('[data-preview-mod="'+idx+'"]');
+            if(badge)badge.textContent=modText;
+            if(prevBadge)prevBadge.textContent=modText;
+          }
+          pubMarkAplusDirty();
+        });
+      });
+      el.querySelectorAll('[data-move-aplus-up]').forEach(b=>{
+        const idx=Number(b.dataset.moveAplusUp);
+        b.addEventListener('click',()=>pubMoveAplus(idx,idx-1,'up'));
+        b.addEventListener('keydown',e=>{if(e.altKey&&e.key==='ArrowUp'){e.preventDefault();pubMoveAplus(idx,idx-1,'up');}else if(e.altKey&&e.key==='ArrowDown'){e.preventDefault();pubMoveAplus(idx,idx+1,'down');}});
+      });
+      el.querySelectorAll('[data-move-aplus-down]').forEach(b=>{
+        const idx=Number(b.dataset.moveAplusDown);
+        b.addEventListener('click',()=>pubMoveAplus(idx,idx+1,'down'));
+        b.addEventListener('keydown',e=>{if(e.altKey&&e.key==='ArrowUp'){e.preventDefault();pubMoveAplus(idx,idx-1,'up');}else if(e.altKey&&e.key==='ArrowDown'){e.preventDefault();pubMoveAplus(idx,idx+1,'down');}});
+      });
+      el.querySelectorAll('[data-aplus-drag]').forEach(handle=>{
+        const idx=Number(handle.dataset.aplusDrag);
+        handle.addEventListener('dragstart',e=>{
+          pubAplusDragIndex=idx;
+          const card=handle.closest('[data-aplus-card]');
+          if(card)card.classList.add('dragging');
+          if(e.dataTransfer){e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',String(idx));}
+        });
+        handle.addEventListener('dragend',()=>{
+          pubAplusDragIndex=-1;
+          el.querySelectorAll('.dragging,.drag-over').forEach(c=>c.classList.remove('dragging','drag-over'));
+        });
+      });
+      el.querySelectorAll('[data-aplus-card]').forEach(card=>{
+        const idx=Number(card.dataset.aplusCard);
+        card.addEventListener('dragover',e=>{
+          if(pubAplusDragIndex<0||pubAplusDragIndex===idx)return;
+          e.preventDefault();
+          if(e.dataTransfer)e.dataTransfer.dropEffect='move';
+          card.classList.add('drag-over');
+        });
+        card.addEventListener('dragleave',()=>card.classList.remove('drag-over'));
+        card.addEventListener('drop',e=>{
+          e.preventDefault();
+          card.classList.remove('drag-over');
+          const raw=e.dataTransfer?e.dataTransfer.getData('text/plain'):'';
+          const from=raw!==''?Number(raw):pubAplusDragIndex;
+          pubAplusDragIndex=-1;
+          pubMoveAplus(from,idx,'up');
+        });
+      });
+      el.querySelectorAll('[data-remove-aplus]').forEach(b=>b.addEventListener('click',()=>{
+        const idx=Number(b.dataset.removeAplus);
+        const removed=pubAplusAssets.splice(idx,1)[0];
+        pubRenderAplus();
+        pubMarkAplusDirty();
+        if(removed)pubAnnounceAplus('Removed '+removed.name+'. '+pubAplusAssets.length+' A+ image'+(pubAplusAssets.length===1?'':'s')+' remaining.');
+      }));
     }
     async function pubPrepareAplus(copy){
       if(pubPendingDraftImages)throw Error('Wait for cover and A+ images to finish loading, then export again.');
@@ -3864,7 +4422,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
           if(jpg&&jpg.size<2000000)break;
         }
         if(!jpg||jpg.size>=2000000)throw Error('A+ image must be under 2 MB: '+a.name);
-        out.push({file:'Module_'+module+'_Image_'+(i+1)+'.jpg',layout:spec[0],module,alt,width,height,bytes:jpg.size,data:new Uint8Array(await jpg.arrayBuffer())});
+        out.push({order:i+1,sourceName:a.name,file:'Module_'+module+'_Image_'+(i+1)+'.jpg',layout:spec[0],module,alt,width,height,bytes:jpg.size,data:new Uint8Array(await jpg.arrayBuffer())});
       }
       for(const [module,g] of groups){const spec=pubAplusSpecs[g.layout];if(g.n<spec[3]||g.n>spec[4])throw Error('Incorrect image count for A+ module '+module+' ('+spec[0]+').');}
       return out;
@@ -4174,6 +4732,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
           'Validate ALL included print editions in Amazon Print Previewer with the approved template and this exact page count.',
           '04_A_PLUS: use the module images, copy and alt-text upload guide for the correct ASIN.',
           '05_METADATA: title-specific fields, bibliography and image credits.',
+          ...(review.kindle?.hybrid ? ['07_KINDLE_CREATE holds the editable DOCX and result.json. Keep project backups private. Check images and reflow in Kindle Create.'] : []),
           '07_LAUNCH: revenue audit, scorecard, launch guidance and market assumptions.',
           '08_WIDE_EBOOK: EPUB reuse and store-specific release checklist; honor any active KDP Select term.',
           '06_EDITORIAL_SOURCE: keep the editable manuscript and chapter sources; do not upload them as finished print files.',
@@ -4184,7 +4743,7 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         ].join('\n')},
         {name:'04_A_PLUS/Module_Upload_Guide.txt',data:[
           'A+ Content | '+meta.title,'Use only the intended title’s ASIN. Recheck module presentation in Amazon on desktop and mobile.',
-          '',...aplusFiles.map(x=>'Module '+x.module+' · '+x.layout+' · '+x.file+' · '+x.width+' × '+x.height+' px\nAlt text: '+x.alt),
+          '',...aplusFiles.map((x,idx)=>'#'+(x.order||(idx+1))+' · Module '+x.module+' · '+x.layout+' · '+x.file+' · '+x.width+' × '+x.height+' px'+(x.sourceName?' ('+x.sourceName+')':'')+'\nAlt text: '+x.alt),
           '', 'Copy for the selected A+ layout:',p.aplus
         ].join('\n')},
         {name:'05_METADATA/KDP_Fields_Copy_Paste.txt',data:[
@@ -4358,16 +4917,27 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
       return {schema:'DAMPY_STORY_REVIEW_V1',title:meta.title,author:meta.author,status:review.status,amazonSubmitted:false,sharedPlateCount:photoCount,chapterCount,entries};
     }
 
+    // The cover picture's credit as typed in. An older book without one shows as missing.
+    function pubCoverCredit(){
+      const v=id=>document.getElementById(id).value;
+      return DampyPictures.coverCredit({cover:pubCoverDataUrl,origin:v('pubCoverOrigin'),creator:v('pubCoverCreator'),licence:v('pubCoverLicence'),source:v('pubCoverSource'),finished:document.getElementById('pubCoverPassthrough').checked});
+    }
+    function pubShowCoverCredit(note=''){
+      const c=pubCoverCredit(),el=document.getElementById('pubCoverCreditStatus');
+      el.textContent=[note,c.ok?'Printed with the sources: '+c.line:c.needed?'Missing for the cover picture: '+c.missing.join(', ')+'.':'',...c.hints].filter(Boolean).join(' ');
+      return c;
+    }
     function pubShowInputChecklist(){
       const p=pubReadInputs(), el=id=>document.getElementById(id);
       const words=p.manuscript ? p.manuscript.split(/\s+/u).length : 0;
       const target=Math.max(1,Math.min(200,p.plateTarget||60));
       const coverage=pubSourceCoverage(p.manuscript,p.references);
-      const needHc=(p.editionScope||'both_pb_hc')!=='paperback_only';
+      const needHc=(p.editionScope||'both_pb_hc')!=='paperback_only', credit=pubShowCoverCredit();
       const rows=[
         ['Manuscript ('+words+' words entered)', words>0],
         [coverage.label, coverage.ok],
         ['Kindle artwork', Boolean(pubCoverDataUrl)],
+        ...(credit.needed?[['Cover picture credit'+(credit.ok?'':' ('+credit.missing.join(', ')+')'), credit.ok]]:[]),
         ['Illustrations ('+pubPlateAssets.length+' loaded; target '+target+')', pubPlateAssets.length>=target],
         ['Paperback PDF wrap', Boolean(el('pubPaperbackCoverPdf').files.length)],
         ...(needHc?[['Hardcover PDF wrap', Boolean(el('pubHardcoverCoverPdf').files.length)]]:[]),
@@ -4393,6 +4963,10 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         if(!pb||(includeHc&&!hc))throw Error(includeHc?'Import both finished paperback and hardcover PDF wraps.':'Import the finished paperback PDF wrap.');
         if(!document.getElementById('pubWrapReviewed').checked)throw Error(includeHc?'Confirm you used both official KDP templates for this exact page count.':'Confirm you used the official KDP paperback template for this exact page count.');
         if(!p.aplus.trim()||!pubAplusAssets.length||!document.getElementById('pubAplusReviewed').checked)throw Error('Add A+ copy and images, then confirm module dimensions and alt text.');
+        const hybrid=document.getElementById('kitEnabled'), picked=document.getElementById('kitFiles');
+        const selection=Array.from(picked.files);
+        const kit=hybrid.checked ? await hybridKit(selection) : null;
+        if(kit && p.manuscript!==kitInputs().manuscript)throw Error('The manuscript changed. Assemble the review again.');
         const selectIntent=document.getElementById('pubSelectIntent').checked;
         if(selectIntent&&!document.getElementById('pubSelectReviewed').checked)throw Error('Review current KDP Select eligibility and exclusivity before marking intent.');
         report('Step 1 of 5: Checking manuscript inputs and A+ artwork…');
@@ -4413,21 +4987,30 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         pubRequireKindleCoverResolution(art.naturalWidth,art.naturalHeight);
         const cover=pubCanvasJpeg(pubDrawCover(1600,2560,art,true,Boolean(p.coverPassthrough)));
         report('Step 4 of 5: Building the Kindle EPUB and assembling the review files…');
-        const epub=await pubBuildEpub(p.manuscript,cover,kindlePlates,p.references,true,ready.placementMap);
+        const epub=await pubBuildEpub(p.manuscript,cover,kindlePlates,p.references,true,ready.placementMap,p.coverCredit);
         const review={status:'FILES_ASSEMBLED_MANUAL_KDP_REVIEW_REQUIRED',print:{trim:'6x9',bleed:false,pdfPages:out.pageCount,coverPlanningPages:pages,fontsEmbedded:true,plates:out.platesUsed,editionLayout:out.editionLayout||'standard',editionScope:includeHc?'both_pb_hc':'paperback_only',hardcoverEligible:pages>=75&&pages<=550},kindle:{reflowable:true,plates:kindlePlates.length,kdpSelect:selectIntent?'OWNER_TERMS_REVIEWED_ENROLLMENT_PENDING':'NOT_REQUESTED'},coverChecks:{singlePageAndDimensions:true,hingesArtworkBarcodeNotVerified:true},manualChecks:['Validate THIS title’s EPUB in W3C EPUBCheck and Kindle Previewer.',includeHc?'Validate BOTH print editions in Amazon Print Previewer.':'Validate the paperback edition in Amazon Print Previewer.','Verify illustration rights, AI disclosures and A+ module image fit.'],amazonSubmitted:false};
         meta.plateProvenance=document.getElementById('pubPlateProvenance').value;
+        const cc=pubCoverCredit();
+        meta.coverCredit={status:cc.status,missing:cc.missing,origin:cc.origin,creator:cc.creator,licence:cc.licence,licenceUrl:cc.licenceUrl,source:cc.source,credit:cc.credit};
+        if(kit)review.kindle.hybrid={manuscriptSha256:kit.result.manuscriptSha256,disclosure:kit.result.disclosure,result:'07_KINDLE_CREATE/result.json',kdpReady:false};
+        review.coverCredit=cc.status;
+        if(!cc.ok)review.manualChecks.push('The cover picture’s credit is missing: '+cc.missing.join(', ')+'. Add it before you publish.');
         const files=[{name:'01_KINDLE/Book.epub',data:new Uint8Array(await epub.arrayBuffer())},{name:'01_KINDLE/Front_Cover.jpg',data:cover},{name:'02_PAPERBACK/Interior_6x9_No_Bleed.pdf',data:out.bytes},{name:'02_PAPERBACK/Cover_Full_Wrap.pdf',data:paperback},...(includeHc?[{name:'03_HARDCOVER/Interior_6x9_No_Bleed.pdf',data:out.bytes},{name:'03_HARDCOVER/Cover_Full_Wrap.pdf',data:hardcover}]:[]),{name:'04_A_PLUS/Copy.txt',data:p.aplus},{name:'05_METADATA/Book_Metadata.json',data:JSON.stringify(meta,null,2)},{name:'PACKAGE_REVIEW.json',data:JSON.stringify(review,null,2)}];
         files.push({name:'05_METADATA/KDP_Description.html',data:meta.descriptionHtml});
         files.push({name:'05_METADATA/Bibliography.json',data:JSON.stringify(pubParseSources(p.references,pubSplitChapters(p.manuscript),true).all,null,2)});
-        files.push({name:'05_METADATA/Illustration_Credits.json',data:JSON.stringify(ready.plates.map(({caption,origin,credit,name})=>({caption,origin,credit,name})),null,2)});
+        files.push({name:'05_METADATA/Illustration_Credits.json',data:JSON.stringify([...ready.plates.map(({caption,origin,credit,name})=>({caption,origin,credit,name})),...(cc.ok?[{caption:'Front cover',origin:cc.origin,credit:cc.credit,name:'01_KINDLE/Front_Cover.jpg'}]:[])],null,2)});
         report('Step 5 of 5: Checking file hashes and packaging the ZIP…');
+        if(kit)files.push(...kit.files);
         const bundleIndex=await pubStoryIndex(p,meta,ready,review,aplusFiles,files);
+        if(kit)await kit.recheck();
+        if(Boolean(kit)!==hybrid.checked || picked.files.length!==selection.length || selection.some((f,i)=>f!==picked.files[i]))
+          throw Error('The optional handoff changed. Assemble the review again.');
         files.push({name:'00_START_HERE/FILE_MANIFEST.json',data:JSON.stringify(bundleIndex,null,2)});
         const zip=createZipBlob(files);
         if(zip.size>125*1024*1024)throw Error('This review ZIP exceeds the mobile export limit. Export editions separately or optimize the assets.');
         const slug=ready.title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||'dampy-book';
         pubSetUnsaved(false);
-        report('Review ZIP assembled. Choose where to save it. Complete Kindle Previewer and KDP Print Previewer checks manually. This app has not uploaded or published anything.');
+        report((cc.ok?'':'The cover picture’s credit is missing: '+cc.missing.join(', ')+'. ')+'Review ZIP assembled. Choose where to save it. Complete Kindle Previewer and KDP Print Previewer checks manually. This app has not uploaded or published anything.');
         saveBlob(zip,slug+'-kdp-review.zip',()=>showToast('KDP review package assembled.'));
       }catch(err){status.textContent='Could not assemble review ZIP: '+err.message;}
       finally{btn.disabled=false;}
@@ -4453,10 +5036,11 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         const plates=pubSelectEpubPlates(p);
         const chapterCount=pubSplitChapters(p.manuscript).length;
         const map=p.placementMapRaw&&plates.length?pubParsePlacementMap(p.placementMapRaw,plates.length,chapterCount):null;
-        const epub=await pubBuildEpub(p.manuscript,cover,plates,p.references,false,map);
+        const epub=await pubBuildEpub(p.manuscript,cover,plates,p.references,false,map,p.coverCredit);
         const slug=(state.pkg.title||'dampy-book').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||'dampy-book';
         saveBlob(new Blob([epub],{type:'application/epub+zip'}),slug+'.epub',()=>showToast('Kindle EPUB exported.'));
-        status.textContent='Kindle EPUB generated. Review the actual book in Kindle Previewer before KDP upload.';
+        const credit=pubCoverCredit();
+        status.textContent=(credit.status==='missing'?'The cover picture’s credit is missing: '+credit.missing.join(', ')+'. ':'')+'Kindle EPUB generated. Review the actual book in Kindle Previewer before KDP upload.';
       }catch(err){status.textContent='Could not export Kindle EPUB: '+err.message;}
       finally{btn.disabled=false;}
     }
@@ -4479,11 +5063,11 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
         const hcCanvas=pubDrawPaperbackWrap(Math.round(p.hcW*300),Math.round(p.hcH*300),bg,p);
         const hcJpg=pubCanvasJpeg(hcCanvas);
         const kindlePlates=pubSelectEpubPlates(p);
-        const epub=await pubBuildEpub(p.manuscript,frontJpg,kindlePlates,p.references);
+        const epub=await pubBuildEpub(p.manuscript,frontJpg,kindlePlates,p.references,false,null,p.coverCredit);
         const interiorProof=await pubBuildInteriorProof(p);
         const aplusFiles=pubAplusAssets.map((a,i)=>({name:'A_PLUS_CONTENT/Module_'+String(i+1).padStart(2,'0')+'_'+a.name.replace(/[^a-zA-Z0-9._-]/g,'_'),data:dataUriToBytes(a.data)}));
         const platePlan=['DAMPY DOCUMENTARY PLATE PRODUCTION MANIFEST','Target: '+p.plateTarget+' documentary image plates','Imported assets: '+pubPlateAssets.length,'Print proof target: at least 300 effective PPI at the actual placed size; file DPI tags are not used.','Default profile: 6 x 9 inch trim; Premium Color.','Create original, rights-cleared images; do not label reconstructions as authentic photographs.','',...Array.from({length:p.plateTarget},(_,i)=>{const a=interiorProof.selectedPlates[i];return String(i+1).padStart(3,'0')+' | Chapter '+(Math.floor(i/Math.max(1,Math.ceil(p.plateTarget/20)))+1)+' | '+(a?'Asset: '+a.name+' ('+a.width+'×'+a.height+') | Status: IMPORTED':'Image brief: requires a chapter-specific visual brief | Status: NOT IMPORTED');})].join('\n');
-        const plateRegister='Filename,Width_px,Height_px,Media_Type,Source_or_Licence,Notes\n'+pubPlateAssets.map(a=>[a.name,a.width,a.height,a.type,'',''].map(v=>'"'+String(v||'').replace(/"/g,'""')+'"').join(',')).join('\n')+'\n\nRights statement: '+(document.getElementById('pubPlateProvenance').value||'NOT PROVIDED — verify rights and attribution before publication.');
+        const plateRegister='Filename,Width_px,Height_px,Media_Type,Source_or_Licence,Notes\n'+pubPlateAssets.map(a=>[a.name,a.width,a.height,a.type,a.credit,''].map(v=>'"'+String(v||'').replace(/"/g,'""')+'"').join(',')).join('\n')+'\n\nCover picture: '+(cover=>cover.ok?cover.line:cover.needed?'CREDIT MISSING — '+cover.missing.join(', '):'none imported')(pubCoverCredit())+'\nRights statement: '+(document.getElementById('pubPlateProvenance').value||'NOT PROVIDED — verify rights and attribution before publication.');
         const coverDimReport=['DAMPY KDP COVER DIMENSION WORKSHEET','Profile: '+p.trimW+' x '+p.trimH+' inches | '+p.pages+' pages | '+p.interior+' color','Paperback spine formula: page count x '+({premium:'0.002347',standard:'0.002252',white:'0.002252',cream:'0.0025'}[p.interior]||'0.002347')+' inches','Paperback spine width: '+pbSpine.toFixed(6)+' inches','Paperback full cover width: 0.125 + '+p.trimW+' + '+pbSpine.toFixed(6)+' + '+p.trimW+' + 0.125 = '+pbW.toFixed(6)+' inches','Paperback full cover height: 0.125 + '+p.trimH+' + 0.125 = '+pbH.toFixed(3)+' inches','Paperback cover bleed: 0.125 inches on all outside edges','Spine text eligibility: '+(p.pages>79?'Eligible by page count (>79 pages); preserve 0.0625 inch safety on both sides of spine.':'Do not include spine text at this page count.'),'','Hardcover full cover dimensions entered from KDP calculator: '+p.hcW.toFixed(3)+' x '+p.hcH.toFixed(3)+' inches','Hardcover panel/hinge/wrap geometry: NOT VALIDATED — use the exact official KDP template as a guide layer.','KDP official calculator: https://kdp.amazon.com/cover-templates/','Do not treat this worksheet as template approval. Check the final cover in KDP Print Previewer.'].join('\n');
         const aplusPlan='DAMPY A+ CONTENT MODULE PLAN\n\n'+(p.aplus||'Add your module copy in the app.')+'\n\nUpload the included module images in Amazon KDP > Marketing > A+ Content Manager. Build each module using Amazon’s available layouts, preview desktop/mobile, then submit for review. This package does not submit content automatically.';
         const files=[

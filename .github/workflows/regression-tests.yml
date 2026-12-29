@@ -40,11 +40,155 @@ jobs:
         run: |
           git show "$BASELINE:index.html" > "$RUNNER_TEMP/baseline-index.html"
           node web-regressions.cjs "$RUNNER_TEMP/baseline-index.html" --expect-fail=D1,D2,V2
+      - name: Lab tab and workspace backup (asks first, damaged files change nothing, A+ order, Undo)
+        working-directory: .github/regression
+        run: node lab-backup.cjs ../../index.html
       - name: Restore from DAMPY 1.1.0 (files made by the 1.1.0 page at 0eb0b74)
         working-directory: .github/regression
         run: |
           git show 0eb0b7464fa3767a775a66e102b50fd5e033a7c6:index.html > "$RUNNER_TEMP/v1.1.0-index.html"
           node legacy-restore.cjs "$RUNNER_TEMP/v1.1.0-index.html" ../../index.html
+
+  publishing-core:
+    name: Royalties, KDP Select and research (missing stays missing, lock, quota)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install the test tools (pinned by lockfile)
+        working-directory: .github/regression
+        run: npm ci --no-audit --no-fund
+      - name: Run on this commit (every test must pass)
+        working-directory: .github/regression
+        run: node publishing-core.cjs
+      - name: Break the code one place at a time (every break must be caught)
+        working-directory: .github/regression
+        run: node publishing-core.cjs --prove
+      - name: India Kindle Store and KU transition (Feb 2027 cutoff)
+        working-directory: .github/regression
+        run: node india-transition-tests.cjs ../..
+      - name: Service worker offline shell v9-emerald-hybrid (mock environment)
+        working-directory: .github/regression
+        run: node test-sw.cjs ../../sw.js
+      - name: Hybrid Kindle Create handoff (DOCX, V2 receipt, source digest, guards)
+        run: node .github/regression/hybrid.cjs
+
+  hybrid-browser:
+    name: Hybrid export offline PWA and bridge (Chromium, zero artifacts)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Playwright Chromium without touching lockfiles
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Run offline Hybrid browser, DOCX kit, story ZIP and bridge simulation
+        run: |
+          set -Eeuo pipefail
+          tmp_out="$(mktemp -d)"
+          python3 -m http.server 8080 --bind 127.0.0.1 > "$tmp_out/http.log" 2>&1 &
+          srv=$!
+          trap 'kill "$srv" 2>/dev/null || true; rm -rf "$tmp_out"' EXIT
+          for _ in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8080/ >/dev/null && break
+            sleep 1
+          done
+          (cd "$tmp_out" && NODE_PATH="${GITHUB_WORKSPACE}/node_modules" TEST_ORIGIN="http://127.0.0.1:8080" node "${GITHUB_WORKSPACE}/.github/regression/hybrid-browser.cjs")
+          python3 - "$tmp_out" <<'PY'
+          import hashlib, json, sys, xml.etree.ElementTree as ET
+          from io import BytesIO
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          out = Path(sys.argv[1])
+          kit = out / "synthetic-docx.zip"
+          story = out / "synthetic-story.zip"
+          bridge = out / "bridge-story.zip"
+          for p in (kit, story, bridge):
+              assert p.is_file() and p.stat().st_size > 0, f"Missing {p}"
+
+          def verify_story(path):
+              with ZipFile(path) as z:
+                  assert z.testzip() is None, f"CRC error in {path}"
+                  names = z.namelist()
+                  assert len(names) == len(set(names)), f"Duplicate entry in {path}"
+                  manifest_name = "00_START_HERE/FILE_MANIFEST.json"
+                  m = json.loads(z.read(manifest_name))
+                  assert {e["path"] for e in m["entries"]} == set(names) - {manifest_name}
+                  hashes = {}
+                  for e in m["entries"]:
+                      raw = z.read(e["path"])
+                      h = hashlib.sha256(raw).hexdigest()
+                      assert len(raw) == e["bytes"] and h == e["sha256"], f"Bad digest: {e['path']}"
+                      hashes[e["path"]] = h
+                  assert not any(n.lower().endswith((".kpf", ".kcb")) for n in names)
+                  return hashes, z.read("07_KINDLE_CREATE/Manuscript.docx"), json.loads(z.read("07_KINDLE_CREATE/result.json"))
+
+          with ZipFile(kit) as kz:
+              assert kz.testzip() is None
+              assert set(kz.namelist()) == {
+                  "07_KINDLE_CREATE/Manuscript.docx",
+                  "07_KINDLE_CREATE/result.json",
+                  "07_KINDLE_CREATE/Desktop-return.html",
+                  "07_KINDLE_CREATE/Read-me.txt",
+              }
+              kit_doc = kz.read("07_KINDLE_CREATE/Manuscript.docx")
+              kit_res = json.loads(kz.read("07_KINDLE_CREATE/result.json"))
+
+          h_story, story_doc, story_res = verify_story(story)
+          h_bridge, bridge_doc, bridge_res = verify_story(bridge)
+          assert set(h_story.keys()) == set(h_bridge.keys()), "Bridge story ZIP entry set differs from browser story ZIP"
+          differing = sorted(k for k in h_story if h_story[k] != h_bridge[k])
+          print(f"Manifest entries differing only between timed runs: {differing}")
+          assert hashlib.sha256(kit_doc).digest() == hashlib.sha256(story_doc).digest() == hashlib.sha256(bridge_doc).digest()
+          for res in (kit_res, story_res, bridge_res):
+              assert res["version"] == 2 and res["kdpReady"] is False
+              assert res["files"][0]["role"] == "other"
+              assert res["files"][0]["bytes"] == len(kit_doc)
+              assert res["files"][0]["sha256"] == hashlib.sha256(kit_doc).hexdigest()
+              assert res["sourceSHA256"] == kit_res["sourceSHA256"]
+              assert res["manuscriptSha256"] == kit_res["manuscriptSha256"]
+              assert res["disclosure"]["aiGeneratedText"] == "yes"
+          with ZipFile(BytesIO(kit_doc)) as docx:
+              assert docx.testzip() is None
+              for part in ("[Content_Types].xml", "_rels/.rels", "word/_rels/document.xml.rels", "word/styles.xml", "word/document.xml"):
+                  ET.fromstring(docx.read(part))
+              body_xml = docx.read("word/document.xml").decode("utf-8")
+              assert "Bells of the Invented Lake" in body_xml and "Chapter references" in body_xml
+          print(f"PASS: Hybrid browser verified {len(h_story)}/{len(h_story)} manifest entries across browser and bridge ZIPs; DOCX SHA-256={hashlib.sha256(kit_doc).hexdigest()}")
+          PY
+
+
+  free-sources:
+    name: Free research sources still answer a browser (information only)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Check the answer and the cross-site permission of each source
+        run: |
+          check() {
+            curl -sS -m 20 -o body.json -D head.txt -H 'Origin: https://example.com' "$2"
+            grep -qi '^access-control-allow-origin: *\*' head.txt && jq -e "$3" body.json > /dev/null && echo "PASS: $1" || { echo "FAIL: $1"; head -c 300 body.json; return 1; }
+          }
+          from="$(date -u -d "$(date -u +%Y-%m-15) -3 months" +%Y%m01)"; to="$(date -u -d "$(date -u +%Y-%m-15) -1 month" +%Y%m28)"; bad=0
+          check Wikipedia 'https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&origin=*&generator=search&gsrsearch=ferry&gsrlimit=2&prop=langlinks%7Cpageprops&ppprop=disambiguation&lllimit=max' '.query.pages[0].title' || bad=1
+          check 'Wikimedia page views' "https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia/all-access/user/Ferry/monthly/$from/$to" '.items | length == 3' || bad=1
+          check 'Wikipedia references' 'https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&origin=*&prop=extlinks&titles=Dholavira&ellimit=max' '.query.pages[0].extlinks | length > 5' || bad=1
+          check 'Wikipedia citation service' 'https://en.wikipedia.org/api/rest_v1/data/citation/mediawiki/10.1002%2Fjqs.3178' '.[0].DOI == "10.1002/jqs.3178" and (.[0].title | length > 10)' || bad=1
+          check 'Open Library' 'https://openlibrary.org/search.json?q=ferry&limit=2&fields=key,title,want_to_read_count' '.numFound > 0' || bad=1
+          exit $bad
 
   page-styles:
     name: Page styles (prebuilt Tailwind CSS)

@@ -129,7 +129,7 @@ function type(w, el, value) { el.value = value; el.dispatchEvent(new w.Event('in
 async function blobBytes(w, blob) { return Buffer.from(await blob.arrayBuffer()); }
 
 // Runs the 1.1.0 page and captures what its two export buttons write.
-async function makeLegacyExports(base) {
+async function makeLegacyExports(base, route = PNG) {
   const dev = device(base, legacyPage);
   const { w, d, close } = await dev.open();
   const out = {};
@@ -142,7 +142,7 @@ async function makeLegacyExports(base) {
   type(w, d.getElementById('pubHcWidth'), '13.250');
   type(w, d.getElementById('pubHcHeight'), '10.125');
   w.eval('pubAplusAssets=' + JSON.stringify([
-    { name: 'ferry route.png', data: dataUrl('image/png', PNG) },
+    { name: 'ferry route.png', data: dataUrl('image/png', route) },
     { name: 'salt-map.jpg', data: dataUrl('image/jpeg', JPEG) },
     { name: 'spinner.gif', data: dataUrl('image/gif', GIF) }
   ]) + ';');
@@ -173,7 +173,7 @@ const state = (w) => JSON.parse(w.eval('JSON.stringify({pkg:state.pkg,sources:st
 
 const tests = [];
 const test = (name, fn) => tests.push({ name, fn });
-let legacy;
+let legacy, legacyBase;
 
 test('1.1.0 exports restore in full: manuscript, A+ copy and images, target, hardcover size, plan', async (base) => {
   const dev = device(base, pageFile);
@@ -201,6 +201,31 @@ test('1.1.0 exports restore in full: manuscript, A+ copy and images, target, har
   if (s.d.getElementById('pubManuscript').value !== MANUSCRIPT || !draft || draft.manuscript !== MANUSCRIPT || draft.aplusAssets.length !== 2) throw Error('restore was not saved on the device: editor=' + JSON.stringify(s.d.getElementById('pubManuscript').value.slice(0, 40)) + ' draft=' + JSON.stringify(draft && {m: String(draft.manuscript).slice(0, 40), a: (draft.aplusAssets || []).length}) + ' errors=' + s.errors.join(' / ') + ' warn=' + s.d.getElementById('pubDraftWarning').textContent + ' blob=' + (draft && draft.aplusAssets[0] && Object.prototype.toString.call(draft.aplusAssets[0].blob)));
   if (state(s.w).pkg.title !== PLAN.title) throw Error('restored plan was not saved on the device');
   s.close();
+});
+
+test('legacy restore refuses a valid PNG over 64 MP before offering any replacement', async (base) => {
+  // A solid, one-bit 8001 by 8000 PNG. Only its packed rows and header are needed.
+  const chunk = (kind, bytes) => {
+    const out = Buffer.alloc(bytes.length + 12);
+    out.writeUInt32BE(bytes.length);
+    out.write(kind, 4); bytes.copy(out, 8);
+    out.writeUInt32BE(s.w.DampyLegacyRestore.crc32(out.subarray(4, -4)), out.length - 4);
+    return out;
+  };
+  const dev = device(base, pageFile);
+  const s = await dev.open();
+  try {
+    const ihdr = Buffer.alloc(13);
+    ihdr.writeUInt32BE(8001); ihdr.writeUInt32BE(8000, 4); ihdr[8] = 1;
+    const large = Buffer.concat([PNG.subarray(0,8), chunk('IHDR', ihdr),
+      chunk('IDAT', zlib.deflateSync(Buffer.alloc(8000 * (1 + Math.ceil(8001 / 8))))), chunk('IEND', Buffer.alloc(0))]);
+    const exported = await makeLegacyExports(legacyBase, large);
+    const before = JSON.stringify(state(s.w));
+    const text = await choose(s.w, s.d, [[exported.zipName, exported.zip, 'application/zip']]);
+    if (!/Nothing was changed/.test(text) || !/pixel|dimension|megapixel/i.test(text) ||
+        !s.d.getElementById('pubLegacyActions').classList.contains('hidden')) throw Error('Oversized legacy file reached preview: ' + text.slice(0,90));
+    if (JSON.stringify(state(s.w)) !== before || await dev.readDraft()) throw Error('Unexpected write');
+  } finally { s.close(); }
 });
 
 test('a damaged, cut-short or foreign file changes nothing', async (base) => {
@@ -285,7 +310,7 @@ test('reader handles deflate-compressed ZIPs and refuses a wrong checksum', asyn
   const server = await serve(pageFile);
   const legacyServer = await serve(legacyPage);
   const base = 'http://127.0.0.1:' + server.address().port;
-  const legacyBase = 'http://127.0.0.1:' + legacyServer.address().port;
+  legacyBase = 'http://127.0.0.1:' + legacyServer.address().port;
   let failed = 0;
   try {
     legacy = await makeLegacyExports(legacyBase);

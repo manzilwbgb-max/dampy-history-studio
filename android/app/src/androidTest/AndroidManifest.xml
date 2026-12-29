@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Invented pictures for the picker tests. Part of the test APK only. -->
+        <provider
+            android:name="com.dampy.history.TestPictures"
+            android:authorities="com.dampy.history.test.pictures"
+            android:exported="true" />
+    </application>
+</manifest>

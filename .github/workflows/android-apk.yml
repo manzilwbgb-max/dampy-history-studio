@@ -216,13 +216,16 @@ jobs:
           expected="$(keytool -exportcert -keystore "$DAMPY_RELEASE_KEYSTORE" \
             -storepass:env DAMPY_RELEASE_STORE_PASSWORD -alias "$DAMPY_RELEASE_KEY_ALIAS" | sha256sum | cut -d' ' -f1)"
           # One build of main serves both checks: the release APK for the signed install/launch check,
-          # the debug APK for the draft-survives-update check (UPGRADE_DATA_BASE_APK).
-          (cd "$upgrade_dir/android" && ./gradlew --no-daemon assembleRelease assembleDebug)
+          # the debug APK for the draft-survives-update check (UPGRADE_DATA_BASE_APK), and a test APK
+          # built without work-runtime so kotlin-stdlib stays bundled when instrumenting older APKs.
+          cp .github/android-legacy-test/LegacyFixtureTest.java "$upgrade_dir/android/app/src/androidTest/java/com/dampy/history/LegacyFixtureTest.java"
+          (cd "$upgrade_dir/android" && ./gradlew --no-daemon assembleRelease assembleDebug assembleDebugAndroidTest)
           (cd android && ./gradlew --no-daemon assembleRelease)
           cp "$upgrade_dir/android/app/build/outputs/apk/release/app-release.apk" "$RUNNER_TEMP/base-main-v4.apk"
           # Debug build of main, signed with this runner's debug key like this branch's debug build,
           # so the instrumentation test can save a draft in it and check it after adb install -r.
           cp "$upgrade_dir/android/app/build/outputs/apk/debug/app-debug.apk" "$RUNNER_TEMP/base-main-v4-debug.apk"
+          cp "$upgrade_dir/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk" "$RUNNER_TEMP/legacy-fixtures-androidTest.apk"
           cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/target-upgrade.apk"
           bash .github/scripts/verify-android-signer.sh "$RUNNER_TEMP/base-main-v4.apk" "$expected"
           bash .github/scripts/verify-android-signer.sh "$RUNNER_TEMP/target-upgrade.apk" "$expected"
@@ -276,6 +279,7 @@ jobs:
           UPGRADE_TARGET_APK: ${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.run_upgrade_test)) && format('{0}/target-upgrade.apk', runner.temp) || '' }}
           UPGRADE_DATA_BASE_APK: ${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.run_upgrade_test)) && format('{0}/base-main-v4-debug.apk', runner.temp) || '' }}
           LEGACY_V110_APK: ${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.run_upgrade_test)) && format('{0}/dampy-v110-debug.apk', runner.temp) || '' }}
+          LEGACY_FIXTURES_TEST_APK: ${{ (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.run_upgrade_test)) && format('{0}/legacy-fixtures-androidTest.apk', runner.temp) || '' }}
           RUN_UPLOAD_PICKER_PHASE: '1'
         with:
           api-level: 34
@@ -290,7 +294,7 @@ jobs:
 
       - name: Remove temporary upgrade artifacts
         if: always()
-        run: rm -rf .upgrade-base-main .legacy-v110 "$RUNNER_TEMP/dampy-v110-debug.apk" "$RUNNER_TEMP/base-main-v4.apk" "$RUNNER_TEMP/base-main-v4-debug.apk" "$RUNNER_TEMP/target-upgrade.apk" "$RUNNER_TEMP/dampy-upgrade-ci.p12" "$RUNNER_TEMP/dampy-export-qa-tools"
+        run: rm -rf .upgrade-base-main .legacy-v110 "$RUNNER_TEMP/dampy-v110-debug.apk" "$RUNNER_TEMP/base-main-v4.apk" "$RUNNER_TEMP/base-main-v4-debug.apk" "$RUNNER_TEMP/legacy-fixtures-androidTest.apk" "$RUNNER_TEMP/target-upgrade.apk" "$RUNNER_TEMP/dampy-upgrade-ci.p12" "$RUNNER_TEMP/dampy-export-qa-tools"
 
       - name: Print emulator QA summary (artifacts disabled)
         if: always() && !(github.event_name == 'workflow_dispatch' && github.ref_name == 'main' && inputs.publish_internal_apk)

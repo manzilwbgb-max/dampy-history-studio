@@ -1,0 +1,57 @@
+/* Royalty estimator, KDP Select tracker and research helper. Own classes only (dpub-). */
+.dpub-stack{display:grid;gap:16px;}
+.dpub-stack>*{min-width:0;}
+.dpub-card{padding:18px;display:grid;gap:12px;}
+.dpub-card h3{margin:0;font-size:18px;font-weight:800;color:#fff;overflow-wrap:anywhere;text-wrap:balance;}
+.dpub-card h4{margin:8px 0 0;font-size:14px;font-weight:750;color:#e6bc79;}
+.dpub-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;align-items:start;}
+.dpub-field{display:block;font-size:13px;color:#cdd9d7;}
+.dpub-field>span{display:block;margin-bottom:5px;}
+.dpub-field small{display:block;margin-top:5px;font-size:12px;line-height:1.45;color:#a4b3b5;}
+.dampy-main .dpub-field input,.dampy-main .dpub-field select,.dampy-main .dpub-field textarea,.dampy-main .dpub-table input{display:block;width:100%;min-height:44px;padding:10px;border:1px solid #425357;}
+.dampy-main .dpub-table input{min-width:62px;padding:10px 7px;}
+.dpub-table th[scope=row]{min-width:84px;overflow-wrap:normal;word-break:normal;}
+.dpub-field textarea{line-height:1.5;}
+.dpub-tick{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.5;color:#e8efed;}
+.dpub-tick input{width:20px;height:20px;flex:none;margin-top:1px;}
+.dpub-note{margin:0;font-size:13px;line-height:1.55;color:#a4b3b5;}
+.dpub-status{margin:0;font-size:14px;line-height:1.55;color:#e8efed;}
+.dpub-list{margin:0;padding-left:18px;list-style:disc;font-size:13px;line-height:1.6;color:#cdd9d7;}
+.dpub-list a,.dpub-note a,.dpub-store h4 a{color:#7fd5c3;text-decoration:underline;min-height:0;}
+.dpub-list li+li{margin-top:4px;}
+.dpub-k{color:#f4f1e9;font-weight:650;}
+.dpub-warn,.dpub-missing{color:#f0cb8b;}
+.dpub-problem{color:#f2a49a;}
+.dpub-actions{display:flex;flex-wrap:wrap;gap:8px;}
+.dpub-actions button{min-height:44px;padding:9px 14px;border-radius:10px;font-size:14px;}
+.dpub-actions button:disabled{opacity:.45;cursor:not-allowed;}
+.dpub-scroll{overflow-x:auto;}
+.dpub-table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;}
+.dpub-table th,.dpub-table td{padding:7px 6px;text-align:left;border-bottom:1px solid #304044;color:#e8efed;font-weight:500;}
+.dpub-table thead th{color:#a4b3b5;}
+.dpub-total th,.dpub-total td{font-weight:800;color:#e6bc79;}
+.dpub-store,.dpub-locked,.dpub-open{padding:14px;border:1px solid #35474a;border-radius:12px;background:#101b1e;display:grid;gap:8px;min-width:0;}
+.dpub-store h4{margin:0;}
+.dpub-store+.dpub-store{margin-top:10px;}
+.dpub-store details{font-size:13px;color:#a4b3b5;}
+.dpub-on{border-color:#e6bc79;}
+.dpub-locked{border-color:#6c5d42;background:#25251d;}
+.dpub-open{border-color:#3d7a5f;background:#12241d;}
+.dpub-locked p,.dpub-open p{margin:0;font-size:13px;}
+.dpub-notice{margin-bottom:16px;display:grid;gap:10px;}
+/* The weekly job, one step per row. */
+.dpub-steps{margin:0;padding:0;list-style:none;display:grid;gap:8px;counter-reset:step;}
+.dpub-step{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:10px 12px;border:1px solid #304044;border-radius:12px;background:#101b1e;font-size:14px;color:#e8efed;}
+.dpub-step b{font-weight:700;}
+.dpub-step b::before{counter-increment:step;content:counter(step) ". ";}
+.dpub-step .dpub-note{grid-column:1/-1;overflow-wrap:anywhere;}
+.dpub-step button{grid-column:1/-1;justify-self:start;min-height:44px;padding:9px 14px;border-radius:10px;}
+.dpub-chip{font-size:12px;font-weight:700;color:#a4b3b5;}
+.dpub-step-done .dpub-chip{color:#7fd5c3;}
+.dpub-step-next .dpub-chip,.dpub-step-you .dpub-chip{color:#e6bc79;}
+.dpub-step[aria-current]{border-color:#e6bc79;}
+.dpub-step-wait{opacity:.75;}
+/* Stays above the phone's bottom bar until the record is saved. */
+.dpub-unsaved{position:fixed;left:12px;right:12px;bottom:132px;z-index:9998;max-width:640px;margin:0 auto;padding:12px 14px;border-radius:12px;border:1px solid #b45353;background:#4a1717;color:#fff;display:grid;gap:8px;font-size:14px;box-shadow:0 6px 24px rgba(0,0,0,.45);}
+.dpub-unsaved ul{margin:0;padding-left:18px;}
+.dpub-unsaved .dpub-actions button{background:#fff;color:#4a1717;}

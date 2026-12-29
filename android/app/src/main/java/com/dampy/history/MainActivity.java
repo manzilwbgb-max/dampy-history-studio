@@ -14,6 +14,12 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.system.StructStat;
+import android.system.OsConstants;
+import android.system.Os;
+import android.system.ErrnoException;
+import android.os.SystemClock;
+import android.os.ParcelFileDescriptor;
 import android.util.Base64;
 import android.util.Log;
 import android.view.View;
@@ -65,13 +71,16 @@ public class MainActivity extends Activity {
 
     static final String APP_HOST = "appassets.androidplatform.net";
     static final String START_URL = "https://" + APP_HOST + "/index.html";
+    static final String EXTRA_OPEN_TAB = "dampy_open_tab";
     private static final String TAG = "DampyWeb";
     private static final int MAX_EXPORT_BYTES = 128 * 1024 * 1024;
     private static final int REQUEST_SAVE_FILE = 4201;
     private static final int REQUEST_PICK_FILES = 4202;
+    private static final int PICKED_FILE_TRIES = 40;
+    private static final long PICKED_FILE_WAIT_MS = 25;
     private static final Pattern MIME_TYPE_PATTERN =
             Pattern.compile("^[a-z0-9.+-]+/(\\*|[a-z0-9.+-]+)$");
-    private static final String DEFAULT_BACKGROUND = "#0B0F17";
+    private static final String DEFAULT_BACKGROUND = "#012820";
     private static final int STUDIO_INK = 0xff0a171b;
     private static final int STUDIO_PANEL = 0xff14282c;
     private static final int STUDIO_GOLD = 0xfff4ca82;
@@ -80,6 +89,7 @@ public class MainActivity extends Activity {
     private WebView webView;
     private StudioLibrary library;
     private boolean showingEditor;
+    private String requestedTab;
     private int screenGeneration;
     private static final String STAGED_EXPORT_PREFIX = "dampy-out-";
     private static final long STAGED_EXPORT_TTL = 24L * 60 * 60 * 1000;
@@ -104,6 +114,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        WeeklyResearchScheduler.ensureScheduled(getApplicationContext());
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             onBackInvokedCallback = BackInvokedCompat.register(this);
         }
@@ -116,8 +127,37 @@ public class MainActivity extends Activity {
                     "File selection was interrupted when Android restarted the app. Please select the file again.",
                     Toast.LENGTH_LONG).show();
         }
-        if (savedInstanceState != null && savedInstanceState.getBoolean("editor")) openEditor();
+        String intentTab = safeTabFromIntent(getIntent());
+        if (intentTab != null) {
+            requestedTab = intentTab;
+            openEditor();
+        } else if (savedInstanceState != null && savedInstanceState.getBoolean("editor")) openEditor();
         else showLibrary();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String intentTab = safeTabFromIntent(intent);
+        if (intentTab == null) return;
+        requestedTab = intentTab;
+        if (showingEditor && webView != null) {
+            webView.evaluateJavascript("typeof switchTab==='function'&&switchTab('" + intentTab + "')", null);
+            requestedTab = null;
+        } else {
+            openEditor();
+        }
+    }
+
+    private static String safeTabFromIntent(Intent intent) {
+        if (intent == null) return null;
+        String tab = intent.getStringExtra(EXTRA_OPEN_TAB);
+        if ("trends".equals(tab) || "lab".equals(tab) || "revenue".equals(tab)
+                || "weekly".equals(tab) || "production".equals(tab)) {
+            return tab;
+        }
+        return null;
     }
 
     private void showLibrary() {
@@ -126,9 +166,20 @@ public class MainActivity extends Activity {
         LinearLayout loading=new LinearLayout(this);
         loading.setOrientation(LinearLayout.VERTICAL);
         loading.setGravity(android.view.Gravity.CENTER);
-        loading.setBackgroundColor(STUDIO_INK);
-        getWindow().setStatusBarColor(STUDIO_INK);
-        getWindow().setNavigationBarColor(STUDIO_INK);
+        int emerald=getColor(R.color.dampy_brand_emerald);
+        loading.setBackgroundColor(emerald);
+        getWindow().setStatusBarColor(emerald);
+        getWindow().setNavigationBarColor(emerald);
+        // Decode a bounded display copy. The master is preserved in the resources.
+        android.graphics.BitmapFactory.Options options=new android.graphics.BitmapFactory.Options();
+        options.inSampleSize=4;
+        android.widget.ImageView logo=new android.widget.ImageView(this);
+        logo.setImageBitmap(android.graphics.BitmapFactory.decodeResource(
+                getResources(),R.drawable.dampy_brand_master,options));
+        logo.setContentDescription(getString(R.string.app_name));
+        android.util.DisplayMetrics screen=getResources().getDisplayMetrics();
+        int side=Math.min(Math.round(184*screen.density),Math.min(screen.widthPixels,screen.heightPixels)/2);
+        loading.addView(logo,side,side);
         ProgressBar spinner=new ProgressBar(this);
         spinner.setIndeterminateTintList(ColorStateList.valueOf(STUDIO_GOLD));
         loading.addView(spinner);
@@ -569,7 +620,45 @@ public class MainActivity extends Activity {
                 result = new Uri[] { data.getData() };
             }
         }
-        callback.onReceiveValue(result);
+        if (result == null || result.length == 0) {
+            callback.onReceiveValue(result);
+            return;
+        }
+        // This callback belongs to this choice, so a later picker can't get these files.
+        final Uri[] picked = result;
+        new Thread(() -> {
+            for (Uri uri : picked) waitUntilSettled(uri);
+            runOnUiThread(() -> callback.onReceiveValue(picked));
+        }, "DampyPickedFiles").start();
+    }
+
+    /**
+     * Android's photo picker makes the file behind a picked address when it is first opened. For a moment its
+     * size and change time still move. WebView notes both when it gets the address and refuses to read a file
+     * that no longer matches, so the page could not read the picture. The address is handed over once two
+     * openings in a row show the same file. If that never happens the page still gets it, and says so if the
+     * file can't be read.
+     */
+    private void waitUntilSettled(Uri uri) {
+        long lastSize = -1, lastTime = -1;
+        for (int i = 0; i < PICKED_FILE_TRIES; i++) {
+            final long size, time;
+            try (ParcelFileDescriptor file = getContentResolver().openFileDescriptor(uri, "r")) {
+                if (file == null) return;
+                StructStat stat = Os.fstat(file.getFileDescriptor());
+                if (!OsConstants.S_ISREG(stat.st_mode)) return; // A stream has no lasting size or time.
+                size = stat.st_size;
+                time = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1
+                        ? stat.st_mtim.tv_sec * 1000 + stat.st_mtim.tv_nsec / 1_000_000 : stat.st_mtime * 1000;
+            } catch (IOException | ErrnoException | RuntimeException e) {
+                return; // The page reports a file that can't be opened.
+            }
+            if (size > 0 && size == lastSize && time == lastTime) return;
+            lastSize = size;
+            lastTime = time;
+            SystemClock.sleep(PICKED_FILE_WAIT_MS);
+        }
+        Log.w(TAG, "DAMPY_PICKED_FILE_UNSETTLED");
     }
 
     private void restorePendingExport(Bundle state) {
@@ -754,21 +843,21 @@ public class MainActivity extends Activity {
     private final class AppWebViewClient extends WebViewClient {
 
         private boolean isLocal(Uri uri) {
-            return "https".equalsIgnoreCase(uri.getScheme())
-                    && APP_HOST.equalsIgnoreCase(uri.getHost())
-                    && uri.getUserInfo() == null
-                    && (uri.getPort() == -1 || uri.getPort() == 443);
+            return isLocalAppUri(uri);
         }
 
         @Override
         public void onPageFinished(WebView view, String url) {
             super.onPageFinished(view, url);
             if (webView!=view || !START_URL.equals(url)) return;
+            final String targetTab = requestedTab != null ? requestedTab : "production";
+            requestedTab = null;
             // The actual editor must be visible, not just a page title or a library fallback.
             view.evaluateJavascript(
-                    "(function(){if(typeof switchTab!=='function')return false; switchTab('production');"
-                    + "const field=document.getElementById('pubManuscript');"
-                    + "return !!(field && field.getClientRects().length && window.DampyAndroid"
+                    "(function(){if(typeof switchTab!=='function')return false; switchTab('" + targetTab + "');"
+                    + "const readyField=document.getElementById('pubManuscript');"
+                    + "const visibleOk='" + targetTab + "'==='production' ? !!(readyField && readyField.getClientRects().length) : true;"
+                    + "return !!(readyField && visibleOk && window.DampyAndroid"
                     + " && window.DampyProductionPDF && typeof pubExportReviewBundle==='function');})()",
                     result -> {
                         if (!"true".equals(result) || webView!=view) return;
@@ -813,41 +902,52 @@ public class MainActivity extends Activity {
 
         @Override
         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-            Uri uri = request.getUrl();
-            if (!isLocal(uri)) {
-                if (request.isForMainFrame()) return notFound();
-                return null; // Page CSP restricts network requests to approved catalogue hosts.
-            }
-            if (!"GET".equalsIgnoreCase(request.getMethod())) return notFound();
-            String path = uri.getPath();
-            if (path == null || path.isEmpty() || path.equals("/")) {
-                path = "/index.html";
-            }
-            if (path.contains("..")) {
-                return notFound();
-            }
-            try {
-                InputStream stream = getAssets().open("www" + path);
-                String mime = mimeTypeFor(path);
-                boolean text = mime.startsWith("text/") || mime.endsWith("json") || mime.endsWith("xml");
-                WebResourceResponse response = new WebResourceResponse(mime, text ? "utf-8" : null, stream);
-                Map<String, String> headers = new HashMap<>();
-                headers.put("Cache-Control", "no-cache");
-                headers.put("X-Content-Type-Options", "nosniff");
-                headers.put("Referrer-Policy", "no-referrer");
-                headers.put("X-Frame-Options", "DENY");
-                headers.put("Access-Control-Allow-Origin", "https://" + APP_HOST);
-                response.setResponseHeaders(headers);
-                return response;
-            } catch (IOException e) {
-                return notFound();
-            }
+            return interceptLocalAsset(MainActivity.this, request);
         }
+    }
 
-        private WebResourceResponse notFound() {
-            return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found",
-                    new HashMap<>(), new java.io.ByteArrayInputStream(new byte[0]));
+    static boolean isLocalAppUri(Uri uri) {
+        return "https".equalsIgnoreCase(uri.getScheme())
+                && APP_HOST.equalsIgnoreCase(uri.getHost())
+                && uri.getUserInfo() == null
+                && (uri.getPort() == -1 || uri.getPort() == 443);
+    }
+
+    static WebResourceResponse interceptLocalAsset(Context context, WebResourceRequest request) {
+        Uri uri = request.getUrl();
+        if (!isLocalAppUri(uri)) {
+            if (request.isForMainFrame()) return localNotFound();
+            return null; // Page CSP restricts network requests to approved catalogue hosts.
         }
+        if (!"GET".equalsIgnoreCase(request.getMethod())) return localNotFound();
+        String path = uri.getPath();
+        if (path == null || path.isEmpty() || path.equals("/")) {
+            path = "/index.html";
+        }
+        if (path.contains("..")) {
+            return localNotFound();
+        }
+        try {
+            InputStream stream = context.getAssets().open("www" + path);
+            String mime = mimeTypeFor(path);
+            boolean text = mime.startsWith("text/") || mime.endsWith("json") || mime.endsWith("xml");
+            WebResourceResponse response = new WebResourceResponse(mime, text ? "utf-8" : null, stream);
+            Map<String, String> headers = new HashMap<>();
+            headers.put("Cache-Control", "no-cache");
+            headers.put("X-Content-Type-Options", "nosniff");
+            headers.put("Referrer-Policy", "no-referrer");
+            headers.put("X-Frame-Options", "DENY");
+            headers.put("Access-Control-Allow-Origin", "https://" + APP_HOST);
+            response.setResponseHeaders(headers);
+            return response;
+        } catch (IOException e) {
+            return localNotFound();
+        }
+    }
+
+    private static WebResourceResponse localNotFound() {
+        return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found",
+                new HashMap<>(), new java.io.ByteArrayInputStream(new byte[0]));
     }
 
     static String mimeTypeFor(String path) {

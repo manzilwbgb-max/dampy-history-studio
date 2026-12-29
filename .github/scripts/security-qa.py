@@ -93,7 +93,7 @@ ns = "{http://schemas.android.com/apk/res/android}"
 app = manifest.find("application")
 assert app.get(ns + "allowBackup") == "false", "App backup enabled"
 assert app.get(ns + "usesCleartextTraffic") == "false", "Cleartext traffic not blocked"
-assert {p.get(ns + "name") for p in manifest.findall("uses-permission")} == {"android.permission.INTERNET"}, "Unexpected permissions"
+assert {p.get(ns + "name") for p in manifest.findall("uses-permission")} == {"android.permission.INTERNET", "android.permission.POST_NOTIFICATIONS"}, "Unexpected permissions"
 sdk23_perms = {p.get(ns + "name") for p in manifest.findall("uses-permission-sdk-23")}
 assert not sdk23_perms, f"Unexpected uses-permission-sdk-23: {sdk23_perms}"
 
@@ -129,7 +129,7 @@ assert directives.get("frame-src") == ["'none'"]
 assert directives.get("object-src") == ["'none'"]
 assert directives.get("base-uri") == ["'none'"]
 assert directives.get("form-action") == ["'none'"]
-assert set(directives.get("connect-src", [])) == {"'self'", "https://www.googleapis.com", "https://openlibrary.org"}
+assert set(directives.get("connect-src", [])) == {"'self'", "https://www.googleapis.com", "https://openlibrary.org", "https://en.wikipedia.org", "https://wikimedia.org"}
 assert set(directives.get("script-src", [])) == {"'self'", "'unsafe-inline'"}
 for expected in ('setAllowFileAccess(false)', 'setAllowContentAccess(false)', 'setAllowFileAccessFromFileURLs(false)', 'setAllowUniversalAccessFromFileURLs(false)', 'MIXED_CONTENT_NEVER_ALLOW', 'uri.getUserInfo() == null', 'uri.getPort() == 443', '!request.isForMainFrame()', 'MAX_EXPORT_BYTES', 'setWebContentsDebuggingEnabled(debuggable)', 'EXTRA_MIME_TYPES', 'SecurityException', 'setUnsavedEdits'):
     assert expected in java, "Missing native protection: " + expected

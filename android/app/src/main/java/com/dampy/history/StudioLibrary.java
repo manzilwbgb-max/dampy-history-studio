@@ -163,11 +163,16 @@ final class StudioLibrary {
             bar.addView(new View(app),new LinearLayout.LayoutParams(0,0,1));
             bar.addView(button("Contents",R.drawable.dampy_list,false,this::contents));
         } else {
-            TextView brand=label("Dampy Studio",18,PAPER);
+            TextView brand=label("DAMPY STUDIO",15,PAPER);
             brand.setTypeface(Typeface.DEFAULT_BOLD);
-            brand.setLetterSpacing(.035f);
-            brand.setCompoundDrawablesRelativeWithIntrinsicBounds(drawable(R.drawable.dampy_book,GOLD),null,null,null);
-            brand.setCompoundDrawablePadding(dp(9));
+            brand.setLetterSpacing(.11f);
+            // Keep the approved gold gradient. Navigation glyphs use a single tint.
+            Drawable mark=app.getDrawable(R.drawable.dampy_brand_mark);
+            if (mark != null) {
+                mark.setBounds(0,0,dp(36),dp(36));
+                brand.setCompoundDrawablesRelative(mark,null,null,null);
+                brand.setCompoundDrawablePadding(dp(9));
+            }
             weight(bar,brand);
             TextView more=button("Contents",0,false,this::contents);
             more.setTextSize(12);
@@ -323,6 +328,16 @@ final class StudioLibrary {
         intro.addView(hook);
         space(intro,22);
         intro.addView(button("Open editor",R.drawable.dampy_studio,false,app::openEditor));
+        space(intro,14);
+        LinearLayout workflowCard=stack(false);
+        workflowCard.setBackground(shape(PANEL,LINE,14));
+        inset(workflowCard,14,12);
+        section(workflowCard,"STUDIO WORKFLOW");
+        space(workflowCard,6);
+        TextView workflowSteps=label("Weekly research  →  Book plan  →  Lab & Backup  →  Production (A+ order, EPUB, 6×9 PB/HC)  →  Royalties & 90-day Select / wide.",12,SOFT);
+        workflowSteps.setLineSpacing(dp(3),1);
+        workflowCard.addView(workflowSteps);
+        intro.addView(workflowCard);
         space(intro,12);
         intro.addView(label("Keep a separate backup. Only the latest saved review ZIP stays in this library.",13,SOFT));
         nav();
@@ -363,7 +378,7 @@ final class StudioLibrary {
         JSONArray words=edition.optJSONArray("keywords");
         if(words!=null && words.length()>0)keywordList(content,words);
         space(content,18);
-        content.addView(label("Open Studio and choose Research for the catalogue and publishing plans.",15,SOFT));
+        content.addView(label("Open Studio for weekly research & writing packages, Lab & Backup, Royalties estimator, KDP Select 90-day transition, and A+ order tools.",15,SOFT));
         space(content,12);
         content.addView(button("Open editor",R.drawable.dampy_studio,true,app::openEditor));
         nav();

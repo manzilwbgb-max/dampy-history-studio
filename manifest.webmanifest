@@ -1,6 +1,6 @@
 {
   "id": "/",
-  "name": "DAMPY — Documentary Archaeology & History",
+  "name": "DAMPY Studio",
   "short_name": "DAMPY",
   "description": "Discover history book topics, organize research sources, build Kindle Direct Publishing book plans, and prepare promotional publishing materials.",
   "lang": "en",
@@ -8,8 +8,8 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#0b0f17",
-  "theme_color": "#0b0f17",
+  "background_color": "#012820",
+  "theme_color": "#012820",
   "categories": [
     "books",
     "education",
@@ -27,6 +27,12 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }
