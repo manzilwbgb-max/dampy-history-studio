@@ -322,11 +322,20 @@
   function sources(run, library){
     const t = run.topics[run.chosen]; if(!t) return [];
     const list = [{title:'Wikipedia: ' + t.title, url:t.url}, ...t.books.map(b => ({title:[b.author, b.title, b.year].filter(Boolean).join(', '), url:b.url})),
-      ...(library || []).filter(s => s.included && s.url).slice(0, 12).map(s => ({title:clip(s.title, 160), url:s.url})),
+      ...(library || []).filter(s => s.included && s.url).slice(0, 12).map(s => ({title:s.title, url:s.url, fromLibrary:true})),
       ...confirmed(t).map(l => ({title:[l.check.who, l.check.title, l.check.where, l.check.year].filter(Boolean).join(', '), url:leadUrl(l), check:l.check}))];
     // A source keeps its number for good, so an outline that cites S5 still means the same source later.
     t.ids = t.ids || {}; let next = Math.max(0, ...Object.values(t.ids));
-    const seen = new Set(), rated = list.filter(s => !seen.has(s.url) && seen.add(s.url)).map(s => ({id:'S' + (t.ids[s.url] || (t.ids[s.url] = ++next)), ...s, ...reliability(s.url)}));
+    // Loading the plan also adds a local copy of each lead. Keep the checked
+    // record for an exact duplicate without moving its ID or trusting a changed title.
+    const records = new Map(list.filter(s => s.check?.status === 'confirmed').map(s => [s.url, s]));
+    const seen = new Set(), rated = list.filter(s => !seen.has(s.url) && seen.add(s.url)).map(s => {
+      const checked = records.get(s.url);
+      // Match before display clipping. A shared 160-character prefix is insufficient.
+      const fallback = s.fromLibrary ? {title:clip(s.title, 160), url:s.url} : s;
+      const source = checked && checked.title === s.title ? checked : fallback;
+      return {id:'S' + (t.ids[s.url] || (t.ids[s.url] = ++next)), ...source, ...reliability(s.url)};
+    });
     const order = {strong:1, book:2, start:3, unrated:4, weak:5};
     return rated.sort((a, b) => (a.check ? 0 : order[a.level]) - (b.check ? 0 : order[b.level]) || Number(a.id.slice(1)) - Number(b.id.slice(1)));
   }
@@ -411,7 +420,11 @@
     let h = 0x811c9dc5; for(let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
     return (h >>> 0).toString(36) + '.' + text.length;
   }
-  function setOutline(run, text, origin){ run.outline = {text:String(text).slice(0, 12000), origin, approval:null}; return run; }
+  function setOutline(run, text, origin){
+    // Once the built-in AI drafted it, an edit keeps that on record. Only a draft made without AI, or a blank one, starts afresh.
+    const ai = origin === 'built-in AI' || !['notes', 'blank'].includes(origin) && Boolean(run.outline.ai);
+    run.outline = {text:String(text).slice(0, 12000), origin, ai, approval:null}; return run;
+  }
   const isApproved = run => Boolean(run.outline.approval && run.outline.approval.stamp === stamp(run));
   function approve(run, library, ticked, at){
     const c = checkOutline(run, library);

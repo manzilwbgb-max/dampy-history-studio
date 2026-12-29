@@ -29,6 +29,7 @@ function source(file) {
 function load(name, win = {}) {
   const module = { exports: {} };
   if (name === 'weekly' && !win.DampyResearch) win.DampyResearch = load('research');
+  if (!('crypto' in win)) win.crypto = require('crypto').webcrypto;
   new Function('module', 'window', source('vendor/dampy-' + name + '.js'))(module, win);
   return module.exports;
 }
@@ -38,7 +39,7 @@ const server = http.createServer((req, res) => {
   if (!file.startsWith(ROOT + path.sep) || !fs.existsSync(file)) { res.writeHead(404); return res.end(); }
   const type = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' }[path.extname(file)] || 'application/octet-stream';
   res.writeHead(200, { 'Content-Type': type });
-  res.end(/^(index\.html|vendor\/dampy-(royalty|select|research|bookrun|weekly|publishing-ui)\.js)$/.test(name) ? source(name) : fs.readFileSync(file));
+  res.end(/^(index\.html|vendor\/dampy-(royalty|select|research|bookrun|weekly|pictures|ai|publishing-ui)\.js)$/.test(name) ? source(name) : fs.readFileSync(file));
 });
 
 const JPEG = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA=';
@@ -73,6 +74,7 @@ function device(seed = {}) {
           w.TextDecoder = class { decode(v) { return v ? Buffer.from(v.buffer || v, v.byteOffset || 0, v.byteLength).toString('utf8') : ''; } };
           w.Blob = class { constructor(parts, o) { this.type = o?.type || ''; this.b = Buffer.concat(parts.map((p) => typeof p === 'string' ? Buffer.from(p, 'utf8') : p?.b ? p.b : ArrayBuffer.isView(p) ? Buffer.from(p.buffer, p.byteOffset, p.byteLength) : Buffer.from(new Uint8Array(p)))); this.size = this.b.length; }
             async arrayBuffer() { return new w.Uint8Array(this.b).buffer; } };
+          Object.defineProperty(w.crypto, 'subtle', { value: require('crypto').webcrypto.subtle, configurable: true });
           if (extra) extra(w);
         } });
       const w = dom.window, d = w.document;
@@ -82,6 +84,8 @@ function device(seed = {}) {
       w.__saved = saved; w.eval('saveBlob=(blob,name)=>{window.__saved.push({blob,name});};');
       const s = { w, d, saved, calls, errors, $: (id) => d.getElementById(id), text: (id) => d.getElementById(id)?.textContent || '',
         tab: (t) => w.eval('switchTab(' + JSON.stringify(t) + ')'), plan: () => w.eval('state.pkg'), read: (k) => JSON.parse(w.localStorage.getItem(k)),
+        // Types, pastes or deletes the way a browser reports it.
+        edit(id, v, how) { const el = d.getElementById(id); el.value = v; el.dispatchEvent(new w.InputEvent('input', { bubbles: true, inputType: how })); },
         set(id, v, type = 'input') { const el = d.getElementById(id); ok(el, 'No field ' + id); el.value = v; el.dispatchEvent(new w.Event(type, { bubbles: true })); },
         tick(id, v = true) { const el = d.getElementById(id); ok(el, 'No box ' + id); el.checked = v; el.dispatchEvent(new w.Event('change', { bubbles: true })); },
         press(id) { const el = d.getElementById(id); ok(el, 'No button ' + id); el.click(); },
@@ -185,7 +189,7 @@ test('R10', 'eBook limits use the price with VAT or GST, and the royalty comes o
   near(e('GB', 6, 20).unit, 3.43, '(6.00 / 1.20 - 0.10) x 70%'); near(e('GB', 6, 20, { option: '35' }).unit, 1.75, '6.00 / 1.20 x 35%'); near(e('GB', 6, 0).unit, 4.13, 'No VAT'); near(e('AU', 11, 10, { option: '35' }).unit, 3.5, 'GST in Australia'); near(e('IN', 118, 18, { option: '35' }).unit, 35, 'GST in India');
   for (const store of Object.keys(R.EBOOK_TAX).filter((c) => c !== 'JP')) { const r = e(store, R.EBOOK[store].min70, null); ok(r.unit === null && r.missing && /rate inside this price/.test(r.problem), store + ' has no built-in tax rate'); }
   const s = R.blankState(); s.market = 'GB'; s.fileMb = '1'; s.option = '70'; s.stores.GB = Object.assign(R.blankStore(), { ebook: '6', ebookTax: 'yes', vat: '20', printVat: '20', wht: '0', sales: { low: {}, base: { ebook: '10' }, high: {} } }); const est = R.estimate(s, { pages: 110, trim: 'regular' }); near(est.active.scenarios.base.net, 34.3, 'Ten sales, with the tax off once');
-  ok(R.EBOOK_RULES.length === 6 && R.VERIFIED.every((x) => x.verifiedOn === '2026-12-27' && !/utm_/.test(x.url)) && [...R.EBOOK_RULES, ...R.HC_RULES].every((x) => x.verifiedBy === 'Dot' && !/[?#]/.test(x.url)), 'Sources and dates');
+  ok(R.EBOOK_RULES.length === 6 && R.VERIFIED.every((x) => (x.url.endsWith('/GK7ZLSRK7P8B9TV7') ? x.verifiedOn === '2026-12-28' : x.verifiedOn === '2026-12-27') && !/utm_/.test(x.url)) && [...R.EBOOK_RULES, ...R.HC_RULES].every((x) => x.verifiedBy === 'Dot' && !/[?#]/.test(x.url)), 'Sources and dates');
 });
 test('R13', 'an eBook price saved before the field said “with VAT” is kept, and asked about before it counts', async () => {
   const sales = { low: {}, base: { ebook: '10' }, high: {} }, old = { v: 1, market: 'GB', planning: 'GBP', fileMb: '1', stores: { GB: { ebook: '6', sales }, DE: { ebook: '6', vat: '7', sales }, US: { ebook: '6', sales } } }, dev = device({ dampy_royalty_v1: JSON.stringify(old) });
@@ -489,7 +493,10 @@ test('Q12', 'the ranking explains itself, rewards credible sources and never fil
 
 // ==================== Writing the book ====================
 const PARA = (n) => Array.from({ length: 6 }, (_, k) => 'The keeper of bell ' + 'abcdefghijklmnopqrstuvwxyz'[n] + ' walked the shore in the ' + ['early', 'cold', 'quiet', 'misty', 'late', 'dark'][k] + ' hours and listened to the water below.').join(' ');
-const planFor = (Q, chapters = 3) => ({ outline: { title: 'Signals Over Dark Water', subtitle: 'An invented history', angle: 'Told by the bell keepers', chapters: Array.from({ length: chapters }, (_, i) => ({ name: 'Bell ' + (i + 1), about: 'What happens in part ' + (i + 1), sources: ['S2'] })) }, sources: [{ id: 'S2', title: 'Ferries of the Invented Lake', url: 'https://openlibrary.org/works/OL1W', level: 'book' }], stamp: 'x', topic: 'Lake ferries', week: '2027-01-04' });
+const planFor = (Q, chapters = 3) => ({ outline: { title: 'Signals Over Dark Water', subtitle: 'An invented history', angle: 'Told by the bell keepers', chapters: Array.from({ length: chapters }, (_, i) => ({ name: 'Bell ' + (i + 1), about: 'What happens in part ' + (i + 1), sources: ['S2'] })) }, sources: [{ id: 'S2', title: 'Ferries of the Invented Lake', url: 'https://openlibrary.org/works/OL1W', level: 'book' }], stamp: 'x', topic: 'Lake ferries', week: '2027-01-04', made: { origin: 'notes' } });
+const own = (B, run, i, answer = 'author') => { B.sayOrigin(run, i, answer); return B.finish(run, i, true); };
+const answer = (s, i, value = 'author') => { s.set('book-from-' + i, value, 'change'); s.press('book-from-' + i + '-save'); const box = s.$('book-done-' + i); if (box && !box.checked) s.tick('book-done-' + i); };
+const package_ = async (s) => { const n = s.saved.length; await s.w.eval('DampyPublishing.downloadPackage()'); return s.saved.length > n ? JSON.parse(s.saved.pop().blob.b) : null; };
 const noted = (B, run) => { run.chapters.forEach((c, i) => B.setNotes(run, i, 'The keeper walked the shore in 1712.')); return run; };
 // ==================== Saving ====================
 // A device whose storage can be made full, or refuse for another reason, for chosen records.
@@ -563,9 +570,9 @@ test('B2', 'nothing is written without approval, a credible source and notes, or
   const full = noted(B, B.start(planFor(), 'now')); await B.write(full, { ...env, save: () => false }); same(full.chapters[0].parts.length, 0, 'An unsaved part doesn’t count'); ok(/could not be saved/.test(full.problem), 'Said');
 });
 test('B3', 'names, numbers and quotes that aren’t in the notes are listed and hold the book back', () => {
-  const B = load('bookrun'), run = noted(B, B.start(planFor(null, 1), 'now')); B.setText(run, 0, 'In 1712 the keeper met Captain Marlow. By 1,845 there were bells. “The water never sleeps at night,” she said. [needs a source]', 'now');
+  const B = load('bookrun'), run = noted(B, B.start(planFor(null, 1), 'now')); B.setText(run, 0, 'In 1712 the keeper met Captain Marlow. By 1,845 there were bells. “The water never sleeps at night,” she said. [needs a source]', 'now'); own(B, run, 0);
   same(B.unsupported(run, 0), ['[needs a source]', '1,845', '“The water never sleeps at night,”', 'Captain Marlow'], 'Listed'); throws(() => B.assemble(run), /4 items to check/, 'Held back'); B.clearFlags(run, 0); same(B.unsupported(run, 0), ['[needs a source]'], 'A gap can’t be ticked away');
-  B.setText(run, 0, 'In 1712 the keeper met Captain Marlow and Anna Reed.', 'now'); same(B.unsupported(run, 0), ['Anna Reed'], 'New names are listed again'); B.setNotes(run, 0, 'In 1712 the keeper met Anna Reed.'); same(B.unsupported(run, 0), [], 'A fact added to the notes is fine');
+  B.setText(run, 0, 'In 1712 the keeper met Captain Marlow and Anna Reed.', 'now'); own(B, run, 0); same(B.unsupported(run, 0), ['Anna Reed'], 'New names are listed again'); B.setNotes(run, 0, 'In 1712 the keeper met Anna Reed.'); same(B.unsupported(run, 0), [], 'A fact added to the notes is fine');
   const out = B.assemble(run); ok(/^Chapter 1: Bell 1\n\nIn 1712/.test(out.manuscript), 'Manuscript'); same(out.references, '1 | Ferries of the Invented Lake | https://openlibrary.org/works/OL1W', 'Source lines');
 });
 test('B4', 'a changed outline keeps the drafts it still has and names the ones it would drop', () => {
@@ -583,7 +590,7 @@ test('B5', 'the whole way in the app: approve, write, close, resume and send to 
 });
 
 // ==================== One break at a time ====================
-const ui = 'vendor/dampy-publishing-ui.js', roy = 'vendor/dampy-royalty.js', sel = 'vendor/dampy-select.js', res = 'vendor/dampy-research.js', bok = 'vendor/dampy-bookrun.js', wek = 'vendor/dampy-weekly.js';
+const ui = 'vendor/dampy-publishing-ui.js', roy = 'vendor/dampy-royalty.js', sel = 'vendor/dampy-select.js', res = 'vendor/dampy-research.js', bok = 'vendor/dampy-bookrun.js', wek = 'vendor/dampy-weekly.js', pic = 'vendor/dampy-pictures.js', aid = 'vendor/dampy-ai.js';
 // ==================== The weekly job from topic to files ====================
 // An invented article in the shape Wikipedia's parser answers with: old and new headings, short citations,
 // and sentences that must be left out.
@@ -610,15 +617,15 @@ test('W2', 'without AI and with nothing typed, the job goes from a topic to an o
   const dev = device(), s = await dev.open(withArticle()); await ready(s); let r = weekOf(s);
   same([r.auto, r.outline.origin, r.outline.approval], [true, 'notes', null], 'Drafted, not approved'); ok(/Made without AI/.test(s.text('res-origin')) && /no built-in AI/.test(s.text('weeklyAi')), 'Said on screen');
   same(stepsOf(s), { topics: 'done', notes: 'done', outline: 'you', seo: 'wait', plan: 'wait', write: 'wait', money: 'wait', kindle: 'wait', wide: 'wait' }, 'Steps before approval'); const before = JSON.stringify(s.plan());
-  for (const f of ['loadPlan', 'startBook', 'downloadPackage', 'downloadBrief']) s.w.eval('DampyPublishing.' + f + '()'); same([JSON.stringify(s.plan()), s.saved.length, s.w.localStorage.getItem(KEYS.book)], [before, 0, null], 'Nothing goes on before the approval');
+  for (const f of ['loadPlan', 'startBook', 'downloadPackage', 'downloadBrief']) await s.w.eval('DampyPublishing.' + f + '()'); same([JSON.stringify(s.plan()), s.saved.length, s.w.localStorage.getItem(KEYS.book)], [before, 0, null], 'Nothing goes on before the approval');
   const list = s.text('res-notes'); ok(/described by Dr\. Marlow/.test(list) && /S\d+, B\. Scholar and others, A study of ferries/.test(list) && /record confirmed/.test(list) && /CC BY-SA/.test(list) && s.$('res-notes').querySelector('a').href === 'https://en.wikipedia.org/w/index.php?oldid=4242', 'Notes with their source and the exact version read');
   ok(!s.$('res-approve').disabled && !/Fix before approving/.test(s.text('researchCheck')), 'Ready to approve: ' + s.text('researchCheck')); s.tick('res-read'); s.press('res-approve'); same([stepsOf(s).outline, stepsOf(s).seo], ['done', 'you'], 'After approval');
   const words = s.$('seo-words').value.split('\n'); ok(words.length >= 3 && words.length <= 7 && words.every((k) => k.length <= 50) && !words.some((k) => /\d/.test(k)) && /isn’t known/.test(s.text('seoCard')), 'Search words without any figure: ' + words); s.tick('seo-use'); same(stepsOf(s).seo, 'done', 'Checked by the user');
   s.press('res-load'); const p = s.plan(); same([p.keywords, p.categories[0]], [words, 'History'], 'Loaded with the plan'); ok(/Inside:/.test(p.description), 'Description'); s.tab('trends'); same(stepsOf(s).plan, 'done', 'Plan step');
   s.press('book-start'); let b = s.read(KEYS.book).run; same(b.chapters.length, 6, 'Chapters'); ok(b.chapters.every((c, i) => c.notes.includes('Part ' + (i + 1) + ' of the harbour') && /^S\d+: /.test(c.notes) && !SECTIONS.some((_, k) => k !== i && c.notes.includes('Part ' + (k + 1) + ' of'))), 'Each chapter gets its own cited notes');
-  s.press('book-package'); let pack = JSON.parse(s.saved.pop().blob.b); same([pack.status, pack.chapters[0].writtenBy, load('weekly').checkPackage(pack)], ['draft', 'nobody', []], 'A draft package says so');
-  b.chapters.forEach((c, i) => s.set('book-text-' + i, 'The water stayed calm while the people of the shore waited for the morning light to arrive.')); s.set('book-text-0', 'The ferries kept to the northern shore during winter and rang twice in fog.'); ok(/Same words as your notes/.test(s.text('book-check-0')), 'Copied sentences are flagged'); same(stepsOf(s).write, 'you', 'Not finished yet');
-  s.set('book-text-0', 'Nobody crossed that night, and the bell stayed silent.'); same(stepsOf(s).write, 'done', 'Written'); s.press('book-package'); pack = JSON.parse(s.saved.pop().blob.b); same([pack.status, pack.book.keywords, pack.chapters[0].writtenBy, load('weekly').checkPackage(pack)], ['ready', words, 'author', []], 'Finished package');
+  let pack = await package_(s); same([pack.status, pack.chapters[0].origins, await load('weekly').checkPackage(pack)], ['draft', [], []], 'A draft package says so');
+  b.chapters.forEach((c, i) => s.set('book-text-' + i, 'The water stayed calm while the people of the shore waited for the morning light to arrive.')); same(stepsOf(s).write, 'you', 'Typed text is not finished by itself'); b.chapters.forEach((c, i) => answer(s, i)); s.set('book-text-0', 'The ferries kept to the northern shore during winter and rang twice in fog.'); ok(/Same words as your notes/.test(s.text('book-check-0')), 'Copied sentences are flagged'); same(stepsOf(s).write, 'you', 'Not finished yet');
+  s.set('book-text-0', 'Nobody crossed that night, and the bell stayed silent.'); answer(s, 0); same(stepsOf(s).write, 'done', 'Written'); pack = await package_(s); same([pack.status, pack.book.keywords, pack.chapters[0].origins, pack.book.outlineOrigins[0].kind, pack.disclosure.aiGeneratedText, await load('weekly').checkPackage(pack)], ['ready', words, [{ kind: 'author', tool: '', parts: [] }], 'rules', 'none-recorded', []], 'Finished package');
   s.press('book-send'); s.tab('trends'); same([stepsOf(s).kindle, stepsOf(s).wide, stepsOf(s).money], ['you', 'you', 'you'], 'Files next'); ok(/Locked: /.test(s.text('step-wide')) && /never publishes or uploads/.test(s.text('weeklyCard')), 'Other stores stay locked');
   const facts = s.text('weeklyFacts'); ok(/Future sales: DAMPY makes no forecast/.test(facts) && /How often the search words are used: no free official source/.test(facts) && !/a sale/.test(facts), 'No figure without a price'); s.tab('revenue'); s.set('roy-fileMb', '2'); s.set('roy-ebook', '6.99'); s.tab('trends'); ok(/Estimated.*Kindle eBook, Amazon\.com: \$4\.\d\d a sale\. From your price \$6\.99, Amazon’s 70% rate/.test(s.text('weeklyFacts')) && stepsOf(s).money === 'done', 'An estimate names its inputs: ' + s.text('weeklyFacts').slice(-900));
   ok(s.calls.every((u) => /^https:\/\/(en\.wikipedia\.org|wikimedia\.org|openlibrary\.org)\//.test(u)), 'Hosts'); s.close(); const again = await dev.open(withArticle()); await wait(150); same(again.calls.length, 0, 'The finished week isn’t repeated after a restart'); again.tab('trends'); same(stepsOf(again).write, 'done', 'And every step is still there');
@@ -684,6 +691,47 @@ test('W8', 'a scheduler gets one plain answer, a time limit that resumes, and no
   s = await device().open(withArticle(), (w) => { hidden(w); w.LanguageModel = { availability: async () => 'available', create: async () => { w.__ai = true; return { prompt: async () => OUTLINE }; } }; }); await s.w.eval('DampyPublishing.runDue()'); same([Boolean(s.w.__ai), weekOf(s).outline.origin], [false, 'notes'], 'The AI isn’t used in the background'); s.close();
   // Time is up after the first saved step. The next call goes on from there.
   const slow = device(); let shift = 0; const jump = (w) => { hidden(w); const D = w.Date; w.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + shift); } static now() { return D.now() + shift; } }; }, web = (u) => { shift += 4000; return withArticle()(u); }; s = await slow.open(web, jump); const part = await s.w.eval('DampyPublishing.runDue({maxMs:9000})'); same([part.outcome, part.retryAfterMs, s.calls.length], ['time', 60000, 3], 'Stopped after a saved step'); const seen = [...s.calls]; let more = part; for (let k = 0; k < 20 && more.outcome === 'time'; k++) more = await s.w.eval('DampyPublishing.runDue({maxMs:9000})'); same([more.outcome, new Set(s.calls).size === s.calls.length], ['finished', true], 'Finished in pieces, nothing twice'); s.close();
+  // Delayed second run must not expose the first run's report from lastRun() while pending, and each run correlates with its own runId.
+  const corr = device(); let gateRelease = null, gateHit = null, gateArmed = false; const newGate = () => new Promise((res) => { gateHit = res; });
+  shift = 0; s = await corr.open(withArticle(), jump); const corrFetch = s.w.fetch; s.w.fetch = async (...args) => { shift += 4000; if (gateArmed) { const hit = gateHit; gateArmed = false; hit(); await new Promise((res) => { gateRelease = res; }); } return corrFetch(...args); };
+  const first = await s.w.eval("DampyPublishing.runDue({maxMs:9000, runId:'first-run'})"); same([first.outcome, first.runId, s.w.eval('DampyPublishing.lastRun()').runId], ['time', 'first-run', 'first-run'], 'First run recorded');
+  let gateWait = newGate(); gateArmed = true;
+  const secondPromise = s.w.eval("DampyPublishing.runDue({maxMs:240000, runId:'second-run'})");
+  const overlapPromise = s.w.eval("DampyPublishing.runDue({maxMs:240000, runId:'overlap-run'})");
+  await gateWait;
+  same(s.w.eval('DampyPublishing.lastRun()'), null, 'lastRun() is null while delayed second run is pending');
+  same(s.w.eval("DampyPublishing.runResult('second-run')"), null, 'Pending second run has no result yet');
+  same(s.w.eval("DampyPublishing.lastRun('second-run')"), null, 'lastRun(id) is null while pending');
+  same(s.w.eval("DampyPublishing.runResult('overlap-run')"), null, 'Pending overlapping run has no result yet');
+  same(s.w.eval("DampyPublishing.runResult('first-run')"), first, 'First run result stays correlated by id');
+  gateRelease();
+  const [second, overlap] = await Promise.all([secondPromise, overlapPromise]);
+  same([second.runId, second.outcome, overlap.runId, overlap.outcome], ['second-run', 'finished', 'overlap-run', 'finished'], 'Each promise correlates with its own runId');
+  same(s.w.eval("DampyPublishing.runResult('second-run')"), second, 'Second run correlated by runResult');
+  same(s.w.eval("DampyPublishing.runResult('overlap-run')"), overlap, 'Overlap run correlated by runResult');
+  same(s.w.eval('DampyPublishing.lastRun()'), overlap, 'lastRun() matches latest completed run');
+  same(s.w.eval("DampyPublishing.runResult('first-run')"), first, 'First run still retained separately');
+  s.close();
+  // Auto-assigned runIds and reusing an explicit runId while a second run is delayed.
+  const autoDev = device(); let autoHit = null, autoRelease = null, autoArmed = false; const newAutoGate = () => new Promise((res) => { autoHit = res; });
+  shift = 0; s = await autoDev.open(withArticle(), jump); const autoFetch = s.w.fetch; s.w.fetch = async (...args) => { shift += 4000; if (autoArmed) { const hit = autoHit; autoArmed = false; hit(); await new Promise((res) => { autoRelease = res; }); } return autoFetch(...args); };
+  const a1 = await s.w.eval('DampyPublishing.runDue({maxMs:9000})'); ok(typeof a1.runId === 'string' && a1.runId.length > 0, 'Auto runId assigned');
+  let autoGate = newAutoGate(); autoArmed = true; const a2p = s.w.eval('DampyPublishing.runDue({maxMs:9000})');
+  await autoGate;
+  same(s.w.eval('DampyPublishing.lastRun()'), null, 'lastRun() clears for delayed auto-id second run');
+  autoRelease(); const a2 = await a2p;
+  ok(a2.runId !== a1.runId && a2.outcome === 'time', 'Delayed auto-id second run gets distinct runId');
+  same(s.w.eval('DampyPublishing.runResult(' + JSON.stringify(a1.runId) + ')'), a1, 'Auto run 1 preserved');
+  same(s.w.eval('DampyPublishing.lastRun()'), a2, 'lastRun() equals auto run 2');
+  const rOld = await s.w.eval("DampyPublishing.runDue({maxMs:9000, runId:'reuse-me'})"); same(rOld.runId, 'reuse-me', 'Stored under reuse-me');
+  autoGate = newAutoGate(); autoArmed = true; const rNewP = s.w.eval("DampyPublishing.runDue({maxMs:240000, runId:'reuse-me'})");
+  await autoGate;
+  same(s.w.eval("DampyPublishing.runResult('reuse-me')"), null, 'Reused runId cleared while pending');
+  same(s.w.eval('DampyPublishing.lastRun()'), null, 'lastRun() cleared while reused runId is pending');
+  autoRelease(); const rNew = await rNewP;
+  same([rNew.runId, rNew.outcome], ['reuse-me', 'finished'], 'Reused runId resolves with new report');
+  same(s.w.eval("DampyPublishing.runResult('reuse-me')"), rNew, 'Reused runId now holds new report');
+  s.close();
   s = await device().open(undefined, hidden); same((await s.w.eval('DampyPublishing.runDue()')).outcome, 'quota', 'No answer from a source'); same((await s.w.eval('DampyPublishing.runDue()')).outcome, 'waiting', 'Then it waits'); s.close(); s = await manual().open(withArticle(), hidden); const off = await s.w.eval('DampyPublishing.runDue()'); same([off.outcome, off.retryAfterMs, s.calls.length], ['off', null, 0], 'Switched off'); s.close();
 });
 test('W9', 'search words are suggestions with a reason and never carry a figure or a store’s banned word', () => {
@@ -693,14 +741,218 @@ test('W9', 'search words are suggestions with a reason and never carry a figure 
   ok(/longer than the 50/.test(W.seoProblems({ keywords: ['x'.repeat(51)], categories: [], description: '' })[0]) && /stores don’t want/.test(W.seoProblems({ keywords: ['free kindle book'], categories: [], description: '' })[0]), 'Limits');
   const figures = W.figures(run, [{ label: 'Kindle eBook', value: '', problem: 'no price entered' }]); ok(figures.every((f) => f.kind === 'measured' ? f.source && f.url && f.at : f.kind === 'estimated' ? f.inputs : f.reason) && !figures.some((f) => f.kind === 'measured'), 'Every figure has its source, inputs or reason');
 });
-test('W10', 'the book package and its result are checked field by field, and the documented samples are valid', () => {
+test('W10', 'the book package and its result are checked field by field, and the documented samples are valid', async () => {
   const W = load('weekly'), dir = path.join(ROOT, 'docs/weekly-assistant'), pack = JSON.parse(fs.readFileSync(path.join(dir, 'sample-book-package.json'), 'utf8')), result = JSON.parse(fs.readFileSync(path.join(dir, 'sample-result.json'), 'utf8')), but = (x, f) => { const y = JSON.parse(JSON.stringify(x)); f(y); return y; };
-  same([W.checkPackage(pack), W.checkResult(result, pack)], [[], []], 'Samples'); same(W.checkPackage(but(pack, (x) => { x.later = 1; })), [], 'A field from later is allowed');
-  for (const [f, re] of [[(x) => { x.version = 2; }, /version 2/], [(x) => { x.format = 'x'; }, /not a DAMPY/], [(x) => { x.approval = {}; }, /only an approved book/], [(x) => { x.chapters[1].number = 5; }, /number must be 2/], [(x) => { x.chapters[0].sources = ['src-99']; }, /not in sources/], [(x) => { x.sources[0].url = 'http://x'; }, /https/], [(x) => { x.sources[1].id = x.sources[0].id; }, /own id/], [(x) => { x.status = 'ready'; x.chapters[0].text = ''; }, /can’t be ready/], [(x) => { x.id = '../x'; }, /id is missing/]]) ok(re.test(W.checkPackage(but(pack, f)).join(' ')), 'Package refused: ' + re);
-  for (const [f, re] of [[(x) => { x.version = '1'; }, /version 1/], [(x) => { x.packageId = 'other'; }, /not the package/], [(x) => { x.files[0].name = '../a.epub'; }, /files\[0\]/], [(x) => { x.files[1].name = x.files[0].name; }, /files\[1\]/], [(x) => { x.files[0].sha256 = 'x'; }, /SHA-256/], [(x) => { x.outcome = 'failed'; }, /say why/], [(x) => { x.files = []; }, /at least one file/]]) ok(re.test(W.checkResult(but(result, f), pack).join(' ')), 'Result refused: ' + re); ok(/draft result/.test(W.checkResult(result, but(pack, (x) => { x.status = 'draft'; })).join(' ')), 'A draft stays a draft');
-  const run = { week: '2027-01-04', topics: [{ title: 'x' }], chosen: 0, outline: { text: 'x', approval: null } }; throws(() => W.toPackage({ run }), /Approve the outline first/, 'No package without approval');
+  same([await W.checkPackage(pack), W.checkResult(result, pack)], [[], []], 'Samples'); same(await W.checkPackage(but(pack, (x) => { x.later = 1; })), [], 'A field from later is allowed');
+  for (const [f, re] of [[(x) => { x.version = 3; }, /version 3/], [(x) => { x.version = 1; }, /version 1, which doesn’t say where the text came from/], [(x) => { x.manuscript.sha256 = ''; }, /needs a SHA-256/], [(x) => { delete x.manuscript; }, /needs a SHA-256/], [(x) => { x.chapters[0].origins = []; }, /origins must list/], [(x) => { x.chapters[0].origins = 'author'; }, /origins must list/], [(x) => { x.chapters[0].origins[0].kind = 'mine'; }, /origins must list/], [(x) => { x.disclosure.aiGeneratedText = 'none-recorded'; }, /doesn’t follow from the origins/], [(x) => { x.format = 'x'; }, /not a DAMPY/], [(x) => { x.approval = {}; }, /only an approved book/], [(x) => { x.chapters[1].number = 5; }, /number must be 2/], [(x) => { x.chapters[0].sources = ['src-99']; }, /not in sources/], [(x) => { x.sources[0].url = 'http://x'; }, /https/], [(x) => { x.sources[1].id = x.sources[0].id; }, /own id/], [(x) => { x.status = 'ready'; x.chapters[0].text = ''; }, /can’t be ready/], [(x) => { x.id = '../x'; }, /id is missing/]]) ok(re.test((await W.checkPackage(but(pack, f))).join(' ')), 'Package refused: ' + re);
+  for (const [f, re] of [[(x) => { x.version = 1; }, /version 1/], [(x) => { x.manuscriptSha256 = 'a'.repeat(64); }, /these files hold another text/], [(x) => { delete x.manuscriptSha256; }, /manuscriptSha256/], [(x) => { x.packageId = 'other'; }, /not the package/], [(x) => { x.files[0].name = '../a.epub'; }, /files\[0\]/], [(x) => { x.files[1].name = x.files[0].name; }, /files\[1\]/], [(x) => { x.files[0].sha256 = 'x'; }, /SHA-256/], [(x) => { x.outcome = 'failed'; }, /say why/], [(x) => { x.files = []; }, /at least one file/]]) ok(re.test(W.checkResult(but(result, f), pack).join(' ')), 'Result refused: ' + re); ok(/draft result/.test(W.checkResult(result, but(pack, (x) => { x.status = 'draft'; })).join(' ')), 'A draft stays a draft');
+  const run = { week: '2027-01-04', topics: [{ title: 'x' }], chosen: 0, outline: { text: 'x', approval: null } }; await rejects(W.toPackage({ run }), /Approve the outline first/, 'No package without approval');
 });
 
+test('O1', 'text from the built-in AI stays AI-generated through every edit, retype, move, restart and restore', async () => {
+  const B = load('bookrun'), kinds = (c) => B.origins(c).map((o) => o.kind + (o.tool ? ':' + o.tool : '')), places = (c) => B.origins(c)[0]?.parts.map((p) => p.name + (p.edited ? ' edited' : '')), AI = 'ai:built-in'; let n = 0;
+  const env = { approved: () => true, now: () => 'now', save: () => true, ask: async () => PARA(++n) }, run = noted(B, B.start(planFor(), 'now')); await B.write(run, env); const c = run.chapters[0], first = B.draft(c);
+  same([places(c), B.disclosure(run)], [['opening', 'middle', 'closing'], 'yes'], 'As written');
+  B.setText(run, 0, first.replace('early', 'dim'), 'now', 'insertText'); same([places(c), kinds(c)], [['opening edited', 'middle', 'closing'], [AI]], 'A typed edit marks its own part, and asks nothing');
+  B.setText(run, 0, 'Every word of this was typed again by hand.', 'now', 'insertText'); same([places(c), kinds(c)[0]], [['opening edited', 'middle edited', 'closing edited'], AI], 'Retyped completely');
+  B.setText(run, 0, '', 'now', 'deleteContentBackward'); same(B.origins(c), [], 'An empty chapter has no text to label'); B.setText(run, 0, 'New words', 'now', 'insertText'); same(kinds(c)[0], AI, 'But the record is still there'); B.sayOrigin(run, 0, 'author'); same(kinds(c), [AI, 'author'], 'An answer adds, and never replaces');
+  const back = B.restore(JSON.parse(JSON.stringify(run))); same(back.chapters.map(kinds), run.chapters.map(kinds), 'After a restart'); const lost = B.restore({ ...JSON.parse(JSON.stringify(run)), chapters: run.chapters.map((x) => ({ ...x, ai: {}, said: ['author'], open: false })) }); same(lost.chapters.slice(1).map((x) => kinds(x)[0]), [AI, AI], 'A record that lost its label still has the parts');
+  // The same sentences in another chapter, and in next week's book.
+  const second = B.draft(run.chapters[1]), other = noted(B, B.start({ ...planFor(), week: '2027-01-11', outline: { ...planFor().outline, chapters: planFor().outline.chapters.map((x) => ({ ...x, name: 'New ' + x.name })) } }, 'now', back)); same(other.chapters.map(B.draft), ['', '', ''], 'A new outline'); B.setText(other, 2, 'My own start. ' + second.split('. ')[2] + '.', 'now', 'insertFromPaste'); B.sayOrigin(other, 2, 'author'); same([kinds(other.chapters[2]), places(other.chapters[2])], [[AI, 'author'], ['elsewhere edited']], 'One of its sentences is known again, whatever the answer says');
+  const plan = planFor(); plan.outline.chapters.reverse(); same(B.start(plan, 'now', back).chapters.map((x) => kinds(x)[0]), [AI, AI, AI], 'Reordered');
+  // The first of two parts edited while the chapter is half written.
+  const half = noted(B, B.start(planFor(null, 1), 'now')); n = 5; await B.write(half, { ...env, stopped: () => half.chapters[0].parts.length === 2 }); B.setText(half, 0, 'Shortened.', 'now', 'deleteContentBackward'); await B.write(half, env); same([places(half.chapters[0]), B.status(half.chapters[0])], [['opening edited', 'middle edited', 'closing'], 'done'], 'Edited halfway, then finished');
+  const bad = noted(B, B.start(planFor(null, 1), 'now')); await B.write(bad, { ...env, save: () => false }); same([bad.chapters[0].ai, bad.seen], [{}, []], 'A part that wasn’t saved leaves no record');
+});
+test('O2', 'pasted, large or unexplained text has no origin until the person says it, with nothing chosen beforehand', async () => {
+  const B = load('bookrun'), make = () => noted(B, B.start(planFor(null, 1), 'now')), open = (r) => r.chapters[0].open; let r = make();
+  B.setText(r, 0, 'A', 'now', 'insertText'); same([open(r), B.disclosure(r), B.status(r.chapters[0])], [true, 'unknown', 'open'], 'Typed text is asked about once too'); own(B, r, 0); same([open(r), B.disclosure(r), B.problems(r)], [false, 'none-recorded', []], 'Answered');
+  B.setText(r, 0, 'As the bell rang', 'now', 'insertCompositionText'); same(open(r), false, 'Typing on asks nothing'); for (const [text, how] of [['As the bell rang twice', 'insertFromPaste'], ['As the bell rang once', 'insertFromDrop'], ['As the bell rang low', ''], ['As the bell rang low ' + 'and the water rose to the wall '.repeat(3), 'insertText']]) { B.setText(r, 0, text, 'now', how); same(open(r), true, 'Asked again: ' + (how || 'unknown')); throws(() => B.assemble(r), /say where its text came from/, 'Held back'); B.sayOrigin(r, 0, 'author'); } B.setText(r, 0, 'As', 'now', 'deleteContentBackward'); same(open(r), false, 'Deleting asks nothing');
+  r = make(); B.setText(r, 0, 'Pasted', 'now', 'insertFromPaste'); own(B, r, 0, 'ai'); same([B.origins(r.chapters[0]), B.disclosure(r)], [[{ kind: 'ai', tool: 'other', parts: [] }], 'yes'], 'Another AI tool'); B.setText(r, 0, 'Changed by hand', 'now', 'insertFromPaste'); B.sayOrigin(r, 0, 'author'); same(B.origins(r.chapters[0]).map((o) => o.kind), ['ai', 'author'], 'Several origins are all listed, and the AI one stays'); throws(() => B.sayOrigin(r, 0, ''), /Choose/, 'No answer isn’t an answer');
+  // Chapters saved before origins were kept.
+  const old = (c) => B.restore({ title: 'x', week: '2027-01-04', chapters: [{ name: 'a', about: '', notes: 'n', sources: [], cleared: [], parts: [], text: '', ...c }] }), parts = [1, 2, 3].map((k) => ({ text: PARA(k), at: '' })), say = (x) => [B.origins(x.chapters[0]).map((o) => o.kind), x.chapters[0].open];
+  same([say(old({ parts, origin: 'built-in AI' })), say(old({ parts, origin: 'you', text: 'Edited' })), say(old({ text: 'Typed', origin: 'you' })), old({}).outline.open], [[['ai'], false], [['ai', 'unconfirmed'], true], [['unconfirmed'], true], true], 'Only a saved AI part is trusted, the rest is asked again');
+  // Titles are printed, so the outline has an origin too.
+  const Q = load('research'), run = Q.newRun('2027-01-04', ['x'], ''); Q.setOutline(run, 'a', 'built-in AI'); Q.setOutline(run, 'b', 'typed'); same(run.outline.ai, true, 'An edited AI outline'); Q.setOutline(run, 'c', 'notes'); same(run.outline.ai, false, 'A new one from the notes'); const kinds = (made, was) => B.outlineOrigins(B.start({ ...planFor(), made }, 'now', was)).map((o) => o.kind); same([kinds({ origin: 'typed', ai: true }), kinds({ origin: 'typed' }), kinds({ origin: 'notes' }), kinds(undefined)], [['ai'], ['unconfirmed'], ['rules'], ['unconfirmed']], 'Outline origins');
+  const wasAi = B.start({ ...planFor(), made: { origin: 'typed', ai: true } }, 'now'); same(kinds({ origin: 'notes' }, wasAi), ['ai'], 'A new outline for the same book keeps the AI record');
+});
+test('O3', 'on screen: the label survives an edit, a paste is asked about, KDP’s rule is said and the answer has to be saved', async () => {
+  let n = 0; const model = (w) => { guardSaves(w); w.LanguageModel = { availability: async () => 'available', create: async () => ({ prompt: async (p) => /Answer only in this format/.test(p) ? OUTLINE : PARA(++n) }) }; };
+  const dev = manual(); let s = await dev.open(fakeWeb(), model); started(s); await s.until(() => s.$('res-outline')?.value === OUTLINE, 'the outline'); await idle(s); s.tick('res-read'); s.press('res-approve'); s.press('book-start'); for (let i = 0; i < 5; i++) s.set('book-notes-' + i, 'The keeper walked the shore.'); s.press('book-write'); await s.until(() => s.$('book-send') && !s.$('book-send').disabled, 'the book');
+  ok(/built-in AI \(opening; middle; closing\)/.test(s.text('book-made-0')) && /answer yes/.test(s.text('book-disclosure')) && /Titles and outline: AI-generated/.test(s.text('book-outline-made')), 'Said'); s.edit('book-text-0', s.$('book-text-0').value.replace('early', 'dim'), 'insertText'); ok(/opening, edited; middle; closing/.test(s.text('book-made-0')) && !s.$('book-from-0'), 'Still AI-generated after an edit');
+  let pack = await package_(s); same([pack.status, pack.disclosure.aiGeneratedText, pack.disclosure.rule.givenOn, pack.chapters[0].origins[0].parts[0]], ['ready', 'yes', '2026-12-27', { name: 'opening', edited: true }], 'In the package'); ok(!/https?:/.test(JSON.stringify(pack.disclosure)), 'No link was given, so none is named'); ok(/holds exactly this text/.test(s.text('book-packed')), 'Up to date');
+  const receipt = new File([JSON.stringify({
+    format: 'dampy.book-package-result', version: 2, packageId: pack.id, manuscriptSha256: pack.manuscript.sha256,
+    outcome: 'ok', draft: false, problems: [], files: [{ role: 'details', name: 'output.txt', type: 'text/plain', bytes: 2,
+      sha256: require('node:crypto').createHash('sha256').update('ok').digest('hex') }]
+  })], 'result.json');
+  async function inspectResult(bytes, expected) {
+    const inp = s.$('book-result');
+    Object.defineProperty(inp, 'files', { configurable: true, value: [receipt, new File([bytes], 'output.txt')] });
+    inp.dispatchEvent(new s.w.Event('change', { bubbles: true }));
+    await s.until(() => !inp.disabled, 'result verification');
+    const status = inp.closest('details').querySelector('[role=status]').textContent;
+    ok(expected.test(status), 'Result picker said ' + status);
+  }
+  await inspectResult('ok', /1 file matches this manuscript.*record is yes/);
+  await inspectResult('no', /checksum mismatch/);
+
+  s.edit('book-text-1', s.$('book-text-1').value + ' A pasted line.', 'insertFromPaste'); same([s.$('book-from-1').value, s.$('book-send').disabled], ['', true], 'Nothing is chosen beforehand, and the book waits'); ok(/out of date/.test(s.text('book-packed')), 'The old package is out of date'); s.press('book-from-1-save'); ok(s.$('book-from-1'), 'Saving without a choice changes nothing'); pack = await package_(s); same(pack.status, 'draft', 'Only a draft until it is answered');
+  s.w.__g.fail = 'full'; s.set('book-from-1', 'other', 'change'); s.press('book-from-1-save'); ok(s.$('book-from-1') && s.read(KEYS.book).run.chapters[1].open, 'An answer that isn’t stored is taken back'); s.w.__g.fail = ''; answer(s, 1, 'other'); ok(/another person or source, as you said/.test(s.text('book-made-1')) && !s.$('book-send').disabled, 'Answered'); s.close();
+  s = await dev.open(fakeWeb(), model); s.tab('trends'); ok(/opening, edited/.test(s.text('book-made-0')) && /another person/.test(s.text('book-made-1')), 'After a restart'); s.press('res-load'); ok(/DAMPY recorded AI-generated text/.test(s.w.eval('DampyPublishing.aiNote()')), 'Also in the KDP notes'); s.tab('weekly'); ok(/the files say yes/.test(s.text('selectPanel')), 'And in the store files');
+  // The label follows the text, not the title.
+  s.tab('trends'); s.press('book-send'); await s.until(() => /the harbour/i.test(s.$('pubManuscript').value) || s.$('pubManuscript').value.length > 400, 'the text in Production'); s.w.eval('state.pkg.title = "Quite another name"'); ok(/DAMPY recorded AI-generated text/.test(s.w.eval('DampyPublishing.aiNote()')), 'Also after the book got another title'); s.$('pubManuscript').value = 'Some other book, written by hand, with nothing from here in it.'; same(s.w.eval('DampyPublishing.aiNote()'), '', 'But not on another book'); s.close();
+});
+test('M1', 'a package holds the SHA-256 of its exact text, and any later change makes it out of date', async () => {
+  const W = load('weekly'), dir = path.join(ROOT, 'docs/weekly-assistant'), pack = JSON.parse(fs.readFileSync(path.join(dir, 'sample-book-package.json'), 'utf8')), but = (f) => { const y = JSON.parse(JSON.stringify(pack)); f(y); return y; }, guide = fs.readFileSync(path.join(dir, 'book-package.md'), 'utf8');
+  // Worked out again here from the guide's description, without the app's code.
+  const net = (list) => Buffer.concat(list.flatMap((v) => { const b = Buffer.from(String(v), 'utf8'); return [Buffer.from(b.length + ':'), b, Buffer.from(',')]; })), from = (l) => [l.length, ...l.flatMap((o) => [o.kind, o.tool, o.parts.length, ...o.parts.flatMap((p) => [p.name, p.edited ? 'edited' : 'as written'])])];
+  const items = ['dampy.manuscript/2', pack.book.title, pack.book.subtitle, ...from(pack.book.outlineOrigins), pack.chapters.length, ...pack.chapters.flatMap((c) => [c.number, c.title, c.text, ...from(c.origins)])]; same(require('crypto').createHash('sha256').update(net(items)).digest('hex'), pack.manuscript.sha256, 'The sample'); ok(guide.includes(pack.manuscript.sha256), 'The guide names the same value'); same(await W.checkPackage(pack), [], 'The app works out the same value');
+  for (const [name, f] of [['one character', (x) => { x.chapters[1].text += '.'; }], ['a chapter title', (x) => { x.chapters[0].title += 's'; }], ['the book title', (x) => { x.book.title += '!'; }], ['the subtitle', (x) => { x.book.subtitle += '!'; }], ['the order', (x) => { x.chapters.reverse().forEach((c, i) => { c.number = i + 1; }); }], ['an origin', (x) => { x.chapters[1].origins[0].parts[0].edited = !x.chapters[1].origins[0].parts[0].edited; }], ['the outline’s origin', (x) => { x.book.outlineOrigins = [{ kind: 'author', tool: '', parts: [] }]; }], ['text moved between chapters', (x) => { x.chapters[0].text += x.chapters[1].title; x.chapters[1].title = 'x'; }]]) ok(/SHA-256 was made from/.test((await W.checkPackage(but(f))).join(' ')), 'Noticed: ' + name);
+  const none = load('weekly', { crypto: undefined }), Q = load('research'), run = { ...Q.newRun('2027-01-04', ['x'], ''), chosen: 0, topics: [{ title: 'x', leads: [] }] }; Q.setOutline(run, 'x', 'notes'); run.outline.approval = { stamp: Q.stamp(run), at: '2027-01-05T00:00:00Z' };
+  const book = { title: 'T\uD800', subtitle: '', topic: 'x', outlineOrigins: [{ kind: 'rules', tool: '', parts: [] }], chapters: [{ name: 'One', about: 'a', text: 'Line\r\nnext \uDC00 নদী', parts: [], status: 'done', toCheck: 0, sources: [], origins: [{ kind: 'author', tool: '', parts: [] }] }] }, ask = { run, library: [], book, plan: { author: '' }, words: { use: false }, language: '', createdAt: '2027-01-05T00:00:00Z', rule: {} };
+  await rejects(none.toPackage(ask), /can’t be tied to this exact text/, 'No hash, no package'); const waiting = W.toPackage(ask); book.chapters[0].text = 'Changed while it was being made'; const made = await waiting; same([made.chapters[0].text, made.book.title, await W.checkPackage(JSON.parse(JSON.stringify(made)))], ['Line\nnext \uFFFD নদী', 'T\uFFFD', []], 'Copied before the wait, and readable after a round trip');
+});
+test('M2', 'a package can’t be ready with a partial, empty, unchecked or unconfirmed chapter, however it is made', async () => {
+  const W = load('weekly'), pack = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/weekly-assistant/sample-book-package.json'), 'utf8')), crypto_ = require('crypto'), sign = (x) => { x.manuscript.sha256 = crypto_.createHash('sha256').update(Buffer.from(W.snapshot(x))).digest('hex'); return x; }, any = (l) => l.flat().some((o) => o.kind === 'ai') ? 'yes' : l.flat().some((o) => o.kind === 'unconfirmed') ? 'unknown' : 'none-recorded';
+  for (const [f, why] of [[(c) => { c.status = 'partial'; }, /isn’t finished/], [(c) => { c.status = 'open'; }, /isn’t finished/], [(c) => { c.text = ' '; c.origins = []; }, /is empty/], [(c) => { c.toCheck = 2; }, /items left to check/], [(c) => { c.origins = [...c.origins, { kind: 'unconfirmed', tool: '', parts: [] }]; }, /unconfirmed origin/]]) for (const status of ['ready', 'draft']) {
+    const x = JSON.parse(JSON.stringify(pack)); x.status = status; f(x.chapters[0]); x.disclosure.aiGeneratedText = any([x.book.outlineOrigins, ...x.chapters.map((c) => c.origins)]); const bad = (await W.checkPackage(sign(x))).join(' '); ok(status === 'draft' ? bad === '' : why.test(bad), status + ' ' + why + ': ' + bad); }
+  const y = JSON.parse(JSON.stringify(pack)); y.book.outlineOrigins = [{ kind: 'unconfirmed', tool: '', parts: [] }]; ok(/outline’s origin is unconfirmed/.test((await W.checkPackage(sign(y))).join(' ')), 'Outline');
+});
+// A picture that is only a header: it says how large it is and holds no pixels, so no test needs the memory.
+const png = (w, h) => { const b = Buffer.alloc(33); Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex').copy(b); b.writeUInt32BE(w, 16); b.writeUInt32BE(h, 20); b[24] = 8; b[25] = 6; return b; };
+const inSvg = (list, more = '') => '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1900 1864">' + list.map((b, i) => '<image width="9" height="9" ' + (i % 2 ? 'xlink:' : '') + 'href="data:image/png;base64,\n' + b.toString('base64').replace(/(.{20})/g, '$1\n') + '"/>').join('') + '<path d="M0 0h9v9z"/>' + more + '</svg>';
+const pictures = () => load('pictures', { DOMParser: new JSDOM('').window.DOMParser, File });
+test('I1', 'a picture’s size is read from its header, and one that needs too much memory is refused before it is opened', async () => {
+  const P = pictures(), file = (b, name = 'x.png') => new File([b], name), size = (b) => { const m = P.measure(new Uint8Array(b)); return m && [m.type, m.width, m.height]; };
+  const jpg = Buffer.concat([Buffer.from('ffd8ffe10014', 'hex'), Buffer.from('ffc0001108ffffffff0300000000000000000000'.slice(0, 36), 'hex'), Buffer.from('ffc2001108232826ca03012200021101031101', 'hex')]), le = (n, k) => { const b = Buffer.alloc(k); b.writeUIntLE(n, 0, k); return b; };
+  const webp = Buffer.concat([Buffer.from('RIFF'), le(60, 4), Buffer.from('WEBPVP8X'), le(10, 4), le(0, 4), le(99, 3), le(49, 3), Buffer.from('VP8L'), le(6, 4), Buffer.from([0x2f]), le(11999 + 8999 * 16384, 4), le(0, 1), Buffer.alloc(12)]);
+  same([size(png(9712, 9933)), size(jpg), size(webp), size(Buffer.concat([Buffer.from('GIF89a'), le(7, 2), le(5, 2), le(0, 4)])), size(Buffer.from('hello, this is not a picture at all'))], [['png', 9712, 9933], ['jpeg', 9930, 9000], ['webp', 12000, 9000], ['gif', 7, 5], null], 'Headers, past a preview inside the JPEG and past a small WebP canvas');
+  for (const [w, h] of [[8000, 8000], [10000, 6250], [16384, 3906], [1, 1]]) same((await P.prepare(file(png(w, h)))).width, w, 'Allowed: ' + w + ' × ' + h);
+  // The file on the device could change after the check.
+  let reads = 0; class Once extends File { arrayBuffer() { return reads++ ? Promise.reject(Error('gone')) : super.arrayBuffer(); } } const from = new Once([png(9, 9)], 'phone.png', { type: 'image/png', lastModified: 5 }), kept = (await P.prepare(from)).file;
+  same([kept.name, kept.type, kept.lastModified, Buffer.from(await kept.arrayBuffer()).equals(png(9, 9)), reads], ['phone.png', 'image/png', 5, true, 1], 'What was checked is what the book gets, from one read');
+  for (const [b, re] of [[png(8000, 8001), /64 megapixels.*244 MB.*original stays/], [png(16385, 1), /16,384 on one side/], [png(0xFFFFFFFF, 0xFFFFFFFF), /on one side/], [Buffer.alloc(32 * 1024 * 1024 + 1), /33 MB/], [Buffer.from('MZ not a picture'), /isn’t a JPG/]]) await rejects(P.prepare(file(b)), re, 'Refused ' + re);
+});
+test('I2', 'an SVG counts every picture inside it, together too, and only a safe one is drawn, once and at a bounded size', async () => {
+  const P = pictures(), svg = (s, name = 'map.svg') => new File([s], name), drawn = [], draw = async (x) => { const s = P.outSize(x.width, x.height); drawn.push(s); return { blob: new Blob([png(s.width, s.height)]), ...s }; }, go = (s) => P.prepare(svg(s), draw);
+  // The sizes that were measured in the real file.
+  await rejects(go(inSvg([png(9712, 9933), png(14043, 9933)])), /2 pictures inside this SVG have 236 megapixels together \(about 900|2 pictures inside this SVG have 236 megapixels together \(about 9\d\d MB/, 'The real case'); await rejects(go(inSvg([png(9712, 9933), png(14043, 9933)])), /Import the PNG made from this SVG instead. The SVG stays as it is/, 'What to do');
+  await rejects(go(inSvg([png(14043, 9933)])), /The picture inside this SVG is 14,043 × 9,933/, 'One too large'); await rejects(go(inSvg([png(6000, 6000), png(6000, 6000)])), /have 72 megapixels together/, 'Only too large together'); same(drawn, [], 'None of them was drawn');
+  const text = inSvg([png(1000, 1000), png(2000, 1000)]), x = await go(text), sha = require('crypto').createHash('sha256').update(text).digest('hex'); same([x.file.name, x.width, x.height, x.from, x.file.type], ['map.svg-' + sha.slice(0, 8) + '.png', 3000, 2943, { name: 'map.svg', sha256: sha, inside: 2, pixels: 3e6 }, 'image/png'], 'A normal one becomes a PNG that names its source');
+  same((await go('<?xml version="1.0"?><!-- a --><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd"><svg xmlns="http://www.w3.org/2000/svg" width="90000px" height="45000px"><a href="https://example.org"><text>x</text></a></svg>')).height, 1500, 'A huge size in the file itself doesn’t count');
+  const big = png(9000, 9000).toString('base64'), wrap = (s, a = '') => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9" ' + a + '>' + s + '</svg>', times = (n, s) => Array(n).fill(s).join('');
+  for (const [s, re] of [[wrap('<style>rect{fill:url("data:image/png;base64,' + big + '")}</style>'), /81 megapixels/], [wrap('<filter id="f"><feImage href="data:image/png;base64,' + big + '"/></filter>'), /81 megapixels/], [wrap('<rect style="background:url(data:image/png;base64,' + big + ')"/>'), /81 megapixels/], [wrap('<image href="data:image/svg+xml,%3Csvg/%3E"/>'), /size can’t be read/], [wrap('<image href="https://example.org/a.png"/>'), /somewhere else/], [wrap('<style>@import "https://example.org/a.css"</style>'), /somewhere else/], [wrap('<use href="other.svg#a"/>'), /somewhere else/], [wrap('<script>1</script>'), /script/], [wrap('<g/>', 'onload="x()"'), /script/], [wrap('<foreignObject/>'), /script or a web page/],
+    ['<!DOCTYPE svg [<!ENTITY a "aaaa">]>' + wrap('&a;'), /entities/], [wrap('<g id="a"><use href="#b"/></g><g id="b"><use href="#a"/></g>'), /circle/], [wrap('<g id="g0"><rect/></g>' + [1, 2, 3, 4, 5, 6].map((k) => '<g id="g' + k + '">' + times(10, '<use href="#g' + (k - 1) + '"/>') + '</g>').join('')), /too many times/], ['<svg xmlns="http://www.w3.org/2000/svg"><g/></svg>', /how large/], [wrap('<g>'), /can’t be read/]]) await rejects(go(s), re, 'Refused ' + re + s.slice(60, 110));
+  same(drawn.length, 2, 'Only the two safe ones were drawn');
+});
+test('I3', 'on screen: an unsafe picture never reaches the book, the rest of the choice does, and the reason stays readable', async () => {
+  const s = await device().open(), w = s.w, F = w.File, field = (id) => w.document.getElementById(id), pick = async (id, files) => { const f = field(id); Object.defineProperty(f, 'files', { value: files, configurable: true }); f.dispatchEvent(new w.Event('change', { bubbles: true })); await s.until(() => !w.eval('pubPendingDraftImages'), 'the pictures'); await wait(60); }, f = (b, name) => new F([b], name, { type: 'image/png' });
+  F.prototype.arrayBuffer ??= function () { return new Promise((yes) => { const r = new w.FileReader(); r.onload = () => yes(r.result); r.readAsArrayBuffer(this); }); }; const jpg = Buffer.from(JPEG.split(',')[1], 'base64');
+  same(['pubCoverUpload', 'pubPlateUpload', 'pubAplusUpload'].map((id) => /svg/.test(field(id).accept)), [true, true, false], 'Where an SVG can be chosen');
+  await pick('pubAplusUpload', [f(jpg, 'one.jpg'), f(png(14043, 9933), 'huge.png'), f(jpg, 'two.jpg'), f(Buffer.from(inSvg([])), 'drawing.svg')]); same(w.eval('pubAplusAssets.map(a => a.name)'), ['one.jpg', 'two.jpg'], 'The safe ones, in order');
+  ok(/huge\.png: This picture is 14,043 × 9,933/.test(s.text('pubAplusUpload-note')) && /drawing\.svg: /.test(s.text('pubAplusUpload-note')), 'Why the others were left out: ' + s.text('pubAplusUpload-note'));
+  await pick('pubCoverUpload', [f(Buffer.from(inSvg([png(9712, 9933), png(14043, 9933)])), 'map.svg')]); same(w.eval('pubCoverDataUrl'), '', 'No cover'); ok(/236 megapixels/.test(s.text('pubCoverUpload-note')), 'Said under the cover'); await pick('pubCoverUpload', [f(jpg, 'cover.jpg')]); ok(w.eval('pubCoverDataUrl').startsWith('data:'), 'A safe cover'); same(s.text('pubCoverUpload-note'), '', 'The old reason is gone');
+  for (const name of ['NotReadableError', 'NotFoundError']) { const gone = f(jpg, 'gone.jpg'), kept = w.eval('pubCoverDataUrl'); gone.arrayBuffer = async () => { throw Object.assign(Error('A browser’s own words'), { name }); }; await pick('pubCoverUpload', [gone]); same([s.text('pubCoverUpload-note'), w.eval('pubCoverDataUrl') === kept], ['Not added. gone.jpg: the file could not be read. Choose it again.', true], name); }
+  w.eval('pubPlateAssets.push({name:"held", data:"x".repeat(357913900)})'); const n = w.eval('pubAplusAssets.length'); await pick('pubAplusUpload', [f(jpg, 'three.jpg')]); same(w.eval('pubAplusAssets.length'), n, 'Nothing over the total'); ok(/256 MB together/.test(s.text('pubAplusUpload-note')), 'Total said'); s.close();
+});
+test('G1', 'nothing in the app can call a paid AI: no key, no AI address, and only look-ups without a key leave the device', async () => {
+  const files = ['index.html', 'sw.js', ...fs.readdirSync(path.join(ROOT, 'vendor')).filter((x) => /^dampy-.*\.js$/.test(x) && x !== 'dampy-print-font.js').map((x) => 'vendor/' + x)];
+  for (const name of files) { const t = source(name); for (const re of [/generativelanguage|aiplatform\.googleapis|api\.openai|api\.anthropic|openrouter|api\.(?:groq|mistral|cohere|together|x)\./i, /\bAIza[\w-]{20,}|\bsk-[\w-]{20,}/, /x-goog-api-key|['"]?authorization['"]?\s*:|[?&](?:api_?)?key=/i, /gemini-\d/i]) ok(!re.test(t), name + ' holds ' + (t.match(re) || [''])[0]); }
+  const page = source('index.html'); same((page.match(/connect-src ([^;]+);/) || [])[1], "'self' https://www.googleapis.com https://openlibrary.org https://en.wikipedia.org https://wikimedia.org", 'The page’s own list of addresses'); same([...page.matchAll(/https:\/\/www\.googleapis\.com[\w\/]*/g)].map((m) => m[0]).filter((u) => u !== 'https://www.googleapis.com'), ['https://www.googleapis.com/books/v1/volumes'], 'Google is only asked for book records');
+  const seen = [], web = fakeWeb(), s = await manual().open(web, (w) => { const real = w.fetch; w.fetch = (url, o = {}) => { seen.push([String(url), o]); return real(url, o); }; }); started(s); await idle(s);
+  ok(seen.length > 5, 'A whole week was run'); for (const [u, o] of seen) { ok(/^https:\/\/(www\.googleapis\.com\/books\/|openlibrary\.org\/|en\.wikipedia\.org\/|wikimedia\.org\/)/.test(u) && !/key=/i.test(u), 'Address: ' + u); ok((o.method || 'GET') === 'GET' && !o.body && !Object.keys(o.headers || {}).some((k) => /auth|key/i.test(k)) && o.credentials !== 'include', 'Only a plain question: ' + u); } s.close();
+});
+test('H1', 'the older saves say so too when the device is full, the weekly catalogue look-up is made once, and the offline list is complete', async () => {
+  const full = (w) => { const set = w.Storage.prototype.setItem; w.Storage.prototype.setItem = function (k, v) { if (w.__full) throw new w.DOMException('full', 'QuotaExceededError'); return set.call(this, k, v); }; };
+  const s = await device().open(undefined, full); s.w.__full = true; const f = s.w.document.getElementById('launch-0-topic'); f.value = 'A topic'; f.dispatchEvent(new s.w.Event('input', { bubbles: true })); f.dispatchEvent(new s.w.Event('change', { bubbles: true })); ok(s.w.document.getElementById('stateSaveWarning'), 'A lost shortlist is said'); s.close();
+  // Two windows of one browser share one lock.
+  let held = Promise.resolve(), asked = 0, max = 0, now = 0; const locks = (w) => { Object.defineProperty(w.navigator, 'locks', { value: { request: (name, o, fn) => { const run = held.then(async () => { now++; max = Math.max(max, now); try { return await fn({}); } finally { now--; } }); held = run.catch(() => {}); return run; } } }); };
+  const books = async (url) => { if (/googleapis|openlibrary\.org\/search/.test(url)) asked++; await wait(5); return { ok: true, status: 200, json: async () => ({ items: [{ volumeInfo: { title: 'Invented' } }] }) }; }, d = device({ dampy_research_v1: JSON.stringify({ v: 1, auto: false, weeks: {} }) }), share = browser(false), both = (w) => { share(w); locks(w); w.fetch = books; }, [a, b] = await Promise.all([d.open(undefined, both), d.open(undefined, both)]); const quiet = (s) => !/^Looking up/.test(s.text('dampyAutoWeekStatus')); await a.until(() => quiet(a) && quiet(b), 'both windows'); await wait(80);
+  same([asked, max, a.text('dampyAutoWeekStatus')], [1, 1, b.text('dampyAutoWeekStatus')], 'One look-up, and the second window shows its saved answer'); a.close(); b.close();
+  const list = source('sw.js'), page = source('index.html'); for (const m of page.matchAll(/<(?:script src|link rel="stylesheet" href)="(vendor\/[^"]+)"/g)) ok(list.includes("'" + m[1] + "'"), 'Kept for offline use: ' + m[1]);
+});
+// The door for a future AI service, with a mock service and a mock proof. The shipped file has no proof, so it stays shut.
+const aiDoor = (proof) => { let src = source('vendor/dampy-ai.js'); if (proof) { ok(src.includes('const VERIFIERS = Object.freeze({});'), 'No proof is shipped'); src = src.replace('const VERIFIERS = Object.freeze({});', 'const VERIFIERS = window.__proof;'); } const module = { exports: {} }; new Function('module', 'window', src)(module, { DampyResearch: load('research'), __proof: proof }); return module.exports; };
+const NOON = Date.parse('2027-01-05T12:00:00Z'), PROOF = { mock: async () => ({ freeTier: true, billing: 'disabled', provider: 'mock-ai', model: 'mock-1' }) };
+function aiRig({ proof = PROOF, record = {}, context = {}, reply = {}, adapter = {} } = {}) {
+  const A = aiDoor(proof), sent = [], s = { now: NOON, kept: { v: 1, on: true, optIn: { rules: 1, provider: 'mock-ai', model: 'mock-1', at: '2027-01-05T10:00:00Z' }, setup: { method: 'mock', provider: 'mock-ai', model: 'mock-1', checkedAt: '2027-01-05T10:00:00Z' }, perDay: 3, ...record }, full: false, reply };
+  const ctx = { topics: [{ title: 'Lake ferries', url: 'https://en.wikipedia.org/wiki/Lake_ferries' }, { title: 'Secret harbour plan', url: 'https://example.org/Secret_harbour_plan' }], titles: ['Signals Over Dark Water'], text: 'The keeper rang the bronze bell twice at dusk.', notes: 'Ferry masters kept a hidden winter ledger.', ...context };
+  const gate = A.open({ adapter: { id: 'mock-ai', model: 'mock-1', send: async (x) => { sent.push(x); if (s.reply instanceof Error) throw s.reply; return { text: 'Invented answer', billed: false, model: 'mock-1', ...s.reply }; }, ...adapter }, store: { read: () => s.kept && JSON.parse(JSON.stringify(s.kept)), write: (r) => { if (s.full) return false; s.kept = JSON.parse(JSON.stringify(r)); return true; } }, context: () => ctx, now: () => s.now });
+  return Object.assign(s, { A, gate, sent, ask: (topic = 'Lake ferries', kind = 'questions') => gate.ask({ kind, topic }) });
+}
+test('A1', 'online AI is off: nothing loads it, and it stays shut until every condition is proven', async () => {
+  const page = source('index.html'); ok(!/dampy-ai\.js|DampyAi/.test(page + source('sw.js') + source('vendor/dampy-publishing-ui.js') + source('vendor/dampy-weekly.js')), 'No page or script uses it'); const src = source('vendor/dampy-ai.js');
+  ok(!/https?:\/\/(?!en\\?\.wikipedia)|fetch\(|XMLHttpRequest|WebSocket|sendBeacon|gemini|google|openai|claude|anthropic|mistral|api[ _-]?key/i.test(src), 'No address, call, company or key');
+  // The shipped file, with everything else in order, for every proof a record could name.
+  for (const method of ['mock', 'owner-said-so', 'constructor', '__proto__', undefined]) { const x = aiRig({ proof: null, record: { setup: { method, provider: 'mock-ai', model: 'mock-1', checkedAt: '2027-01-05T10:00:00Z', freeTier: true, billing: 'disabled' } } }); same([(await x.gate.status()).reason, (await x.ask()).reason, x.sent.length, x.kept.used], ['setup', 'setup', 0, undefined], 'Shipped file, ' + method); }
+  const opt = { rules: 1, provider: 'mock-ai', model: 'mock-1', at: '2027-01-05T10:00:00Z' }, set = { method: 'mock', provider: 'mock-ai', model: 'mock-1', checkedAt: '2027-01-05T10:00:00Z' };
+  const cases = [['off', { on: undefined }], ['off', { on: 'true' }], ['off', { on: 1 }], ['off', { v: 2 }], ['opt-in', { optIn: undefined }], ['opt-in', { optIn: true }], ['opt-in', { optIn: { ...opt, rules: 0 } }], ['opt-in', { optIn: { ...opt, provider: 'other' } }], ['opt-in', { optIn: { ...opt, model: 'mock-2' } }], ['opt-in', { optIn: { ...opt, at: '' } }],
+    ['setup', { setup: undefined }], ['setup', { setup: { ...set, model: 'mock-2' } }], ['setup', { setup: { ...set, provider: 'other' } }], ['setup', { setup: { ...set, checkedAt: '2026-12-01T10:00:00Z' } }], ['setup', { setup: { ...set, checkedAt: '2027-02-01T10:00:00Z' } }], ['setup', { setup: { ...set, checkedAt: undefined } }],
+    ['quota', { perDay: undefined }], ['quota', { perDay: 0 }], ['quota', { perDay: 21 }], ['quota', { perDay: 1.5 }], ['quota', { perDay: Infinity }], ['quota', { used: { day: 'x', count: 0 } }], ['quota', { used: { day: 1, count: -5 } }]];
+  for (const [reason, record] of cases) { const x = aiRig({ record }); same([(await x.gate.status()).reason, (await x.ask()).reason, x.sent.length], [reason, reason, 0], reason + ' ' + JSON.stringify(record)); }
+  for (const bad of [{ freeTier: 'yes' }, { billing: 'enabled' }, { billing: undefined }, { model: 'mock-2' }, { provider: 'other' }]) { const x = aiRig({ proof: { mock: async () => ({ freeTier: true, billing: 'disabled', provider: 'mock-ai', model: 'mock-1', ...bad }) } }); same([(await x.ask()).reason, x.sent.length], ['setup', 0], 'Proof ' + JSON.stringify(bad)); }
+  { const x = aiRig({ proof: { mock: async () => { throw Error('down'); } } }); same([(await x.ask()).reason, x.sent.length], ['setup', 0], 'A proof that fails is no proof'); }
+  for (const adapter of [{ fallback: () => {} }, { key: 'k' }, { models: ['a', 'b'] }, { model: ['mock-1', 'mock-2'] }, { model: '' }, { send: null }]) { const x = aiRig({ adapter }); same([(await x.ask()).reason, x.sent.length], ['adapter', 0], 'Service ' + Object.keys(adapter)); }
+  const x = aiRig(), a = await x.ask(); same([(await x.gate.status()).ready, a.ok, a.checked, a.origin, x.sent.length], [true, true, false, { kind: 'ai', tool: 'mock-ai', model: 'mock-1', at: '2027-01-05T12:00:00.000Z' }, 1], 'With a mock proof it answers once, marked as AI and unchecked');
+  x.gate.turnOff(); same([(await x.ask()).reason, x.kept.on, x.kept.optIn, x.sent.length], ['off', false, null, 1], 'Turned off: the agreement is gone too');
+});
+test('A2', 'only a public topic can be asked about: no title, text, note or free prompt ever reaches the service', async () => {
+  const x = aiRig(), no = async (q, reason) => { const a = await x.gate.ask(q); same([a.ok, a.reason, a.sent, x.sent.length, x.kept.used], [false, reason, false, 0, undefined], reason + ': ' + JSON.stringify(q)); };
+  await no({ kind: 'questions', topic: 'Signals Over Dark Water' }, 'private'); await no({ kind: 'questions', topic: 'signals over dark water history' }, 'private'); await no({ kind: 'questions', topic: 'rang the bronze bell twice' }, 'private'); await no({ kind: 'questions', topic: 'kept a hidden winter ledger' }, 'private');
+  await no({ kind: 'questions', topic: 'The keeper rang the bronze bell twice at dusk and then slept' }, 'private'); await no({ kind: 'questions', topic: 'bronze bell' }, 'topic'); await no({ kind: 'questions', topic: 'Secret harbour plan' }, 'topic'); await no({ kind: 'questions', topic: 'Lake ferries: rang the bell' }, 'topic'); await no({ kind: 'questions', topic: ['Lake ferries'] }, 'topic');
+  for (const q of [{ kind: 'questions', topic: 'Lake ferries', prompt: 'Rewrite my chapter' }, { kind: 'questions', topic: 'Lake ferries', text: 'x' }, { kind: 'rewrite', topic: 'Lake ferries' }, { kind: 'constructor', topic: 'Lake ferries' }, 'Lake ferries', null]) await no(q, 'kind');
+  // A topic that is public but is also the user's own title stays here, and so does everything when the private text can't be compared.
+  for (const context of [{ titles: ['Lake Ferries'] }, { titles: undefined }, { text: undefined }, { notes: null }]) { const y = aiRig({ context }); same([(await y.ask()).reason, y.sent.length], ['private', 0], JSON.stringify(context)); }
+  await x.ask('  lake FERRIES ', 'search'); await x.gate.ask({ kind: 'angles', topic: 'shipwreck discoveries' }); same(x.sent.map((s) => Object.keys(s)), [['model', 'prompt', 'maxAnswer', 'signal'], ['model', 'prompt', 'maxAnswer', 'signal']], 'Nothing else goes along');
+  ok(/subject: Lake ferries\.$/.test(x.sent[0].prompt) && /subject: |book: shipwreck discoveries\./.test(x.sent[1].prompt), 'The public spelling is sent'); for (const w of ['Signals', 'bronze', 'keeper', 'ledger', 'harbour']) ok(!JSON.stringify(x.sent).includes(w), 'Private word: ' + w); ok(Object.isFrozen(x.sent[0]), 'The question can’t be added to');
+});
+test('A3', 'the limit is a hard stop, a cost or another model switches it off, and nothing is retried or sent elsewhere', async () => {
+  let x = aiRig(); for (let i = 0; i < 3; i++) ok((await x.ask()).ok, 'Question ' + i); same([(await x.ask()).reason, (await x.gate.status()).reason, x.sent.length, x.kept.used.count], ['quota', 'quota', 3, 3], 'Three and no more');
+  x.now -= 5 * 86400000; same([(await x.ask()).reason, x.sent.length], ['setup', 3], 'A clock set back before the proof'); x.now = NOON + 86400000; ok((await x.ask()).ok, 'The next day');
+  x = aiRig({ record: { used: { day: Math.floor(NOON / 86400000) + 3, count: 3 } } }); same([(await x.ask()).reason, x.sent.length], ['quota', 0], 'A count for a later day still stands');
+  x = aiRig({ record: { perDay: 1 } }); const two = await Promise.all([x.ask(), x.ask()]); same([two.map((a) => a.ok).sort(), x.sent.length], [[false, true], 1], 'Two at once');
+  x = aiRig(); x.full = true; same([(await x.ask()).reason, x.sent.length], ['storage', 0], 'Counted before it is sent, or not sent');
+  x = aiRig({ reply: Object.assign(Error('busy'), { status: 503 }) }); same([(await x.ask()).reason, x.sent.length, x.kept.used.count, x.kept.on], ['failed', 1, 1, true], 'A failed question counts and isn’t sent again');
+  x = aiRig({ reply: Object.assign(Error('limit'), { status: 429 }) }); same([(await x.ask()).reason, (await x.ask()).reason, x.sent.length, x.kept.used.count], ['quota', 'quota', 1, 20], 'The service says stop'); x.reply = {}; same([(await x.ask()).reason, x.sent.length], ['quota', 1], 'And it stays stopped');
+  for (const [reply, reason] of [[Object.assign(Error('pay'), { status: 402 }), 'billing'], [{ billed: true }, 'billing'], [{ billed: undefined }, 'billing'], [{ billed: 0 }, 'billing'], [{ model: 'mock-1-paid' }, 'model'], [{ model: undefined }, 'model']]) {
+    x = aiRig({ reply }); const a = await x.ask(); same([a.ok, a.reason, a.text, x.kept.on, x.kept.optIn, x.kept.setup, x.kept.stopped], [false, reason, undefined, false, null, null, reason], 'Off after ' + reason); x.reply = {}; same([(await x.ask()).ok, x.sent.length], [false, 1], 'Nothing more is sent');
+    x = aiRig({ reply }); const send = x.kept; x.kept = { ...send }; const p = x.ask(); await Promise.resolve(); x.full = false; await p; same((await x.ask()).ok, false, 'Still off in this window');
+  }
+});
+test('C1', 'a cover credit is complete, missing or not needed, and is never guessed', () => {
+  const C = pictures().coverCredit, c = (o) => C({ cover: 'data:', origin: 'authentic', creator: 'Invented Person', licence: 'CC BY-SA 4.0', source: 'https://example.org/map', finished: false, ...o });
+  same([c({}).status, c({}).line], ['recorded', 'Front cover · cropped, with title text added — Invented Person, CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/), https://example.org/map'], 'Complete'); ok(/same licence/.test(c({}).hints.join()), 'Share-alike is said');
+  same(c({ finished: true }).line, 'Front cover — Invented Person, CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/), https://example.org/map', 'A finished cover isn’t described as changed by DAMPY');
+  same([C({ cover: 'data:', origin: '', creator: '', licence: '', source: '' }).missing, C({ cover: 'data:' }).status, C({ cover: '' }).status], [['where the picture comes from', 'creator', 'licence', 'source'], 'missing', 'no picture'], 'An older book');
+  for (const v of ['', ' ', 'Unknown', 'n/a', '???', 'none', 'TBD', '-']) same([c({ creator: v }).status, c({ creator: v }).missing, c({ creator: v }).line, c({ creator: v }).credit], ['missing', ['creator'], '', ''], 'No creator: ' + v); same(c({ licence: '', source: '?' }).missing, ['licence', 'source'], 'Two missing'); same(c({ origin: 'guess' }).status, 'missing', 'An unknown origin');
+  same([c({ origin: 'original', licence: '', source: '' }).line, c({ origin: 'ai', creator: 'Invented tool', licence: '', source: '' }).line], ['Front cover — Artwork by Invented Person', 'Front cover — AI-generated image, made with Invented tool'], 'Own work and AI'); ok(/commercial/.test(c({ licence: 'CC BY-NC 4.0' }).hints.join()) && /doesn’t allow changes/.test(c({ licence: 'CC BY-ND 4.0' }).hints.join()) && !c({ licence: 'Public domain' }).hints.length, 'Licences that don’t suit a cover');
+});
+test('C2', 'on screen: the cover credit is saved, printed with the sources, shown as missing, and cleared for another picture', async () => {
+  const d = device(); let s = await d.open(), w = s.w; const F = w.File, jpg = Buffer.from(JPEG.split(',')[1], 'base64'), pick = async (b, name) => { const f = s.$('pubCoverUpload'); Object.defineProperty(f, 'files', { value: [new F([b], name, { type: 'image/jpeg' })], configurable: true }); f.dispatchEvent(new w.Event('change', { bubbles: true })); await s.until(() => !w.eval('pubPendingDraftImages'), 'the cover'); await wait(60); }, listed = () => { w.eval('pubShowInputChecklist()'); return [...s.$('pubInputChecklist').children].map((x) => x.textContent).filter((x) => /credit/.test(x)); };
+  F.prototype.arrayBuffer ??= function () { return new Promise((yes) => { const r = new w.FileReader(); r.onload = () => yes(r.result); r.readAsArrayBuffer(this); }); };
+  same([listed(), w.eval('pubReadInputs().coverCredit')], [[], ''], 'No picture, no credit needed'); await pick(jpg, 'map.jpg'); same(listed(), ['Missing: Cover picture credit (where the picture comes from, creator, licence, source)'], 'Missing'); ok(/^Missing for the cover picture: /.test(s.text('pubCoverCreditStatus')), 'Said under the picture');
+  s.set('pubCoverOrigin', 'authentic', 'change'); s.set('pubCoverCreator', 'Invented & Person'); s.set('pubCoverLicence', 'CC BY 4.0'); s.set('pubCoverSource', 'https://example.org/map'); same(listed(), ['Added: Cover picture credit'], 'Added'); ok(/^Printed with the sources: Front cover/.test(s.text('pubCoverCreditStatus')), 'Shown as it is printed');
+  const epub = async (credit) => { const b = await w.eval('pubBuildEpub("# One\\n\\nInvented text.",new Uint8Array([1]),[],"",false,null,' + credit + ')'); return Buffer.from(await b.arrayBuffer()).toString('utf8'); }; const book = await epub('pubReadInputs().coverCredit'); ok(/<h1>Sources<\/h1>[\s\S]*Front cover · cropped, with title text added — Invented &amp; Person, CC BY 4\.0/.test(book), 'In the Kindle book’s sources'); ok(!/<h1>Sources<\/h1>/.test(await epub('""')), 'No empty list without one');
+  const parts = w.eval('JSON.stringify(pubPrintChapters({...pubReadInputs(),manuscript:"# One\\n\\nInvented text.",references:""},false,[{caption:"P",credit:"Q museum"}]).at(-1))'); ok(/"title":"Sources"/.test(parts) && /Front cover[\s\S]*Plate 1/.test(parts), 'In the print book’s sources, before the plates');
+  // The test's own storage can't hold a picture, so only the typed credit is saved here.
+  await w.eval('pubCoverDataUrl="";pubWriteDraft()'); s.close(); s = await d.open(); w = s.w; same(['pubCoverOrigin', 'pubCoverCreator', 'pubCoverLicence', 'pubCoverSource'].map((id) => s.$(id).value), ['authentic', 'Invented & Person', 'CC BY 4.0', 'https://example.org/map'], 'Saved with the draft'); w.File.prototype.arrayBuffer ??= F.prototype.arrayBuffer;
+  const again = async (b, name) => { const f = s.$('pubCoverUpload'); Object.defineProperty(f, 'files', { value: [new w.File([b], name, { type: 'image/jpeg' })], configurable: true }); f.dispatchEvent(new w.Event('change', { bubbles: true })); await s.until(() => !w.eval('pubPendingDraftImages'), 'the cover'); await wait(60); };
+  w.eval('pubCoverDataUrl=' + JSON.stringify('data:image/jpeg;base64,' + jpg.toString('base64'))); await again(jpg, 'same.jpg'); same(s.$('pubCoverCreator').value, 'Invented & Person', 'The same picture keeps its credit'); await again(Buffer.concat([jpg, Buffer.from([0])]), 'other.jpg'); same([s.$('pubCoverCreator').value, s.$('pubCoverOrigin').value], ['', ''], 'Another picture doesn’t inherit it'); ok(/another picture/.test(s.text('pubCoverCreditStatus')), 'Said'); s.close();
+});
+test('I4', 'a backup or an older app’s file with a picture that is too large is refused whole, before anything is written', async () => {
+  const P = pictures(), url = (b, t = 'png') => 'data:image/' + t + ';base64,' + Buffer.from(b).toString('base64');
+  same([P.problem({ cover: url(png(9, 9)), aplusAssets: [{ name: 'a', data: url(png(8000, 8000)) }] }), P.problem({ cover: '', aplusAssets: [] }), P.problem({})], ['', '', ''], 'Allowed'); ok(/^The cover is 14,043 × 9,933/.test(P.problem({ cover: url(png(14043, 9933)) })) && /^A\+ picture 2 \(big\) is 9,712/.test(P.problem({ aplusAssets: [{ name: 'ok', data: url(png(9, 9)) }, { name: 'big', data: url(png(9712, 9933)) }] })) && /can’t be read/.test(P.problem({ cover: url('nothing') })), 'Named');
+  const s = await device().open(), w = s.w, d = w.document, reached = []; for (const [tag, id] of [['input', 'backupImport'], ['button', 'backupCancel'], ['button', 'backupExport'], ['p', 'backupStatus']]) if (!d.getElementById(id)) { const e = d.createElement(tag); e.id = id; d.body.append(e); }
+  w.File.prototype.arrayBuffer ??= function () { return new Promise((yes) => { const r = new w.FileReader(); r.onload = () => yes(r.result); r.readAsArrayBuffer(this); }); };
+  const field = s.$('backupImport'); field.addEventListener('change', () => reached.push(field.files[0])); const choose = async (text) => { Object.defineProperty(field, 'files', { value: [new w.File([text], 'b.json')], configurable: true }); field.dispatchEvent(new w.Event('change', { bubbles: true })); for (let i = 0; i < 100 && /^Checking/.test(s.text('backupStatus')); i++) await wait(10); await wait(30); };
+  let cancelled = 0; s.$('backupCancel').addEventListener('click', () => cancelled++); const before = JSON.stringify(Object.entries(w.localStorage)), file = (cover, aplus = []) => JSON.stringify({ kind: 'dampy-workspace-backup', version: 2, keys: {}, draft: { cover, aplusAssets: aplus } });
+  await choose(file(url(png(9712, 9933)))); same([reached.length, cancelled], [0, 1], 'The reader never sees it, and an earlier choice is dropped'); ok(/^The cover is 9,712 × 9,933.*not restored\. Nothing was changed\.$/.test(s.text('backupStatus')), 'Said: ' + s.text('backupStatus')); await choose(file('', [{ name: 'x', data: url(png(20000, 10)) }])); same(reached.length, 0, 'An A+ picture'); same(JSON.stringify(Object.entries(w.localStorage)), before, 'Nothing written');
+  const fine = file(url(png(90, 90))); await choose(fine); same([reached.length, reached[0] && reached[0].size], [1, Buffer.byteLength(fine)], 'A safe one goes on, whole'); await choose('not json'); same(reached.length, 2, 'A damaged file is left to the reader, which says so');
+  w.eval('pubCoverDataUrl=' + JSON.stringify(url(png(14043, 9933)))); s.$('backupExport').click(); await wait(30); ok(/will refuse to restore this backup/.test(s.text('backupStatus')), 'Said while the picture can still be replaced'); w.eval('pubCoverDataUrl=""');
+  // A file from the 1.1 app.
+  w.eval('DampyLegacyRestore={...DampyLegacyRestore,readLegacyPackage:async()=>({title:"Old",fields:{manuscript:"x"},notes:[],aplusAssets:[{name:"old.png",data:' + JSON.stringify(url(png(12000, 9000))) + '}]})}'); await w.eval('pubLegacyChoose([new File(["zip"],"old.zip")])'); ok(/A\+ picture 1 \(old\.png\) is 12,000 × 9,000.*Nothing was changed/.test(d.getElementById('pubLegacyRestore').textContent) && w.eval('pubLegacyPending') === null, 'Also refused'); s.close();
+});
 const BREAKS = [
   { name: 'wrong print rate', test: 'R1', file: roy, find: 'premium:{US:[[24,40,3.60,0,4.20,0],[42,828,1.00,0.065', put: 'premium:{US:[[24,40,3.60,0,4.20,0],[42,828,1.00,0.056' },
   { name: 'India pays 70% without Select', test: 'R1', file: roy, find: 'max70:599, perMb:7, minFee:1, selectFor70:true', put: 'max70:599, perMb:7, minFee:1' },
@@ -726,7 +978,7 @@ const BREAKS = [
   { name: 'offline topics made up', test: 'Q3', file: res, find: "}catch(e){ run.problem = 'Topics could", put: "}catch(e){ run.topics = [{title:run.area, url:WIKI, books:[], evidence:{}}]; run.problem = 'Topics could" },
   { name: "saved only at the end", test: 'Q4', file: res, find: "        if(!keep()) return run;\n      }\n    }\n    // False when", put: "      }\n    }\n    // False when" },
   { name: 'no approval needed', test: 'Q5', file: res, find: "if(!isApproved(run)) throw Error('Approve the outline first. Nothing was generated.');", put: '' },
-  { name: 'approval survives edits', test: 'Q5', file: res, find: 'run.outline = {text:String(text).slice(0, 12000), origin, approval:null};', put: 'run.outline = {...run.outline, text:String(text).slice(0, 12000), origin}; if(run.outline.approval) run.outline.approval.stamp = stamp(run);' },
+  { name: 'approval survives edits', test: 'Q5', file: res, find: 'run.outline = {text:String(text).slice(0, 12000), origin, ai, approval:null}; return run;', put: 'run.outline = {...run.outline, text:String(text).slice(0, 12000), origin, ai}; if(run.outline.approval) run.outline.approval.stamp = stamp(run); return run;' },
   { name: 'invented sources accepted', test: 'Q6', file: res, find: "if(unknown.length) errors.push", put: 'if(false) errors.push' },
   { name: 'AI model download started', test: 'Q7', file: res, find: "if(ready !== 'available') throw", put: 'if(false) throw' },
   { name: 'wrong price point for Swedish hardcovers', test: 'R7', file: roy, find: "['SE','SEK',99]", put: "['SE','SEK',110]" },
@@ -806,6 +1058,9 @@ const BREAKS = [
   { name: "run moves to the new week", test: 'W7', file: ui, find: "all.weeks[r.week] !== r || (leased", put: "r.week !== weekNow().date || (leased" },
   { name: "time limit ignored", test: 'W8', file: ui, find: "if(stopAt && Date.now() >= stopAt && Q.pending(r)){", put: "if(false){" },
   { name: "AI used in the background", test: 'W8', file: ui, find: "if(!background && r.chosen === r.suggested", put: "if(r.chosen === r.suggested" },
+  { name: "lastRun shows previous report while next run is pending", test: 'W8', file: ui, find: "lastReport = null;\n    const max", put: "const max" },
+  { name: "reused runId leaks old result while pending", test: 'W8', file: ui, find: "runReports.delete(id);", put: "" },
+  { name: "runId dropped from report", test: 'W8', file: ui, find: "{...report, runId:id}", put: "{...report}" },
   { name: "banned search words pass", test: 'W9', file: wek, find: "v.length > 50 || AVOID.test(v) ||", put: "v.length > 50 ||" },
   { name: "figure without a reason", test: 'W9', file: wek, find: "reason:s.problem || 'no price entered'}", put: "reason:''}" },
   { name: "unknown package version accepted", test: 'W10', file: wek, find: "if(x.version !== VERSION) return ['This package is version", put: "if(false) return ['This package is version" },
@@ -815,6 +1070,80 @@ const BREAKS = [
   { name: 'unsupported names pass', test: 'B3', file: bok, find: "&& !low.includes(' ' + plain(m[0]) + ' ')) out.push(m[0]);", put: '&& false) out.push(m[0]);' },
   { name: 'drafts dropped without a word', test: 'B4', file: bok, find: 'return old.chapters.filter(c => draft(c) && !kept.has(keyOf(c))).map(c => c.name);', put: 'return [];' },
   { name: 'writing not tied to the approval', test: 'B5', file: ui, find: 'return Boolean(r && Q.isApproved(r) && Q.stamp(r) === b.stamp && !research.moved() && !research.dirty()); };', put: 'return true; };' },
+  { name: 'edit clears the AI record', test: 'O1', file: bok, find: "if(!whole || !value.includes(p.text)) c.ai[PARTS[k]] = true;", put: "if(!whole || !value.includes(p.text)) delete c.ai[PARTS[k]];" },
+  { name: 'clearing the text clears the record', test: 'O1', file: bok, find: "c.text = value; if(!value) c.parts = [];", put: "c.text = value; if(!value){ c.parts = []; c.ai = {}; }" },
+  { name: 'an answer replaces the AI record', test: 'O1', file: bok, find: "c.open = false; return run;", put: "c.open = false; c.ai = {}; return run;" },
+  { name: 'record lost when chapters move', test: 'O1', file: bok, find: "text:same.text, ai:{...same.ai}", put: "text:same.text, ai:{}" },
+  { name: 'record lost on restore', test: 'O1', file: bok, find: "ai[PARTS[k]] = Boolean(ai[PARTS[k]] || !p.text || text && !text.includes(p.text)); });", put: "});" },
+  { name: 'moved AI sentences not known again', test: 'O1', file: bok, find: "if(marks(value).some(m => seen.has(m) && !own.has(m))) c.ai[ELSEWHERE] = true;", put: "" },
+  { name: 'unsaved part leaves a record', test: 'O1', file: bok, find: "c.ai = was.ai; run.seen = was.seen;", put: "" },
+  { name: 'a paste counts as typing', test: 'O2', file: bok, find: "const typed = TYPING.test(how) &&", put: "const typed =" },
+  { name: 'a large insert counts as typing', test: 'O2', file: bok, find: "&& value.length - before.length <= TYPED_MAX, whole", put: ", whole" },
+  { name: 'unknown origin taken as the author’s', test: 'O2', file: bok, find: "c.text = value; if(!value) c.parts = [];", put: "c.text = value; if(!value) c.parts = []; if(c.open && !Object.keys(c.ai).length){ c.open = false; c.said = ['author']; }" },
+  { name: 'old “yours” trusted', test: 'O2', file: bok, find: "open:old ? Boolean(text) &&", put: "open:old ? false &&" },
+  { name: 'unconfirmed text can go to Production', test: 'O2', file: bok, find: "s === 'done' && c.open ?", put: "false ?" },
+  { name: 'edited AI outline taken as typed', test: 'O2', file: res, find: "!['notes', 'blank'].includes(origin) && Boolean(run.outline.ai)", put: "false" },
+  { name: 'typed outline not asked about', test: 'O2', file: bok, find: "open:!plan.made?.ai && !was?.ai &&", put: "open:false &&" },
+  { name: 'an answer chosen beforehand', test: 'O3', file: ui, find: "'', () => {}, {id:id, disabled:writing}", put: "'author', () => {}, {id:id, disabled:writing}" },
+  { name: 'unsaved answer shown as saved', test: 'O3', file: ui, find: "if(strict && book.dirty()) book.revert();", put: "" },
+  { name: 'label tied to the book title', test: 'O3', file: ui, find: " || B.holdsAi(b, $('pubManuscript')?.value || '')", put: "" },
+  { name: 'text not in the hash', test: 'M1', file: wek, find: "[c.number, c.title, c.text, ...from(c.origins)]", put: "[c.number, c.title, ...from(c.origins)]" },
+  { name: 'origins not in the hash', test: 'M1', file: wek, find: "[c.number, c.title, c.text, ...from(c.origins)]", put: "[c.number, c.title, c.text]" },
+  { name: 'items run together', test: 'M1', file: wek, find: "enc.encode(b.length + ':')", put: "enc.encode(':')" },
+  { name: 'hash not checked', test: 'M1', file: wek, find: "return await sha256(snapshot(x)) === x.manuscript.sha256 ? []", put: "return true ? []" },
+  { name: 'package without a hash', test: 'M1', file: wek, find: "if(!root.crypto?.subtle) throw Error('This device can’t make a SHA-256 here');", put: "if(!root.crypto?.subtle) return '0'.repeat(64);" },
+  { name: 'another manuscript’s result accepted', test: 'W10', file: wek, find: "|| pack && x.manuscriptSha256 !== pack.manuscript?.sha256", put: "" },
+  { name: 'partial chapter in a ready package', test: 'M2', file: wek, find: "const unready = c => c.status !== 'done' ?", put: "const unready = c => c.status === 'todo' ?" },
+  { name: 'unconfirmed origin in a ready package', test: 'M2', file: wek, find: "|| c.origins.some(o => o?.kind === 'unconfirmed') ? 'has text", put: "? 'has text" },
+  { name: 'version 1 still read', test: 'W10', file: wek, find: "if(x.version === 1) return ['This package is version 1", put: "if(x.version === 0) return ['This package is version 1" },
+  { name: 'picture opened whatever its size', test: 'I1', file: pic, find: "return p.width * p.height > LIMITS.MAX_PIXELS ? what", put: "return false ? what" },
+  { name: 'a preview inside a JPEG counted as the picture', test: 'I1', file: pic, find: "i += 2 + Math.max(2, u16(i + 2));", put: "i += 2;" },
+  { name: 'small WebP canvas hides a large frame', test: 'I1', file: pic, find: "if(kind === 'VP8L'){", put: "if(false){" },
+  { name: 'one long side allowed', test: 'I1', file: pic, find: "if(p.width > LIMITS.MAX_EDGE || p.height > LIMITS.MAX_EDGE)", put: "if(false)" },
+  { name: 'picture read a second time after the check', test: 'I1', file: pic, find: "return {file:new root.File([b], file.name, {type:file.type, lastModified:file.lastModified}), ...p};", put: "return {file, ...p};" },
+  { name: 'pictures in an SVG only counted one by one', test: 'I2', file: pic, find: "if(pixels > LIMITS.MAX_PIXELS) throw", put: "if(false) throw" },
+  { name: 'only image tags counted', test: 'I2', file: pic, find: "for(const m of css.matchAll(", put: "for(const m of ''.matchAll(" },
+  { name: 'missing outside picture not noticed', test: 'I2', file: pic, find: "if(!/^data:/i.test(u)) throw", put: "if(!/^data:/i.test(u)) return; if(false) throw" },
+  { name: 'repeats not counted', test: 'I2', file: pic, find: "if(count(top) > LIMITS.MAX_DRAWN)", put: "if(count(top) > Infinity)" },
+  { name: 'size taken from the SVG', test: 'I2', file: pic, find: "const s = LIMITS.MAX_OUT / Math.max(w, h);", put: "const s = 1;" },
+  { name: 'source of the PNG not recorded', test: 'I2', file: pic, find: "'.svg-' + sha256.slice(0, 8) + '.png'", put: "'.png'" },
+  { name: 'refused picture passed on', test: 'I3', file: pic, find: "good.push(x.file); if(x.from)", put: "if(x.from)" },
+  { name: 'guard not connected', test: 'I3', file: ui, find: "    guardPictures();\n", put: "" },
+  { name: 'no total for the book', test: 'I3', file: pic, find: "> LIMITS.MAX_TOTAL){", put: "> Infinity){" },
+  { name: 'online Gemini call added', test: 'G1', file: res, find: "// Free on-device AI, where the browser has it.", put: "const GEMINI = 'https://generativelanguage.googleapis.com/v1beta/models'; //" },
+  { name: 'AI address allowed by the page', test: 'G1', file: 'index.html', find: "connect-src 'self' https://www.googleapis.com ", put: "connect-src 'self' https://www.googleapis.com https://*.googleapis.com " },
+  { name: 'look-up sent with a sign-in', test: 'G1', file: 'index.html', find: "fetch(url,{headers:{Accept:'application/json'},signal", put: "fetch(url,{credentials:'include',headers:{Accept:'application/json'},signal" },
+  { name: 'shortlist lost in silence', test: 'H1', file: 'index.html', find: "catch(e){stateSaveBlocked(true);}", put: "catch(e){}" },
+  { name: 'two windows ask at once', test: 'H1', file: 'index.html', find: "return navigator.locks?.request?navigator.locks.request('dampy-weekly-catalogue',{},dampyRunWeeklyResearch):dampyRunWeeklyResearch();", put: "return dampyRunWeeklyResearch();" },
+  { name: 'offline list incomplete', test: 'H1', file: 'sw.js', find: "  'vendor/pdf-lib.min.js',\n", put: "" },
+  { name: 'a proof accepted on its word', test: 'A1', file: aid, find: "|| !Object.hasOwn(VERIFIERS, s.method)) return false;", put: ") return false; if(!Object.hasOwn(VERIFIERS, s.method)) return s.freeTier === true;" },
+  { name: 'agreement not needed', test: 'A1', file: aid, find: "|| !Number.isFinite(Date.parse(o.at))) return 'opt-in';", put: ") return '';" },
+  { name: 'on by any value', test: 'A1', file: aid, find: "r.on !== true", put: "!r.on" },
+  { name: 'old proof still counts', test: 'A1', file: aid, find: "age <= LIMITS.SETUP_DAYS * DAY", put: "true" },
+  { name: 'service with a fallback accepted', test: 'A1', file: aid, find: "only(a, ['id', 'model', 'send']) &&", put: "" },
+  { name: 'AI file loaded by the page', test: 'A1', file: 'index.html', find: '  <script src="vendor/dampy-pictures.js" defer></script>\n', put: '  <script src="vendor/dampy-pictures.js" defer></script>\n  <script src="vendor/dampy-ai.js" defer></script>\n' },
+  { name: 'own words not compared', test: 'A2', file: aid, find: "if(check(q.topic,", put: "if(false && check(q.topic," },
+  { name: 'notes not compared', test: 'A2', file: aid, find: "c.text + '\\n' + c.notes", put: "c.text" },
+  { name: 'typed words sent', test: 'A2', file: aid, find: "KINDS[q.kind](topic), topic}", put: "KINDS[q.kind](q.topic), topic}" },
+  { name: 'any web address makes a topic public', test: 'A2', file: aid, find: "wikiTitle(t.url) === t.title", put: "true" },
+  { name: 'extra words allowed in a question', test: 'A2', file: aid, find: "!only(q, ['kind', 'topic']) ||", put: "" },
+  { name: 'sent before it is counted', test: 'A3', file: aid, find: "return no('storage');", put: ";" },
+  { name: 'no limit', test: 'A3', file: aid, find: "&& spent(r) < r.perDay;", put: ";" },
+  { name: 'failed question sent again', test: 'A3', file: aid, find: "catch(e){ a = {error:true, status:e?.status}; }", put: "catch(e){ try{ a = await it.send({}); }catch(x){ a = {error:true, status:e?.status}; } }" },
+  { name: 'service’s own limit ignored', test: 'A3', file: aid, find: "if(a?.status === 429){", put: "if(false){" },
+  { name: 'unclear cost accepted', test: 'A3', file: aid, find: "a.billed !== false", put: "a.billed" },
+  { name: 'another model accepted', test: 'A3', file: aid, find: "a.model !== it.model) return no(close", put: "false) return no(close" },
+  { name: 'placeholder counts as a creator', test: 'C1', file: pic, find: ".test(s) || s.length < 2 ? '' : s;", put: ".test('') ? '' : s;" },
+  { name: 'missing credit shown as complete', test: 'C1', file: pic, find: "const ok = needed && !missing.length", put: "const ok = needed" },
+  { name: 'changes to a licensed picture not said', test: 'C1', file: pic, find: "(cc && !c.finished ? ' · cropped, with title text added' : '')", put: "''" },
+  { name: 'cover credit left out of the Kindle book', test: 'C2', file: 'index.html', find: "(coverCredit?'<p>'+pubEsc(coverCredit)+'</p>':'')", put: "''" },
+  { name: 'cover credit left out of the print book', test: 'C2', file: 'index.html', find: "if(p.coverCredit)images.unshift(p.coverCredit);", put: "" },
+  { name: 'credit kept for another picture', test: 'C2', file: 'index.html', find: "const other=Boolean(pubCoverDataUrl)&&pubCoverDataUrl!==data;", put: "const other=false;" },
+  { name: 'credit not saved', test: 'C2', file: 'index.html', find: ",\n      ['pubCoverOrigin','coverOrigin'], ['pubCoverCreator','coverCreator'], ['pubCoverLicence','coverLicence'], ['pubCoverSource','coverSource']", put: "" },
+  { name: 'a missing file in the browser’s own words', test: 'I3', file: pic, find: " || err.name === 'NotFoundError'", put: "" },
+  { name: 'backup pictures not measured', test: 'I4', file: pic, find: "typeof draft === 'object' ? problem(draft) : '';", put: "false ? '' : '';" },
+  { name: 'earlier backup still waiting', test: 'I4', file: pic, find: "doc.getElementById('backupCancel')?.click();", put: "" },
+  { name: 'older app’s pictures not measured', test: 'I4', file: 'index.html', find: "const bad=DampyPictures.problem(found.pkg);if(bad)throw new R.RestoreError(bad);", put: "" },
   { name: 'outline wiped on first press', test: 'Q8', file: ui, find: "&& armed !== area){", put: '&& false){' }
 ];
 

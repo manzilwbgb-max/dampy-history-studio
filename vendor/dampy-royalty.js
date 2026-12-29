@@ -44,6 +44,20 @@
   const EBOOK_OPEN = Object.freeze(['CA', 'BR', 'MX']);
   const verified = (title, topic) => Object.freeze({title, url:'https://kdp.amazon.com/en_US/help/topic/' + topic, verifiedBy:'Dot', verifiedOn:'2026-12-27'});
   const TAX_RATES = Object.freeze({JP:Object.freeze({rate:10, source:verified('Amazon KDP help page on eBook prices and tax in Japan', 'G201849770')})});
+  const INDIA_TRANSITION = Object.freeze({
+    title:'KDP Help: Changes to Kindle eBooks in India',
+    url:'https://kdp.amazon.com/en_US/help/topic/GK7ZLSRK7P8B9TV7',
+    verifiedBy:'Dot', verifiedOn:'2026-12-28', lastSaleDay:'2027-02-26'
+  });
+  function currentPlanningMonth(now = new Date()){
+    return String(now.getFullYear()).padStart(4, '0') + '-' + String(now.getMonth() + 1).padStart(2, '0');
+  }
+  function indiaDigitalStatus(month, throughCutoff = false){
+    if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(month))) return {status:'hold', reason:'Enter a valid planning month before counting Amazon.in digital royalties.'};
+    if(month >= '2027-03') return {status:'closed', reason:'Amazon.in eBooks and Kindle Unlimited in India ended after 26 February 2027. Enter eligible Amazon.com sales separately if you hold the rights; do not transfer these figures automatically.'};
+    if(month === '2027-02' && !throughCutoff) return {status:'hold', reason:'February 2027 is a partial month. Confirm that the entered Amazon.in sales and reads cover only the eligible period through 26 February.'};
+    return {status:'open', reason:month === '2027-02' ? 'Only eligible Amazon.in activity through 26 February 2027 is counted.' : 'Amazon.in digital royalties are available in this planning month, subject to the ordinary eligibility rules.'};
+  }
   const EBOOK_RULES = Object.freeze([...['G201645450', 'G200634560', 'G200644210', 'G202169970'].map(t => verified('Amazon KDP help page on eBook prices and tax (' + t + ')', t)),
     TAX_RATES.JP.source, verified('KDP Digital Book Pricing, section 4: 20% below print', 'G200634500')]);
 
@@ -259,7 +273,7 @@
       sales:{low:{}, base:{}, high:{}}};
   }
   function blankState(){
-    return {v:1, market:'US', planning:'USD', fileMb:'', option:'auto', publicDomain:false, select:'auto', trim:'', pages:'', pbInk:'premium', hcInk:'premium', otherTax:'', stores:{}};
+    return {v:1, market:'US', planning:'USD', planningMonth:'', indiaFebThroughCutoff:false, fileMb:'', option:'auto', publicDomain:false, select:'auto', trim:'', pages:'', pbInk:'premium', hcInk:'premium', otherTax:'', stores:{}};
   }
   // Amazon.com list prices never carry tax, so only the other stores need the question.
   const unsure = (x, kind, code) => num(x[kind]) !== null && x[kind + 'Net'] !== 'yes' && code !== 'US';
@@ -271,6 +285,8 @@
   // book: {pages, trim, selectActive, selectConfirmed, selectEstimated}; selectConfirmed is true only when the
   // end date of a current term was copied from KDP or confirmed there, which 70% needs in some stores. costs: {ads, other, startup} in the planning currency.
   function estimate(state, book, costs = {}, cuts = PRINT_CUT){
+    const planningMonth = state.planningMonth || currentPlanningMonth();
+    const india = indiaDigitalStatus(planningMonth, state.indiaFebThroughCutoff === true);
     const select = state.select === 'yes' || (state.select !== 'no' && Boolean(book.selectActive));
     const pages = num(state.pages) ?? num(book.pages), trim = state.trim || book.trim || 'regular';
     const monthly = (num(costs.ads) || 0) + (num(costs.other) || 0), startup = num(costs.startup) || 0;
@@ -299,6 +315,10 @@
         pb: printed('pb', pbPrice),
         hc: printed('hc', hcPrice)
       };
+      // Keep the entered historical figures, but never count non-eligible India digital activity.
+      if(code === 'IN' && india.status !== 'open'){
+        for(const f of ['ebook','kenp']) items[f] = {unit:null, unavailable:india.status === 'closed', missing:india.status === 'hold', problem:india.reason};
+      }
       const fx = cur === state.planning ? 1 : num(x.fx), wht = num(x.wht), scenarios = {};
       for(const k of SCENARIOS){
         let gross = 0, entered = false; const by = {}, left = [];
@@ -343,7 +363,7 @@
       const net = unit * (1 - Math.min(active.wht || 0, 100) / 100) * active.fx;
       if(net > 0) breakEven[f] = {perMonth:monthly > 0 ? Math.ceil(monthly / net - 1e-9) : null, startup:startup > 0 ? Math.ceil(startup / net - 1e-9) : null};
     }
-    return {planning:state.planning, select, pages, trim, monthly, startup, stores, active, totals, breakEven, missing:[...new Set(missing)], otherTax};
+    return {planning:state.planning, planningMonth, india, select, pages, trim, monthly, startup, stores, active, totals, breakEven, missing:[...new Set(missing)], otherTax};
   }
 
   const csvCell = v => { const t = String(v ?? ''); return /[",\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : /^[=+\-@]/.test(t) && !/^-?[\d.]+$/.test(t) ? "'" + t : t; };
@@ -360,14 +380,14 @@
       if(s.code !== state.planning) rows.push([s.name, s.currency, 'Exchange rate to ' + r.planning, s.fx ?? 'MISSING', '', '', '', '', '', '', x.fxDate ? 'dated ' + x.fxDate : '']);
     }
     rows.push(['TOTAL AFTER COSTS', r.planning, '', '', '', '', '', ...SCENARIOS.map(k => r.totals[k].entered ? r.totals[k].after : ''), r.missing.join(' ')]);
-    rows.push([], ['Scenario sales numbers were typed by the user. They are not forecasts.']);
+    rows.push([], ['Planning month', r.planningMonth], ['India digital status', r.india.status, r.india.reason], ['Scenario sales numbers were typed by the user. They are not forecasts.']);
     for(const src of Object.values(SOURCES)) rows.push([src.title, src.url, 'copy dated ' + (src.copyDate || 'unknown'), 'read ' + src.readOn]);
     for(const src of VERIFIED) rows.push([src.title, src.url, src.verifiedBy ? 'verified by ' + src.verifiedBy : 'verified', src.verifiedOn]);
     return rows.map(row => row.map(csvCell).join(',')).join('\r\n');
   }
 
-  const VERIFIED = Object.freeze([PB_CUT, HC_CUT, BELOW_RULE, TAX_RULE, ...EBOOK_RULES, ...HC_RULES]);
-  const api = {SOURCES, VERIFIED, EBOOK_TAX, EBOOK_OPEN, TAX_RATES, EBOOK_RULES, HC_SOLD, HC_RULES, unsureEbook, noCost, MISSING, PRINT_CUT, CUT_SOURCES:[PB_CUT, HC_CUT], BELOW_RULE, TAX_RULE, units, unsure, FUND, STORES, EBOOK, PB, HC, offered, cutFor, checkCuts, missingCuts, INKS, FORMATS, SCENARIOS, num, round, money, ebook, printCost, print, blankStore, blankState, estimate, csv};
+  const VERIFIED = Object.freeze([PB_CUT, HC_CUT, BELOW_RULE, TAX_RULE, INDIA_TRANSITION, ...EBOOK_RULES, ...HC_RULES]);
+  const api = {SOURCES, VERIFIED, INDIA_TRANSITION, indiaDigitalStatus, currentPlanningMonth, EBOOK_TAX, EBOOK_OPEN, TAX_RATES, EBOOK_RULES, HC_SOLD, HC_RULES, unsureEbook, noCost, MISSING, PRINT_CUT, CUT_SOURCES:[PB_CUT, HC_CUT], BELOW_RULE, TAX_RULE, units, unsure, FUND, STORES, EBOOK, PB, HC, offered, cutFor, checkCuts, missingCuts, INKS, FORMATS, SCENARIOS, num, round, money, ebook, printCost, print, blankStore, blankState, estimate, csv};
   root.DampyRoyalty = api;
   if(typeof module !== 'undefined' && module.exports) module.exports = api;
 })(typeof window !== 'undefined' ? window : globalThis);

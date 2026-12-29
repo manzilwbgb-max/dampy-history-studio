@@ -1,7 +1,8 @@
 {
   "format": "dampy.book-package-result",
-  "version": 1,
+  "version": 2,
   "packageId": "dampy-2027-01-04-abc123-480",
+  "manuscriptSha256": "2f0c4faf16a97087d20820f1fa00f609c57fda4b93b63c65f7b9198812f0fcfd",
   "outcome": "ok",
   "draft": false,
   "files": [

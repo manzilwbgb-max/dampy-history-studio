@@ -1,5 +1,5 @@
 // Offline cache for the DAMPY web app. Bump CACHE when the app files change.
-const CACHE = 'dampy-history-shell-v4';
+const CACHE = 'dampy-history-shell-v7';
 const APP_FILES = [
   './',
   'index.html',
@@ -8,6 +8,7 @@ const APP_FILES = [
   'brand-logo.svg',
   'icon-192.png',
   'icon-512.png',
+  'icon-maskable-512.png',
   'vendor/tailwind.css',
   'vendor/dampy-publishing.css',
   'vendor/dampy-royalty.js',
@@ -15,10 +16,23 @@ const APP_FILES = [
   'vendor/dampy-research.js',
   'vendor/dampy-bookrun.js',
   'vendor/dampy-weekly.js',
+  'vendor/dampy-pictures.js',
+  'vendor/dampy-result.js',
   'vendor/dampy-publishing-ui.js',
+  'vendor/dampy-legacy-restore.js',
+  'vendor/dampy-production-pdf.js',
+  'vendor/dampy-print-font.js',
+  'vendor/fontkit.umd.min.js',
+  'vendor/pdf-lib.min.js',
   'vendor/chart.umd.js',
   'vendor/lucide.min.js'
 ];
+
+// Only the static shell belongs in Cache Storage. API responses, user data and
+// other applications sharing this origin must not be touched by this worker.
+const SHELL_BASE = new URL('./', self.location.href);
+const SHELL_KEYS = new Set(APP_FILES.map(file => new URL(file, SHELL_BASE).href));
+const ROOT_KEY = new URL('./', SHELL_BASE).href;
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(APP_FILES)).then(() => self.skipWaiting()));
@@ -27,25 +41,29 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k.startsWith('dampy-history-shell-') && k !== CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
 
-// Same-origin files: use the network when online, the cache when offline.
-// Requests to other sites (book catalogues, Amazon) are left to the browser.
 self.addEventListener('fetch', event => {
-  const url = new URL(event.request.url);
-  if (event.request.method !== 'GET' || url.origin !== self.location.origin) return;
-  event.respondWith(
-    fetch(event.request)
-      .then(response => {
-        if (response.ok) {
-          const copy = response.clone();
-          caches.open(CACHE).then(cache => cache.put(event.request, copy));
-        }
-        return response;
-      })
-      .catch(() => caches.match(event.request, { ignoreSearch: true }).then(hit => hit || caches.match('index.html')))
-  );
+  const request = event.request;
+  const url = new URL(request.url);
+  if (request.method !== 'GET' || url.origin !== SHELL_BASE.origin) return;
+  // The installable start URL has a fixed tracking query; normalize only
+  // that exact root navigation. Never ignore arbitrary search parameters.
+  const isStart = request.mode === 'navigate' &&
+    url.href === ROOT_KEY + '?source=pwa';
+  const key = isStart ? ROOT_KEY : url.href;
+  if (!SHELL_KEYS.has(key)) return;
+
+  // The installed shell is a single version. A new deployment updates it
+  // through installation of the next worker, not by mixing old/new scripts.
+  // If a cached asset was evicted, fetch precisely that asset; do not cache
+  // an arbitrary response or return HTML in place of a missing script.
+  event.respondWith(caches.open(CACHE).then(async cache => {
+    const hit = await cache.match(key);
+    if (hit) return hit;
+    return fetch(request);
+  }));
 });

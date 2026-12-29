@@ -1,12 +1,23 @@
 {
   "format": "dampy.book-package",
-  "version": 1,
+  "version": 2,
   "createdAt": "2027-01-09T10:00:00.000Z",
   "id": "dampy-2027-01-04-abc123-480",
   "status": "ready",
+  "manuscript": {
+    "sha256": "2f0c4faf16a97087d20820f1fa00f609c57fda4b93b63c65f7b9198812f0fcfd",
+    "covers": "dampy.manuscript/2"
+  },
   "book": {
     "title": "Bells of the Invented Lake",
     "subtitle": "A made-up history for testing",
+    "outlineOrigins": [
+      {
+        "kind": "rules",
+        "tool": "",
+        "parts": []
+      }
+    ],
     "author": "A. Writer",
     "language": "en",
     "topic": "Invented ferries",
@@ -23,6 +34,14 @@
     "outlineApprovedAt": "2027-01-05T08:30:00.000Z",
     "searchWordsChecked": true
   },
+  "disclosure": {
+    "aiGeneratedText": "yes",
+    "rule": {
+      "text": "KDP requires AI-generated text to be disclosed, even after it was edited.",
+      "givenBy": "the project owner",
+      "givenOn": "2026-12-27"
+    }
+  },
   "chapters": [
     {
       "number": 1,
@@ -30,8 +49,14 @@
       "summary": "How the invented harbour got its bell",
       "text": "The harbour was small and the water was still.\n\nNobody on the shore had heard a bell before.",
       "status": "done",
-      "writtenBy": "author",
       "toCheck": 0,
+      "origins": [
+        {
+          "kind": "author",
+          "tool": "",
+          "parts": []
+        }
+      ],
       "sources": [
         "src-1",
         "src-2"
@@ -43,8 +68,32 @@
       "summary": "Why the invented ferries stopped",
       "text": "Ice closed the lake early that year.\n\nThe ferries waited for spring.",
       "status": "done",
-      "writtenBy": "ai",
       "toCheck": 0,
+      "origins": [
+        {
+          "kind": "ai",
+          "tool": "built-in",
+          "parts": [
+            {
+              "name": "opening",
+              "edited": true
+            },
+            {
+              "name": "middle",
+              "edited": false
+            },
+            {
+              "name": "closing",
+              "edited": false
+            }
+          ]
+        },
+        {
+          "kind": "author",
+          "tool": "",
+          "parts": []
+        }
+      ],
       "sources": [
         "src-2"
       ]

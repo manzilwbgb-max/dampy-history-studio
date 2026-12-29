@@ -1,1 +1,122 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1536 461"><rect width="1536" height="461" fill="#0c1b2f"/><rect x="26" y="26" width="1484" height="409" fill="none" stroke="#d0ae65" stroke-width="7"/><text x="768" y="220" text-anchor="middle" fill="#f2d17f" stroke="#070d16" stroke-width="3" paint-order="stroke" font-family="Georgia, 'Times New Roman', serif" font-size="158" font-weight="700" letter-spacing="25">DAMPY</text><path d="M486 276H1050" stroke="#d0ae65" stroke-width="8"/><text x="768" y="357" text-anchor="middle" fill="#f4f1e9" font-family="Arial, Helvetica, sans-serif" font-size="48" font-weight="700" letter-spacing="8">DOCUMENTARY ARCHAEOLOGY &amp; HISTORY</text></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000">
+  <defs>
+    <!-- Deep Emerald Green brand background (subtle vignette for studio depth) -->
+    <radialGradient id="emeraldBg" cx="50%" cy="44%" r="68%" fx="50%" fy="44%">
+      <stop offset="0%" stop-color="#03362b" />
+      <stop offset="62%" stop-color="#012820" />
+      <stop offset="100%" stop-color="#011e18" />
+    </radialGradient>
+
+    <!-- Satin Antique Gold for left open book page (luminous curved-page sheen) -->
+    <linearGradient id="goldPage" x1="12%" y1="10%" x2="95%" y2="92%">
+      <stop offset="0%" stop-color="#fff4d2" />
+      <stop offset="28%" stop-color="#fae0a2" />
+      <stop offset="62%" stop-color="#e9bc69" />
+      <stop offset="100%" stop-color="#cb9440" />
+    </linearGradient>
+
+    <!-- Warm Antique Gold for outer book cover/back-page rim -->
+    <linearGradient id="goldCover" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f5d48a" />
+      <stop offset="45%" stop-color="#e4b35c" />
+      <stop offset="100%" stop-color="#be8837" />
+    </linearGradient>
+
+    <!-- Brushed Antique Gold for right eReader bezel -->
+    <linearGradient id="goldReader" x1="8%" y1="6%" x2="94%" y2="94%">
+      <stop offset="0%" stop-color="#fce4a8" />
+      <stop offset="32%" stop-color="#efc574" />
+      <stop offset="70%" stop-color="#dfa952" />
+      <stop offset="100%" stop-color="#c68f3c" />
+    </linearGradient>
+
+    <!-- Luminous Antique Gold for rising page-ribbon flourish -->
+    <linearGradient id="goldFlourish" x1="8%" y1="75%" x2="96%" y2="12%">
+      <stop offset="0%" stop-color="#e3b15b" />
+      <stop offset="38%" stop-color="#fff2cb" />
+      <stop offset="72%" stop-color="#f2cb7c" />
+      <stop offset="100%" stop-color="#d49d46" />
+    </linearGradient>
+
+    <!-- Brushed antique gold metallic sheen for DAMPY wordmark -->
+    <linearGradient id="goldWordmark" gradientUnits="userSpaceOnUse" x1="180" y1="675" x2="820" y2="805">
+      <stop offset="0%" stop-color="#f6d58c" />
+      <stop offset="28%" stop-color="#fff2cb" />
+      <stop offset="56%" stop-color="#ecc06c" />
+      <stop offset="82%" stop-color="#f9dca0" />
+      <stop offset="100%" stop-color="#cf9842" />
+    </linearGradient>
+  </defs>
+
+  <rect x="0" y="0" width="1000" height="1000" fill="url(#emeraldBg)" />
+  <!-- Emblem Group -->
+  <g id="dampy-emblem">
+    <!-- 1. Rising Page-Ribbon Flourish (smooth tapered S-curve above spine) -->
+    <path d="M 456 312
+             C 454 242, 496 192, 566 184
+             C 620 178, 662 174, 698 148
+             C 672 204, 632 232, 574 238
+             C 514 244, 480 268, 456 312 Z"
+          fill="url(#goldFlourish)" />
+
+    <!-- 2. Left Open Book: Outer Back-Page & Cover Silhouette -->
+    <path d="M 266 294
+             L 285 299
+             L 285 552
+             C 356 544, 428 564, 488 625
+             C 424 584, 344 568, 266 584
+             Z"
+          fill="url(#goldCover)" />
+
+    <!-- 3. Left Open Book: Primary Curved Front Page -->
+    <path d="M 299 266
+             C 374 272, 444 298, 485 352
+             L 485 612
+             C 436 556, 368 532, 299 538
+             Z"
+          fill="url(#goldPage)" />
+
+    <!-- 4. Right eReader Bezel (even-odd cutout for screen & pill home button) -->
+    <path fill-rule="evenodd" fill="url(#goldReader)"
+          d="M 495 344
+             C 495 322, 506 306, 526 298
+             L 686 244
+             C 712 235, 734 252, 734 280
+             L 734 526
+             C 734 552, 718 570, 692 574
+             C 618 584, 554 598, 495 625
+             Z
+             M 513 356
+             C 513 338, 522 326, 539 320
+             L 679 273
+             C 697 267, 711 278, 711 298
+             L 711 492
+             C 711 508, 700 519, 683 522
+             L 538 552
+             C 522 555, 513 546, 513 530
+             Z
+             M 592 556
+             L 626 549
+             C 634 547.5, 640 552.5, 640 559.5
+             C 640 566.5, 634 572, 626 573.5
+             L 592 580.5
+             C 584 582, 578 577, 578 570
+             C 578 563, 584 557.5, 592 556
+             Z" />
+
+    <!-- 5. eReader Screen Text Lines (solid filled capsules parallel to screen perspective) -->
+    <rect x="546" y="380" width="134" height="13.5" rx="6.75" ry="6.75"
+          transform="rotate(-14.6 613 386.75)" fill="url(#goldReader)" />
+    <rect x="546" y="422" width="116" height="13.5" rx="6.75" ry="6.75"
+          transform="rotate(-14.6 604 428.75)" fill="url(#goldReader)" />
+  </g>
+
+  <!-- Wordmark Group: DAMPY (Cinzel Bold pure vector paths, optically kerned) -->
+  <g id="dampy-wordmark">
+    <path d="M405 700Q523 700 609.0 657.5Q695 615 741.5 536.5Q788 458 788 350Q788 242 741.5 163.5Q695 85 609.0 42.5Q523 0 405 0H167L166 42Q195 42 226.5 42.0Q258 42 288.0 42.0Q318 42 341.5 42.0Q365 42 379.0 42.0Q393 42 393 42Q465 42 517.0 79.5Q569 117 597.0 186.0Q625 255 625 350Q625 445 597.0 514.0Q569 583 517.0 620.5Q465 658 393 658Q393 658 378.5 658.0Q364 658 339.0 658.0Q314 658 283.0 658.0Q252 658 219.0 658.0Q186 658 156 658V700ZM269 700V0H119V700ZM122 73V0H42V10Q42 10 48.5 10.0Q55 10 55 10Q81 10 99.5 28.5Q118 47 119 73ZM122 627H119Q119 653 100.0 671.5Q81 690 55 690Q55 690 49.0 690.0Q43 690 43 690L42 700H122Z" transform="translate(171.24,792.00) scale(0.16104,-0.16104)" fill="url(#goldWordmark)" />
+    <path d="M354 720 681 6H501L293 527ZM139 73Q131 53 136.0 39.0Q141 25 153.0 17.5Q165 10 177 10H186V0H-28V10Q-28 10 -23.5 10.0Q-19 10 -19 10Q4 10 28.5 24.5Q53 39 69 73ZM354 720 358 598 110 3H37L296 589Q299 595 306.5 611.5Q314 628 322.5 649.0Q331 670 338.0 689.5Q345 709 345 720ZM459 238V196H165V238ZM474 73H649Q666 39 690.0 24.5Q714 10 737 10Q737 10 741.0 10.0Q745 10 745 10V0H427V10H436Q456 10 471.0 26.5Q486 43 474 73Z" transform="translate(307.80,792.00) scale(0.16104,-0.16104)" fill="url(#goldWordmark)" />
+    <path d="M780 714 788 605 491 90Q491 90 481.0 72.5Q471 55 461.5 30.0Q452 5 452 -20H442L403 67ZM102 73V0H-9V10Q-8 10 -0.5 10.0Q7 10 7 10Q34 10 55.0 26.5Q76 43 80 73ZM146 57Q146 56 146.0 55.0Q146 54 146 52Q146 36 157.5 22.5Q169 9 185 9H200V0H139V57ZM163 714H172L207 614L140 0H70ZM172 714 499 177 442 -20 146 477ZM789 714 884 0H723L673 460L780 714ZM853 73H874Q879 43 900.0 26.5Q921 10 947 10Q947 10 955.0 10.0Q963 10 963 10V0H853ZM717 57H724V0H663V9H678Q695 9 706.0 22.5Q717 36 717 52Q717 54 717.0 55.0Q717 56 717 57Z" transform="translate(431.96,792.00) scale(0.16104,-0.16104)" fill="url(#goldWordmark)" />
+    <path d="M259 700H379Q465 700 518.5 675.0Q572 650 598.5 606.5Q625 563 627 508Q629 457 610.0 415.0Q591 373 558.0 345.0Q525 317 482.5 304.5Q440 292 394.5 298.5Q349 305 306 333V343Q306 343 318.5 343.0Q331 343 350.5 347.0Q370 351 391.5 362.0Q413 373 432.0 396.0Q451 419 461 457Q465 470 466.5 486.5Q468 503 467 517Q466 581 432.5 619.5Q399 658 338 658H269Q269 658 266.5 668.5Q264 679 261.5 689.5Q259 700 259 700ZM272 700V0H122V700ZM125 73V0H45V10Q46 10 51.5 10.0Q57 10 58 10Q84 10 102.5 28.5Q121 47 122 73ZM125 627H122Q122 653 103.0 671.5Q84 690 58 690Q57 690 52.0 690.0Q47 690 46 690L45 700H125ZM269 73H272Q273 47 291.5 28.5Q310 10 336 10Q337 10 342.5 10.0Q348 10 349 10V0H269Z" transform="translate(596.06,792.00) scale(0.16104,-0.16104)" fill="url(#goldWordmark)" />
+    <path d="M213 699 418 327 276 313 42 699ZM423 322V0H273V322ZM584 699H662L413 302L362 312ZM543 628Q552 642 548.0 656.5Q544 671 533.0 680.5Q522 690 508 690Q508 690 502.0 690.0Q496 690 496 690V700H735V690H721Q690 690 662.5 672.0Q635 654 620 631ZM252 628 83 631Q69 654 42.0 672.0Q15 690 -17 690H-31V700H300V690Q300 690 293.5 690.0Q287 690 287 690Q265 690 253.5 669.5Q242 649 252 628ZM276 73V0H196V10Q196 10 202.0 10.0Q208 10 209 10Q235 10 253.5 28.5Q272 47 273 73ZM420 73H423Q423 47 442.0 28.5Q461 10 487 10Q487 10 493.0 10.0Q499 10 499 10V0H420Z" transform="translate(703.64,792.00) scale(0.16104,-0.16104)" fill="url(#goldWordmark)" />
+  </g>
+</svg>

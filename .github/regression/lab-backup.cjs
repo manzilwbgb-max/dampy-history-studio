@@ -146,6 +146,10 @@ async function makeWorkspace(dev, label) {
   const aplus = Array.from({ length: 12 }, (_, i) => ({ name: label + '-aplus-' + String(i + 1).padStart(2, '0') + '.png', data: dataUrl('image/png', png(i + 1)), layout: i % 2 ? 'left' : 'overlay', module: String(i % 5 + 1), alt: 'Alt ' + (i + 1) }));
   w.__aplus = aplus; w.__cover = dataUrl('image/jpeg', JPEG);
   w.eval('pubCoverDataUrl=window.__cover; pubAplusAssets=window.__aplus.map(a=>({...a})); pubRenderAplus(); pubSetUnsaved(true);');
+  d.getElementById('pubCoverOrigin').value = 'authentic';
+  type(w, d.getElementById('pubCoverCreator'), 'Studio test ' + label);
+  type(w, d.getElementById('pubCoverLicence'), 'CC BY 4.0');
+  type(w, d.getElementById('pubCoverSource'), 'https://example.org/test/' + label);
   w.eval("state.pkg.title = 'The Hidden Harbour (" + label + ")'; saveState();");
   w.localStorage.setItem('dampy_launch_shortlist_v1', JSON.stringify({ market: 'US', US: [{ topic: 'Harbour ' + label }] }));
   await w.eval('pubWriteDraft()');
@@ -239,6 +243,10 @@ test('B1', 'a backup restores on another device after asking first, with the twe
   ok(d.getElementById('pubManuscript').value === MANUSCRIPT + '\n\nA', 'manuscript not restored');
   ok(d.getElementById('pubStoryDescription').value === 'Description A', 'description not restored');
   ok(d.getElementById('pubCoverPassthrough')?.checked === true, 'cover passthrough not restored');
+  ok(d.getElementById('pubCoverOrigin').value === 'authentic' &&
+    d.getElementById('pubCoverCreator').value === 'Studio test A' &&
+    d.getElementById('pubCoverLicence').value === 'CC BY 4.0' &&
+    d.getElementById('pubCoverSource').value === 'https://example.org/test/A', 'cover credit missing after restore');
   const got = w.eval('pubAplusAssets.map(a=>a.name)');
   ok(JSON.stringify(Array.from(got)) === JSON.stringify(wantNames), 'A+ order changed: ' + Array.from(got).join(','));
   const gotData = Array.from(w.eval('pubAplusAssets.map(a=>a.data)'));
@@ -247,6 +255,48 @@ test('B1', 'a backup restores on another device after asking first, with the twe
   ok(/Harbour A/.test(w.localStorage.getItem('dampy_launch_shortlist_v1') || ''), 'research list not restored');
   ok(!d.getElementById('backupUndo').classList.contains('hidden'), 'Undo is not offered');
   s.close();
+});
+
+test('B5', 'rejecting an over-limit backup also drops the previous selection', async (base) => {
+  const dev = device(base, pageFile), s = await makeWorkspace(dev, 'Pending');
+  try {
+    const good = await exportBackup(s);
+    const before = await snapshot(dev, s);
+    await pickFile(s, good);
+    const hidden = () => s.d.getElementById('backupReview').classList.contains('hidden');
+    ok(!hidden(), 'good backup should ask first');
+    const input = s.d.getElementById('backupImport');
+    Object.defineProperty(input, 'files', { value: [{ size: 80 * 1024 * 1024 + 1 }], configurable: true });
+    input.dispatchEvent(new s.w.Event('change'));
+    ok(hidden() && !s.w.eval('dampyPendingBackup'), 'stale backup can still be restored');
+    ok(before === await snapshot(dev, s), 'changed the current draft');
+  } finally { s.close(); }
+});
+
+test('B6', 'an old picture check finishing late cannot reopen a refused backup', async (base) => {
+  const dev = device(base, pageFile), s = await makeWorkspace(dev, 'Delayed');
+  try {
+    const good = await exportBackup(s), input = s.d.getElementById('backupImport');
+    const select = file => {
+      Object.defineProperty(input, 'files', {value: [file], configurable: true});
+      input.dispatchEvent(new s.w.Event('change', {bubbles:true}));
+    };
+    let finish;
+    const slow = new s.w.File([good], 'slow.json', {type:'application/json'});
+    slow.arrayBuffer = () => new Promise(resolve => { finish = resolve; });
+    select(slow);
+    for (let i=0; i<100 && !finish; i++) await wait(5);
+    ok(finish, 'picture preflight did not start');
+    select({size: 80 * 1024 * 1024 + 1});
+    const status = s.d.getElementById('backupStatus');
+    ok(/larger than 80/.test(status.textContent), 'new choice was not refused');
+    finish(new s.w.TextEncoder().encode(good).buffer);
+    await wait(150);
+    ok(!s.w.eval('dampyPendingBackup') && s.d.getElementById('backupReview').classList.contains('hidden') &&
+      /larger than 80/.test(status.textContent), 'late picture preflight replaced the refusal');
+    await pickFile(s, good);
+    ok(s.w.eval('dampyPendingBackup'), 'next good file did not reach review');
+  } finally { s.close(); }
 });
 
 test('B2', 'damaged, cut-short or foreign files are refused and change nothing', async (base) => {
@@ -266,6 +316,11 @@ test('B2', 'damaged, cut-short or foreign files are refused and change nothing',
     ['a damaged cover', variant((b) => { b.draft.cover = 'data:image/png;base64,@@@'; })],
     ['an A+ image without data', variant((b) => { delete b.draft.aplusAssets[5].data; })],
     ['a script instead of an image', variant((b) => { b.draft.aplusAssets[0].data = 'data:text/html;base64,PHNjcmlwdD4='; })],
+    ...[[8001,8000],[16385,1],[0,12]].map(([w,h]) => ['bad cover dimensions '+w, variant(b=>{
+      const raw=png(7); raw.writeUInt32BE(w,16); raw.writeUInt32BE(h,20); b.draft.cover=dataUrl('image/png',raw);
+    })]),
+    ['A+ dimensions', variant(b=>{const raw=png(8); raw.writeUInt32BE(15000,16); raw.writeUInt32BE(12000,20); b.draft.aplusAssets[4].data=dataUrl('image/png',raw);})],
+    ['wrong A+ type', variant(b=>{b.draft.aplusAssets[5].data=dataUrl('image/png',JPEG);})],
     ['a damaged field', variant((b) => { b.draft.manuscript = 42; })],
   ];
   ok(good.draft.aplusAssets.length === 12, 'fixture');

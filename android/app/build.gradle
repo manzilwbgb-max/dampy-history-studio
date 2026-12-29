@@ -9,7 +9,7 @@ def generatedWebAssets = layout.buildDirectory.dir('generated/webassets')
 
 def copyWebAssets = tasks.register('copyWebAssets', Sync) {
     from(webRoot) {
-        include 'index.html', 'manifest.webmanifest', 'icon.svg', 'brand-logo.svg', 'icon-192.png', 'icon-512.png', 'vendor/**'
+        include 'index.html', 'manifest.webmanifest', 'icon.svg', 'brand-logo.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'vendor/**'
     }
     into generatedWebAssets.map { it.dir('www') }
 }
@@ -94,6 +94,7 @@ android {
 }
 
 dependencies {
+    implementation 'androidx.work:work-runtime:2.9.1'
     androidTestImplementation 'androidx.test:core:1.6.1'
     androidTestImplementation 'androidx.test:runner:1.6.2'
     androidTestImplementation 'androidx.test.ext:junit:1.2.1'

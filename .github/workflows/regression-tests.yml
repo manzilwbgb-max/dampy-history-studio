@@ -68,6 +68,12 @@ jobs:
       - name: Break the code one place at a time (every break must be caught)
         working-directory: .github/regression
         run: node publishing-core.cjs --prove
+      - name: India Kindle Store and KU transition (Feb 2027 cutoff)
+        working-directory: .github/regression
+        run: node india-transition-tests.cjs ../..
+      - name: Service worker offline shell v7 (mock environment)
+        working-directory: .github/regression
+        run: node test-sw.cjs ../../sw.js
 
   free-sources:
     name: Free research sources still answer a browser (information only)

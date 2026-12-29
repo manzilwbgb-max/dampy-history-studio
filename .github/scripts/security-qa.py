@@ -93,7 +93,7 @@ ns = "{http://schemas.android.com/apk/res/android}"
 app = manifest.find("application")
 assert app.get(ns + "allowBackup") == "false", "App backup enabled"
 assert app.get(ns + "usesCleartextTraffic") == "false", "Cleartext traffic not blocked"
-assert {p.get(ns + "name") for p in manifest.findall("uses-permission")} == {"android.permission.INTERNET"}, "Unexpected permissions"
+assert {p.get(ns + "name") for p in manifest.findall("uses-permission")} == {"android.permission.INTERNET", "android.permission.POST_NOTIFICATIONS"}, "Unexpected permissions"
 sdk23_perms = {p.get(ns + "name") for p in manifest.findall("uses-permission-sdk-23")}
 assert not sdk23_perms, f"Unexpected uses-permission-sdk-23: {sdk23_perms}"
 
