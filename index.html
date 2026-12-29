@@ -5644,11 +5644,9 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
       const includeHc=(p.editionScope||'both_pb_hc')!=='paperback_only';
       try{
         await pubWrapQueue;
-        if(p.interior!=='premium')throw Error('Use the 6 × 9 Premium Color profile for the combined paperback and hardcover package.');
         const pbInput=document.getElementById('pubPaperbackCoverPdf').files[0],hcInput=document.getElementById('pubHardcoverCoverPdf').files[0];
         const pbAsset=pubWrapAssets.paperback,hcAsset=pubWrapAssets.hardcover;
         const pb=pbInput||pbAsset?.blob,hc=hcInput||hcAsset?.blob;
-        if(!pb||(includeHc&&!hc))throw Error(includeHc?'Import both finished paperback and hardcover PDF wraps.':'Import the finished paperback PDF wrap.');
         if(!pbInput&&pbAsset){
           const st=pubWrapStatus('paperback',p);
           if(st.stale)throw Error('The saved paperback wrap PDF is stale ('+st.reasons.join('; ')+'). Re-import a fresh official KDP wrap for this exact manuscript and page count.');
@@ -5657,6 +5655,8 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
           const st=pubWrapStatus('hardcover',p);
           if(st.stale)throw Error('The saved hardcover wrap PDF is stale ('+st.reasons.join('; ')+'). Re-import a fresh official KDP wrap for this exact manuscript and page count.');
         }
+        if(p.interior!=='premium')throw Error('Use the 6 × 9 Premium Color profile for the combined paperback and hardcover package.');
+        if(!pb||(includeHc&&!hc))throw Error(includeHc?'Import both finished paperback and hardcover PDF wraps.':'Import the finished paperback PDF wrap.');
         if(!document.getElementById('pubWrapReviewed').checked)throw Error(includeHc?'Confirm you used both official KDP templates for this exact page count.':'Confirm you used the official KDP paperback template for this exact page count.');
         if(!p.aplus.trim()||!pubAplusAssets.length||!document.getElementById('pubAplusReviewed').checked)throw Error('Add A+ copy and images, then confirm module dimensions and alt text.');
         const hybrid=document.getElementById('kitEnabled'), picked=document.getElementById('kitFiles');
