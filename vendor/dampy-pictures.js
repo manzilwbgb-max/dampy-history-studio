@@ -135,7 +135,7 @@
   // ---------- Pictures in a saved workspace ----------
   // The first picture that must not be opened, in words, or ''. Reads headers only. {cover, aplusAssets:[{name, data}]}
   function problem(draft){
-    const list = [['The cover', draft?.cover], ...(Array.isArray(draft?.aplusAssets) ? draft.aplusAssets : []).map((a, i) => ['A+ picture ' + (i + 1) + (a?.name ? ' (' + String(a.name).slice(0, 60) + ')' : ''), a?.data])];
+    const list = [['The cover', draft?.cover], ...(Array.isArray(draft?.aplusAssets) ? draft.aplusAssets : []).map((a, i) => ['A+ picture ' + (i + 1) + (a?.name ? ' (' + String(a.name).slice(0, 60) + ')' : ''), a?.data]), ...(Array.isArray(draft?.plateAssets)?draft.plateAssets:[]).map((a,i)=>['Interior plate '+(i+1),a?.data])];
     let total = 0;
     for(const [what, url] of list){
       if(url == null || url === '') continue;
@@ -209,6 +209,7 @@
         const good = [], bad = [], made = []; let total = env.held();
         for(const file of files){
           try{
+            if(field.id==='pubPlateUpload'&&typeof env.plateSlots==='function'&&good.length>=env.plateSlots())throw Error('Maximum 200 interior plates per book.');
             const x = await prepare(file, env.draw);
             if(x.from && !FIELDS[field.id]) throw Error('A+ pictures have to be JPG or PNG files.');
             if((total += x.file.size) > LIMITS.MAX_TOTAL){ total -= x.file.size; throw Error('The pictures for one book can be ' + LIMITS.MAX_TOTAL / MB + ' MB together. Remove some first.'); }

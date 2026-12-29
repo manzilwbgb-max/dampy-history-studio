@@ -71,7 +71,7 @@ jobs:
       - name: India Kindle Store and KU transition (Feb 2027 cutoff)
         working-directory: .github/regression
         run: node india-transition-tests.cjs ../..
-      - name: Service worker offline shell v9-emerald-hybrid (mock environment)
+      - name: Service worker offline shell v10-plate-drafts (mock environment)
         working-directory: .github/regression
         run: node test-sw.cjs ../../sw.js
       - name: Hybrid Kindle Create handoff (DOCX, V2 receipt, source digest, guards)
@@ -169,6 +169,18 @@ jobs:
               assert "Bells of the Invented Lake" in body_xml and "Chapter references" in body_xml
           print(f"PASS: Hybrid browser verified {len(h_story)}/{len(h_story)} manifest entries across browser and bridge ZIPs; DOCX SHA-256={hashlib.sha256(kit_doc).hexdigest()}")
           PY
+      - name: Run 60/200-plate persistence, blob-cache, backup/Undo and concurrent-import checks
+        run: |
+          set -Eeuo pipefail
+          tmp_out="$(mktemp -d)"
+          python3 -m http.server 8080 --bind 127.0.0.1 > "$tmp_out/http.log" 2>&1 &
+          srv=$!
+          trap 'kill "$srv" 2>/dev/null || true; rm -rf "$tmp_out"' EXIT
+          for _ in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8080/ >/dev/null && break
+            sleep 1
+          done
+          (cd "$tmp_out" && NODE_PATH="${GITHUB_WORKSPACE}/node_modules" TEST_ORIGIN="http://127.0.0.1:8080" node "${GITHUB_WORKSPACE}/.github/regression/plate-persistence-browser.cjs")
 
 
   free-sources:

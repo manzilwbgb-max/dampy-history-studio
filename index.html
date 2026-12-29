@@ -1084,7 +1084,7 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
         </label>
         <label class="flex items-start gap-2 text-xs text-slate-300"><input id="pubPrintRights" type="checkbox"> I have rights to reproduce the selected plates and have labelled any reconstructions in their captions.</label>
         <label class="flex items-start gap-2 text-xs text-slate-300"><input id="pubIllustratedEpub" type="checkbox"> Include captioned, rights-confirmed illustrations in the Kindle EPUB (grouped in the imported order or placement map).</label>
-        <p class="text-[10px] text-slate-500">Interior plate files and print-wrap PDFs are kept in this browser session only (not saved in IndexedDB) until ZIP export; large sets may use substantial device memory. This importer does not verify copyright ownership or generate images.</p>
+        <p class="text-[10px] text-slate-500">Interior plate files, captions and credits are saved with the draft. Print-wrap PDFs are session-only; retain their originals. Large sets may use substantial device memory. This importer does not verify copyright ownership or generate images.</p>
       </div>
       <div class="surface-card rounded-xl p-4 space-y-3">
         <h3 class="font-bold text-amber-200">4. Edition layout &amp; hardcover template dimensions</h3>
@@ -2628,6 +2628,7 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
       draft.coverPassthrough = Boolean(document.getElementById('pubCoverPassthrough')?.checked);
       draft.cover = pubCoverDataUrl || '';
       draft.aplusAssets = (Array.isArray(pubAplusAssets) ? pubAplusAssets : []).map(({ name, data, layout, module, alt }) => ({ name: String(name || ''), data, layout: String(layout || ''), module: String(module || '1'), alt: String(alt || '') }));
+      draft.plateAssets=pubPlateAssets.map(({name,data,width,height,type,caption,origin,credit})=>({name:String(name||''),data,width,height,type:String(type||''),caption:String(caption||''),origin:String(origin||''),credit:String(credit||'')}));
       return draft;
     }
     function dampyBackupCollect() {
@@ -2651,15 +2652,16 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
         refs + ' chapter source' + (refs === 1 ? '' : 's'),
         (Array.isArray(studio.sources) ? studio.sources.length : 0) + ' research sources',
         draft.cover ? 'a cover image' : 'no cover image',
-        draft.aplusAssets.length + ' A+ image' + (draft.aplusAssets.length === 1 ? '' : 's')
+        draft.aplusAssets.length + ' A+ image' + (draft.aplusAssets.length === 1 ? '' : 's'),
+        (draft.plateAssets||[]).length+' interior plates'
       ];
       return 'Backup from ' + (isNaN(when) ? 'an unknown date' : when.toLocaleString()) + ': ' + parts.join(', ') + '.';
     }
     // Also check declared MIME type and decoded size before offering a workspace restore.
-    function dampyCheckRestorePictures(d) {
+    function dampyCheckRestorePictures(d, initialTotal = 0) {
       const {measure, LIMITS} = DampyPictures;
-      let total = 0;
-      for (const url of [d.cover, ...d.aplusAssets.map(a => a.data)]) {
+      let total = initialTotal;
+      for (const url of [d.cover, ...(d.aplusAssets||[]).map(a => a.data), ...(d.plateAssets||[]).map(a=>a.data)]) {
         if (!url) continue;
         const start = url.indexOf(',') + 1;
         const bytes = Math.floor((url.length - start) * 3 / 4) - (url.endsWith('==') ? 2 : url.endsWith('=') ? 1 : 0);
@@ -2694,11 +2696,21 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
         if (!a || typeof a !== 'object' || typeof a.data !== 'string' || !DAMPY_IMAGE_RE.test(a.data)) throw bad('A+ image ' + (i + 1) + ' in this backup is damaged.');
         for (const f of ['name', 'layout', 'module', 'alt']) if (typeof a[f] !== 'string') throw bad('A+ image ' + (i + 1) + ' in this backup is damaged.');
       });
+      if(d.plateAssets!==undefined){
+        if(!Array.isArray(d.plateAssets)||d.plateAssets.length>PUB_MAX_PLATES)throw bad('The interior plates in this backup exceed the book limit.');
+        d.plateAssets.forEach((a,i)=>{
+          if(!a||typeof a.data!=='string'||!DAMPY_IMAGE_RE.test(a.data)||!Number.isInteger(a.width)||!Number.isInteger(a.height)||a.width<1||a.height<1)throw bad('Interior plate '+(i+1)+' is damaged.');
+          for(const k of ['name','type','caption','origin','credit'])if(typeof a[k]!=='string')throw bad('Interior plate '+(i+1)+' metadata is damaged.');
+          const pic=DampyPictures.measure(dataUriToBytes(a.data));
+          if(!pic||!((pic.width===a.width&&pic.height===a.height)||(pic.width===a.height&&pic.height===a.width)))throw bad('Interior plate '+(i+1)+' dimensions do not match its bytes.');
+        });
+      }
       try { dampyCheckRestorePictures(d); } catch (e) { throw bad(e.message); }
       // Check that the stored bytes can be turned into blobs before offering restore.
       try {
         if (d.cover) pubDraftImageBlob(d.cover);
         d.aplusAssets.forEach((a) => pubDraftImageBlob(a.data));
+        (d.plateAssets||[]).forEach(a=>pubDraftImageBlob(a.data));
       } catch (e) { throw bad('An image in this backup is damaged.'); }
       return b;
     }
@@ -2726,6 +2738,7 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
       record.coverPassthrough = Boolean(d.coverPassthrough);
       record.cover = d.cover ? pubDraftImageBlob(d.cover) : null;
       record.aplusAssets = d.aplusAssets.map(({ data, ...fields }) => ({ ...fields, blob: pubDraftImageBlob(data) }));
+      record.plateAssets=(d.plateAssets||[]).map(item=>{const {data,...fields}=item;return {...fields,blob:pubPlateBlob(item)};});
       return record;
     }
     async function dampyBackupApply(b) {
@@ -2770,7 +2783,10 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
       document.getElementById('backupExport').addEventListener('click', () => {
         let b;
         try { b = dampyBackupCollect(); } catch (e) { status.textContent = e.message; return; }
+        const approx=[b.draft.cover,...b.draft.aplusAssets.map(a=>a.data),...(b.draft.plateAssets||[]).map(a=>a.data)].reduce((n,d)=>n+String(d||'').length,0);
+        if(approx>78*1024*1024){status.textContent='This complete draft exceeds the 80 MB workspace backup limit. Keep the original artwork and export a review ZIP; a large binary backup is not available yet.';return;}
         const json = JSON.stringify(b);
+        if(new Blob([json]).size>80*1024*1024){status.textContent='This complete draft exceeds the 80 MB workspace backup limit. No incomplete backup was made.';return;}
         const day = new Date().toISOString().slice(0, 10);
         saveBlob(new Blob([json], { type: 'application/json' }), 'dampy-workspace-backup-' + day + '.json');
         status.textContent = 'Backup prepared (' + (json.length / 1048576).toFixed(json.length < 1048576 ? 2 : 1) + ' MB). Keep the file somewhere safe, such as Google Drive.';
@@ -3586,6 +3602,17 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
     let pubCoverDataUrl = '';
     let pubAplusAssets = [];
     let pubPlateAssets = [];
+    let pubPlateQueue=Promise.resolve(),pubPendingPlateSlots=0,pubPendingPlateBytes=0;
+    const PUB_MAX_PLATES=200;
+    const pubPlateBlobCache=new WeakMap();
+    function pubCachePlateBlob(item,blob){if(item&&typeof item==='object'&&blob instanceof Blob)pubPlateBlobCache.set(item,{data:item.data,blob});return item;}
+    function pubPlateBlob(item){
+      const hit=item&&typeof item==='object'?pubPlateBlobCache.get(item):null;
+      if(hit&&hit.data===item.data&&hit.blob instanceof Blob)return hit.blob;
+      const blob=pubDraftImageBlob(item.data);
+      pubCachePlateBlob(item,blob);
+      return blob;
+    }
     const pubEsc = value => String(value || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     let pubDirty=false, pubAutosaveTimer=0, pubDraftWrite=Promise.resolve(), pubAutosaveWarned=false;
     function pubSetUnsaved(dirty) {
@@ -3869,7 +3896,7 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
       ['pubStoryDescription','storyDescription'], ['pubStoryKeywords','storyKeywords'],
       ['pubAplusCopy','aplus'], ['pubPageCount','pages'], ['pubInteriorType','interior'],
       ['pubPlateTarget','plateTarget'], ['pubHcWidth','hcW'], ['pubHcHeight','hcH'],
-      ['pubPlacementMap','placementMap'], ['pubEditionLayout','editionLayout'], ['pubEditionScope','editionScope'],
+      ['pubPlacementMap','placementMap'], ['pubEditionLayout','editionLayout'], ['pubEditionScope','editionScope'], ['pubPlateProvenance','plateProvenance'],
       ['pubCoverOrigin','coverOrigin'], ['pubCoverCreator','coverCreator'], ['pubCoverLicence','coverLicence'], ['pubCoverSource','coverSource']
     ];
     let pubDraftReadable=false, pubPendingDraftImages=0;
@@ -3923,6 +3950,7 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
         draft.coverPassthrough=Boolean(document.getElementById('pubCoverPassthrough')?.checked);
         draft.cover=pubCoverDataUrl?pubDraftImageBlob(pubCoverDataUrl):null;
         draft.aplusAssets=(Array.isArray(pubAplusAssets)?pubAplusAssets:[]).map(({data,...fields})=>({...fields,blob:pubDraftImageBlob(data)}));
+        draft.plateAssets=pubPlateAssets.map(item=>{const {data,...fields}=item;return {...fields,blob:pubPlateBlob(item)};});
         const dirtyAtStart=pubDirty;
         pubDirty=false;
         try { await pubDraftRequest('readwrite',draft); }
@@ -3941,13 +3969,40 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
         const rawAplus=draft&&Array.isArray(draft.aplusAssets)?draft.aplusAssets:[];
         v=draft?{...draft,cover:draft.cover?await pubDraftImageUrl(draft.cover):'',
           aplusAssets:await Promise.all(rawAplus.filter(item=>item&&item.blob).map(async ({blob,...fields})=>({...fields,data:await pubDraftImageUrl(blob)})))}:legacy();
+        if(draft){
+          const plates=Array.isArray(draft.plateAssets)?draft.plateAssets:[];
+          if(plates.length>PUB_MAX_PLATES)throw Error('Stored plate count exceeds the book limit.');
+          const {measure,LIMITS}=DampyPictures;
+          let plateTotal=0;
+          v.plateAssets=[];
+          for(const raw of plates){
+            if(!raw||!raw.blob||!(raw.blob instanceof Blob))throw Error('Missing stored plate bytes.');
+            const {blob,...fields}=raw;
+            const bytes=new Uint8Array(await blob.arrayBuffer());
+            plateTotal+=bytes.length;
+            if(bytes.length>LIMITS.MAX_FILE||plateTotal>LIMITS.MAX_TOTAL)throw Error('The backup exceeds the picture file limit.');
+            const pic=measure(bytes);
+            if(!pic||!pic.width||!pic.height||Math.max(pic.width,pic.height)>LIMITS.MAX_EDGE||pic.width*pic.height>LIMITS.MAX_PIXELS)
+              throw Error('A picture has invalid or excessive dimensions or a mismatched type.');
+            const mime='image/'+pic.type;
+            const decl=String(blob.type||'').toLowerCase().replace(/^image\/jpg$/,'image/jpeg');
+            if(decl&&decl.startsWith('image/')&&decl!==mime)throw Error('A picture has invalid or excessive dimensions or a mismatched type.');
+            const typedBlob=blob.type===mime?blob:new Blob([bytes],{type:mime});
+            const data=await pubDraftImageUrl(typedBlob);
+            const item={...fields,data};
+            pubCachePlateBlob(item,typedBlob);
+            v.plateAssets.push(item);
+          }
+          const est=u=>{if(!u)return 0;const s=u.indexOf(',')+1;return Math.floor((u.length-s)*3/4)-(u.endsWith('==')?2:u.endsWith('=')?1:0);};
+          if(plateTotal+est(v.cover)+v.aplusAssets.reduce((n,a)=>n+est(a.data),0)>LIMITS.MAX_TOTAL)throw Error('The backup exceeds the picture file limit.');
+        }
         pubDraftReadable=true;
         if(warn){warn.textContent='';warn.classList.add('hidden');}
       } catch(error){
         // Never overwrite a newer draft when it could not be opened.
         try{v=legacy();}catch{v={};}
         if(warn){
-          warn.textContent='Saved inputs could not be opened from IndexedDB. Saving is paused to protect any newer draft; export a ZIP before reloading. Interior plates and print-wrap PDFs are session-only.';
+          warn.textContent='Saved inputs could not be opened from IndexedDB. Saving is paused to protect any newer draft; export a ZIP before reloading. Print-wrap PDFs are session-only; keep their originals.';
           warn.classList.remove('hidden');
         }
         showToast('Saved inputs could not be opened. Some older inputs may be shown.');
@@ -3957,6 +4012,7 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
       if(passthrough && typeof v.coverPassthrough==='boolean')passthrough.checked=v.coverPassthrough;
       pubCoverDataUrl=v.cover||'';
       pubAplusAssets=Array.isArray(v.aplusAssets)?v.aplusAssets:[];
+      pubPlateAssets=Array.isArray(v.plateAssets)?v.plateAssets:[];
       if(pubCoverDataUrl){const im=document.getElementById('pubCoverPreview');im.src=pubCoverDataUrl;im.classList.remove('hidden');}
       pubRenderAplus();
     }
@@ -4031,7 +4087,37 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
         }
         e.target.value='';
       });
-      document.getElementById('pubPlateUpload').addEventListener('change',e=>{const incoming=Array.from(e.target.files||[]);incoming.forEach(file=>{if(pubPlateAssets.length>=200){showToast('Maximum 200 plate assets per book.');return;}const reader=new FileReader();reader.onload=()=>{const data=String(reader.result);const im=new Image();im.onload=()=>{pubPlateAssets.push({name:file.name,data,width:im.naturalWidth,height:im.naturalHeight,type:file.type});pubRenderPlates();pubClearStoryReady();pubSetUnsaved(true);};im.onerror=()=>showToast('Could not read image: '+file.name);im.src=data;};reader.readAsDataURL(file);});e.target.value='';});
+      document.getElementById('pubPlateUpload').addEventListener('change',e=>{
+        const available=Math.max(0,PUB_MAX_PLATES-pubPlateAssets.length-pubPendingPlateSlots);
+        const incoming=Array.from(e.target.files||[]),accepted=incoming.slice(0,available);
+        if(accepted.length<incoming.length)showToast('Maximum 200 plate assets per book. '+(incoming.length-accepted.length)+' selection(s) not added.');
+        e.target.value='';
+        if(!accepted.length)return;
+        pubPendingPlateSlots+=accepted.length;pubPendingPlateBytes+=accepted.reduce((sum,f)=>sum+f.size,0);pubPendingDraftImages++;
+        const work=async()=>{
+          let changed=false;
+          for(const file of accepted){
+            let image;
+            try{
+              const bytes=new Uint8Array(await file.arrayBuffer());
+              const pic=DampyPictures.measure(bytes);
+              const mime=pic?'image/'+pic.type:(/^image\/[a-z0-9.+-]+$/i.test(file.type)?file.type:'');
+              if(!mime)throw Error('Unsupported image format.');
+              const blob=new Blob([bytes],{type:mime});
+              const data=await pubDraftImageUrl(blob);
+              image=new Image();
+              await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(Error('Could not decode'));image.src=data;});
+              const item={name:file.name,data,width:image.naturalWidth,height:image.naturalHeight,type:file.type};
+              pubCachePlateBlob(item,blob);
+              pubPlateAssets.push(item);
+              changed=true;
+            }catch(error){showToast('Could not read image: '+file.name);}
+            finally{if(image)image.src='';pubPendingPlateSlots--;pubPendingPlateBytes-=file.size;}
+          }
+          if(changed){pubRenderPlates();pubClearStoryReady();pubSetUnsaved(true);}
+        };
+        pubPlateQueue=pubPlateQueue.then(work,work).finally(()=>pubPendingDraftImages--);
+      });
       const updateRefs=()=>{
         const text=document.getElementById('pubManuscript').value.trim();
         document.getElementById('pubReferenceOrder').textContent=text?'Source chapter order: '+pubSplitChapters(text).map((c,i)=>(i+1)+'. '+c.title).join(' · '):'Add manuscript text to see chapter numbers.';
@@ -4046,7 +4132,7 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
       document.getElementById('pubCheckInputs').addEventListener('click',pubShowInputChecklist);
       const storyAck=document.getElementById('pubStoryReady');
       storyAck.addEventListener('change',()=>{storyAck.dataset.title=storyAck.checked?String(state.pkg.title||'').trim():'';});
-      const dirtyFields=['pubManuscript','pubReferences','pubPaperbackCoverPdf','pubHardcoverCoverPdf','pubCoverUpload','pubAplusUpload','pubPlateUpload','pubAplusCopy','pubStoryDescription','pubStoryKeywords','pubPlacementMap','pubPageCount','pubInteriorType','pubPlateTarget','pubHcWidth','pubHcHeight','pubEditionLayout','pubEditionScope','pubCoverPassthrough','pubCoverOrigin','pubCoverCreator','pubCoverLicence','pubCoverSource'];
+      const dirtyFields=['pubManuscript','pubReferences','pubPaperbackCoverPdf','pubHardcoverCoverPdf','pubCoverUpload','pubAplusUpload','pubPlateUpload','pubPlateProvenance','pubAplusCopy','pubStoryDescription','pubStoryKeywords','pubPlacementMap','pubPageCount','pubInteriorType','pubPlateTarget','pubHcWidth','pubHcHeight','pubEditionLayout','pubEditionScope','pubCoverPassthrough','pubCoverOrigin','pubCoverCreator','pubCoverLicence','pubCoverSource'];
       for(const id of ['pubCoverOrigin','pubCoverCreator','pubCoverLicence','pubCoverSource','pubCoverPassthrough'])document.getElementById(id).addEventListener(id==='pubCoverOrigin'||id==='pubCoverPassthrough'?'change':'input',()=>pubShowCoverCredit());
       const changeDirtyIds=new Set(['pubPageCount','pubPlateTarget','pubHcWidth','pubHcHeight']);
       for(const id of dirtyFields){
@@ -4098,8 +4184,8 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
       });
     }
     function pubEditorHasWork() {
-      return pubDraftFields.some(([id,key])=>['manuscript','references','aplus','storyDescription','storyKeywords','placementMap'].includes(key)&&document.getElementById(id).value.trim())
-        || Boolean(pubCoverDataUrl) || pubAplusAssets.length>0;
+      return pubDraftFields.some(([id,key])=>['manuscript','references','aplus','storyDescription','storyKeywords','placementMap','plateProvenance'].includes(key)&&document.getElementById(id).value.trim())
+        || Boolean(pubCoverDataUrl) || pubAplusAssets.length>0 || pubPlateAssets.length>0;
     }
     function pubPlanSnapshot() {
       return JSON.stringify({pkg:state.pkg,sim:state.sim,sources:state.sources,checklist:state.checklist,
@@ -4165,11 +4251,13 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
           coverPassthrough:Boolean(document.getElementById('pubCoverPassthrough')?.checked),
           cover:pubCoverDataUrl?pubDraftImageBlob(pubCoverDataUrl):null,
           aplusAssets:pubAplusAssets.map(({data,...fields})=>({...fields,blob:pubDraftImageBlob(data)})),
+          plateAssets:pubPlateAssets.map(item=>{const {data,...fields}=item;return {...fields,blob:pubPlateBlob(item)};}),
           plan:pubPlanSnapshot(),savedAt:new Date().toISOString()};
         await pubDraftStash('readwrite',before);
         if(found.pkg){
           for(const [id,key] of pubDraftFields)if(found.pkg.fields[key]!=null)document.getElementById(id).value=found.pkg.fields[key];
           pubAplusAssets=found.pkg.aplusAssets.map(a=>({...a}));
+          pubPlateAssets=[];pubRenderPlates();
           pubRenderAplus();
         }
         if(found.spec){
@@ -4202,6 +4290,7 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
         const im=document.getElementById('pubCoverPreview');
         if(pubCoverDataUrl){im.src=pubCoverDataUrl;im.classList.remove('hidden');}else im.classList.add('hidden');
         pubAplusAssets=await Promise.all((before.aplusAssets||[]).map(async ({blob,...fields})=>({...fields,data:await pubDraftImageUrl(blob)})));
+        pubPlateAssets=[];for(const {blob,...fields} of (before.plateAssets||[])){const item={...fields,data:await pubDraftImageUrl(blob)};pubCachePlateBlob(item,blob);pubPlateAssets.push(item);}pubRenderPlates();
         pubRenderAplus();
         const plan=JSON.parse(before.plan);
         Object.assign(state.pkg,plan.pkg);Object.assign(state.sim,plan.sim);state.sources=plan.sources;
@@ -4245,7 +4334,7 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
       const qualified=pubSelectProofPlates(trimW,200,pages).length;
       status.textContent=pubPlateAssets.length+' images imported • '+qualified+' meet 300 PPI at proof placement • '+target+' required';
       status.className='text-xs '+(pubPlateAssets.length>=target&&qualified>=target?'text-emerald-300':'text-amber-200');
-      el.innerHTML=pubPlateAssets.map((a,i)=>'<div class="rounded-lg bg-slate-950 p-2"><img src="'+a.data+'" class="w-full aspect-[2/3] object-cover rounded" alt="Plate '+(i+1)+'"/><div class="text-[10px] text-slate-300 truncate mt-1">'+pubEsc(a.name)+'</div><div class="text-[10px] text-slate-500">'+a.width+'×'+a.height+' px • '+pubPlatePpi(a,trimW,pages).toFixed(1)+' PPI at proof placement</div><label class="block text-[10px] text-slate-300">Print caption<input type="text" maxlength="180" data-plate-caption="'+i+'" class="block w-full mt-1 p-1" value="'+pubEsc(a.caption||'')+'"></label><label class="block text-[10px] text-slate-300">Image origin<select data-plate-origin="'+i+'" class="block w-full p-1"><option value="">Choose origin</option><option value="authentic">Authentic image / original photography</option><option value="original">Original non-AI map or illustration</option><option value="ai">AI reconstruction</option></select></label><label class="block text-[10px] text-slate-300">Creator, source link and licence (or AI tool and disclosure)<input type="text" maxlength="400" data-plate-credit="'+i+'" class="block w-full p-1" value="'+pubEsc(a.credit||'')+'"></label><button type="button" data-remove-plate="'+i+'" class="text-[10px] text-rose-300 mt-1">Remove</button></div>').join('');
+      el.innerHTML=pubPlateAssets.map((a,i)=>'<div class="rounded-lg bg-slate-950 p-2"><img src="'+a.data+'" loading="lazy" decoding="async" class="w-full aspect-[2/3] object-cover rounded" alt="Plate '+(i+1)+'"/><div class="text-[10px] text-slate-300 truncate mt-1">'+pubEsc(a.name)+'</div><div class="text-[10px] text-slate-500">'+a.width+'×'+a.height+' px • '+pubPlatePpi(a,trimW,pages).toFixed(1)+' PPI at proof placement</div><label class="block text-[10px] text-slate-300">Print caption<input type="text" maxlength="180" data-plate-caption="'+i+'" class="block w-full mt-1 p-1" value="'+pubEsc(a.caption||'')+'"></label><label class="block text-[10px] text-slate-300">Image origin<select data-plate-origin="'+i+'" class="block w-full p-1"><option value="">Choose origin</option><option value="authentic">Authentic image / original photography</option><option value="original">Original non-AI map or illustration</option><option value="ai">AI reconstruction</option></select></label><label class="block text-[10px] text-slate-300">Creator, source link and licence (or AI tool and disclosure)<input type="text" maxlength="400" data-plate-credit="'+i+'" class="block w-full p-1" value="'+pubEsc(a.credit||'')+'"></label><button type="button" data-remove-plate="'+i+'" class="text-[10px] text-rose-300 mt-1">Remove</button></div>').join('');
       el.querySelectorAll('[data-plate-caption]').forEach(node=>node.addEventListener('input',()=>{ const plate=pubPlateAssets[Number(node.dataset.plateCaption)];if(plate){plate.caption=node.value;pubClearStoryReady();pubSetUnsaved(true);} }));
       for(const field of ['origin','credit'])el.querySelectorAll('[data-plate-'+field+']').forEach(node=>{
         const a=pubPlateAssets[Number(node.getAttribute('data-plate-'+field))];

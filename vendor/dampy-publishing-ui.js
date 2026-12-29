@@ -987,9 +987,9 @@
 
   // Every chosen picture is measured before it is opened. What was refused, or made from an SVG, stays readable under the field.
   function guardPictures(){
-    root.DampyPictures.guardBackup(document, {pending:() => pubPendingDraftImages > 0, workspace:() => ({cover:pubCoverDataUrl, aplusAssets:pubAplusAssets})});
+    root.DampyPictures.guardBackup(document, {pending:() => pubPendingDraftImages > 0, workspace:() => ({cover:pubCoverDataUrl, aplusAssets:pubAplusAssets,plateAssets:pubPlateAssets})});
     const size = s => Math.floor(String(s || '').length * 0.75);
-    return root.DampyPictures.attach(document, {busy:n => { pubPendingDraftImages += n; }, held:() => [pubCoverDataUrl, ...pubPlateAssets.map(a => a.data), ...pubAplusAssets.map(a => a.data)].reduce((n, d) => n + size(d), 0),
+    return root.DampyPictures.attach(document, {busy:n => { pubPendingDraftImages += n; }, plateSlots:()=>Math.max(0,200-pubPlateAssets.length-pubPendingPlateSlots),held:() => pubPendingPlateBytes+[pubCoverDataUrl, ...pubPlateAssets.map(a => a.data), ...pubAplusAssets.map(a => a.data)].reduce((n, d) => n + size(d), 0),
       say(field, bad, made){
         let p = $(field.id + '-note'); if(!p){ p = h('div', {id:field.id + '-note', class:'dpub-status', role:'alert'}); field.after(p); }
         put(p, ...bad.map(t => h('p', {class:'dpub-missing'}, 'Not added. ' + t)), ...made.map(t => h('p', {}, t)));

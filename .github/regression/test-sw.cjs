@@ -15,7 +15,7 @@ function setup(offline = false) {
     async match(x){return cache.get(normalize(x))},
     async put(x,r){calls.push(['put',normalize(x)]); cache.set(normalize(x),r)}
   };
-  const caches = {async open(){return box}, async keys(){return ['dampy-history-shell-v4','dampy-history-shell-v5','dampy-history-shell-v6-restore','dampy-history-shell-v7','dampy-history-shell-v8-emerald','dampy-history-shell-v8','dampy-history-shell-v9-emerald-hybrid','unrelated-other-app']},
+  const caches = {async open(){return box}, async keys(){return ['dampy-history-shell-v4','dampy-history-shell-v5','dampy-history-shell-v6-restore','dampy-history-shell-v7','dampy-history-shell-v8-emerald','dampy-history-shell-v8','dampy-history-shell-v9-emerald-hybrid','dampy-history-shell-v10-plate-drafts','unrelated-other-app']},
     async delete(x){deleted.push(x);return true}, async match(x){return box.match(x)}};
   const fetch = async req => {const u=normalize(req); calls.push(['fetch',u]); if(offline)throw Error('offline'); return response('net:'+u)};
   vm.runInNewContext(source,{self,caches,fetch,URL,Promise,Set});
@@ -39,7 +39,7 @@ function setup(offline = false) {
   await check('cross origin not intercepted',async()=>assert.equal((await s.req('https://example.com/asset')).intercept,false));
   await check('arbitrary query never normalized',async()=>assert.equal((await s.req(app+'index.html?private=1')).intercept,false));
   await check('missing shell script offline fails rather than serving HTML',async()=>{o.cache.delete(app+'vendor/dampy-weekly.js');assert.equal((await o.req(app+'vendor/dampy-weekly.js')).error,'offline')});
-  await check('other applications cache survives activation',async()=>{await s.event('activate');assert(!s.deleted.includes('unrelated-other-app'));assert(!s.deleted.includes('dampy-history-shell-v9-emerald-hybrid') && s.deleted.includes('dampy-history-shell-v7'));assert(s.deleted.includes('dampy-history-shell-v4'));assert(s.deleted.includes('dampy-history-shell-v5'));assert(s.deleted.includes('dampy-history-shell-v6-restore'))});
+  await check('other applications cache survives activation',async()=>{await s.event('activate');assert(!s.deleted.includes('unrelated-other-app'));assert(!s.deleted.includes('dampy-history-shell-v10-plate-drafts') && s.deleted.includes('dampy-history-shell-v9-emerald-hybrid') && s.deleted.includes('dampy-history-shell-v7'));assert(s.deleted.includes('dampy-history-shell-v4'));assert(s.deleted.includes('dampy-history-shell-v5'));assert(s.deleted.includes('dampy-history-shell-v6-restore'))});
   await check('online cached shell keeps matched version',async()=>assert.equal((await s.req(app+'vendor/dampy-weekly.js')).result,'static:'+app+'vendor/dampy-weekly.js'));
   console.log(checks.filter(Boolean).length+'/'+checks.length+' PASS (mock service worker environment; not actual device)');
   if(checks.includes(false))process.exitCode=1;
