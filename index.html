@@ -458,7 +458,7 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
 <button type="button" id="backupUndo" class="dampy-outline dampy-btn hidden">Undo the last restore</button>
 <p id="backupStatus" class="text-xs" role="status"></p>
 <div class="mt-2" id="dampyBinBackup"><strong>Full streaming binary backup (large projects &amp; print wraps)</strong><br><span class="text-xs text-slate-300">Saves exact original image bytes (up to 200 plates), cover, A+ artwork and paperback/hardcover wrap PDFs as a checksum-verified ZIP without the 80 MB JSON limit.</span>
-<div class="dampy-backup-actions mt-2"><button type="button" id="backupBinExport" class="dampy-outline dampy-btn"><i data-lucide="archive" aria-hidden="true"></i>Download full binary backup (.dampyzip)</button><label>Restore binary backup<input id="backupBinImport" type="file" accept=".zip,.dampyzip,application/zip,application/octet-stream"></label><button type="button" id="backupBinAbort" class="dampy-outline dampy-btn hidden">Cancel</button></div>
+<div class="dampy-backup-actions mt-2"><button type="button" id="backupBinExport" class="dampy-outline dampy-btn"><i data-lucide="archive" aria-hidden="true"></i>Download full binary backup (.dampy.zip)</button><label>Restore binary backup<input id="backupBinImport" type="file" accept=".zip,.dampyzip,application/zip,application/octet-stream"></label><button type="button" id="backupBinAbort" class="dampy-outline dampy-btn hidden">Cancel</button></div>
 <progress id="backupBinProgress" class="hidden" max="100" value="0" style="inline-size:100%;accent-color:#d4a853" aria-label="Streaming backup progress"></progress>
 <div id="backupBinReview" class="dampy-check hidden"><b id="backupBinSummary"></b><span>Restoring replaces the current workspace, plates and print-wrap PDFs after verifying every file’s CRC-32 and SHA-256 checksum. The current workspace is saved first so you can undo.</span><div class="dampy-backup-actions mt-2"><button type="button" id="backupBinApply" class="gold-btn dampy-btn">Replace workspace</button><button type="button" id="backupBinCancel" class="dampy-outline dampy-btn">Cancel</button></div></div>
 <p id="backupBinStatus" class="text-xs" role="status" aria-live="polite"></p></div></div></section>
@@ -2933,7 +2933,7 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
       await pubWrapQueue;
       const { workspace, assets, createdAt } = await dampyCollectBinaryBackupPayloadExact(opts?.signal);
       const day = createdAt.slice(0, 10);
-      const filename = 'dampy-workspace-backup-' + day + '.dampyzip';
+      const filename = 'dampy-workspace-backup-' + day + '.dampy.zip';
       const bridge = window.DampyAndroid;
       const useBridge = Boolean(bridge && typeof bridge.beginFile === 'function');
       const parts = [];
@@ -3190,13 +3190,13 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
         let b;
         try { b = dampyBackupCollect(); } catch (e) { status.textContent = e.message; return; }
         const approx=[b.draft.cover,...b.draft.aplusAssets.map(a=>a.data),...(b.draft.plateAssets||[]).map(a=>a.data)].reduce((n,d)=>n+String(d||'').length,0);
-        if(approx>78*1024*1024){status.textContent='This complete draft exceeds the 80 MB JSON backup limit. Use Full streaming binary backup (.dampyzip) below instead.';return;}
+        if(approx>78*1024*1024){status.textContent='This complete draft exceeds the 80 MB JSON backup limit. Use Full streaming binary backup (.dampy.zip) below instead.';return;}
         const json = JSON.stringify(b);
-        if(new Blob([json]).size>80*1024*1024){status.textContent='This complete draft exceeds the 80 MB JSON backup limit. Use Full streaming binary backup (.dampyzip) below instead.';return;}
+        if(new Blob([json]).size>80*1024*1024){status.textContent='This complete draft exceeds the 80 MB JSON backup limit. Use Full streaming binary backup (.dampy.zip) below instead.';return;}
         const day = new Date().toISOString().slice(0, 10);
         saveBlob(new Blob([json], { type: 'application/json' }), 'dampy-workspace-backup-' + day + '.json');
         const hasWraps = Boolean(pubWrapAssets.paperback || pubWrapAssets.hardcover);
-        status.textContent = 'Backup prepared (' + (json.length / 1048576).toFixed(json.length < 1048576 ? 2 : 1) + ' MB). Keep the file somewhere safe, such as Google Drive.' + (hasWraps ? ' Print-wrap PDFs are excluded from JSON backups; use Full streaming binary backup (.dampyzip) below to save them.' : '');
+        status.textContent = 'Backup prepared (' + (json.length / 1048576).toFixed(json.length < 1048576 ? 2 : 1) + ' MB). Keep the file somewhere safe, such as Google Drive.' + (hasWraps ? ' Print-wrap PDFs are excluded from JSON backups; use Full streaming binary backup (.dampy.zip) below to save them.' : '');
       });
       input.addEventListener('change', () => {
         const file = input.files && input.files[0];

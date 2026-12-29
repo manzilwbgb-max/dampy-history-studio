@@ -524,7 +524,7 @@ final class PublishingChecks {
 
         // Export real streaming binary backup via DampyAndroid chunked bridge + DocumentsUI Save!
         NativeExportTest.eval(screen, "switchTab('home'); document.getElementById('backupBinExport').click(); true");
-        NativeExportTest.saveInDownloads(dev, "Streaming binary backup", "dampy-workspace-backup-imp02.dampyzip");
+        NativeExportTest.saveInDownloads(dev, "Streaming binary backup", "dampy-workspace-backup-imp02.dampy.zip");
         NativeExportTest.waitForPersistedExports(1);
         Log.i("DampyQA", "PASS: Android WebView persisted PB/HC wraps, refused corrupt/multi-page/stale exports, and saved DAMPY_BIN_BACKUP_V1 via chunked bridge + DocumentsUI.");
     }

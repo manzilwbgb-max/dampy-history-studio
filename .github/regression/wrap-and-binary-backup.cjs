@@ -254,7 +254,7 @@ function makePaddedPdfBytes(base, target) {
       };
       const ms = 'Chapter 1: River\n\nSynthetic river chronicle for wrap persistence QA.\n\nChapter 2: Bell\n\nSecond synthetic chapter.';
       document.getElementById('pubManuscript').value = ms;
-      document.getElementById('pubReferences').value = '1. Archive note.\n2. Clock ledger.';
+      document.getElementById('pubReferences').value = '1 | Synthetic archive note | https://example.org/qa-source-1\n2 | Synthetic clock ledger | https://example.org/qa-source-2';
       document.getElementById('pubStoryDescription').value = 'A synthetic documentary book description used exclusively for offline persistence QA tests.';
       document.getElementById('pubStoryKeywords').value = 'synthetic river\nclock tower\nqa test';
       document.getElementById('pubAplusCopy').value = 'Synthetic A+ module headlines.';
@@ -277,7 +277,7 @@ function makePaddedPdfBytes(base, target) {
       // 12 A+ images
       pubAplusAssets = [];
       for (let i = 1; i <= 12; i++) {
-        const f = makeJpeg('aplus-' + String(i).padStart(2, '0') + '.jpg', 320, 240, i + 10, 0.5);
+        const f = makeJpeg('aplus-' + String(i).padStart(2, '0') + '.jpg', 970, 300, i + 10, 0.5);
         pubAplusAssets.push({ name: f.name, data: await pubDraftImageUrl(f), layout: i % 2 ? 'overlay' : 'left', module: String((i % 5) + 1), alt: 'Alt #' + i });
       }
       pubRenderAplus();
@@ -398,17 +398,20 @@ function makePaddedPdfBytes(base, target) {
       await testStale(() => { hcEl.value = '13.5'; hcEl.dispatchEvent(new Event('change', { bubbles: true })); }, false, true, /hardcover dimensions changed/);
       hcEl.value = '13.25'; hcEl.dispatchEvent(new Event('change', { bubbles: true }));
 
-      // Actual formatted page-count mismatch (manuscript renders 4 pages vs wrap 128 pages!) must also refuse!
+      // Actual formatted page-count mismatch (manuscript renders ~64 pages vs wrap 128 pages!) must also refuse!
       document.getElementById('pubPrintRights').checked = true;
       document.getElementById('pubIllustratedEpub').checked = true;
-      pubAplusAssets.forEach((a, i) => { a.layout = i < 1 ? 'overlay' : 'left'; a.module = '1'; a.alt = 'Synthetic alt ' + (i + 1); });
+      pubAplusAssets.forEach((a, i) => { a.layout = 'three'; a.module = String(Math.floor(i / 3) + 1); a.alt = 'Synthetic alt ' + (i + 1); });
+      const scopeEl = document.getElementById('pubEditionScope');
+      scopeEl.value = 'paperback_only';
       document.getElementById('pubWrapReviewed').checked = true;
       document.getElementById('pubAplusReviewed').checked = true;
       document.getElementById('pubStoryReady').checked = true;
       document.getElementById('pubStoryReady').dataset.title = state.pkg.title;
       await pubExportReviewBundle();
       const fmtMsg = document.getElementById('pubStatus').textContent;
-      if (!/pages|range|hardcover|paperback/i.test(fmtMsg)) throw Error('Expected formatted page-count guard, got: ' + fmtMsg);
+      scopeEl.value = 'both_pb_hc';
+      if (!/targets 128 pages, but the formatted manuscript has/i.test(fmtMsg)) throw Error('Expected exact formatted page-count guard, got: ' + fmtMsg);
 
       // JSON backup export warns that wraps are excluded.
       const origSave = saveBlob;

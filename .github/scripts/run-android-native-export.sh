@@ -624,14 +624,14 @@ adb shell am force-stop com.dampy.history
 run_offline_phase plate-persistence-reopen
 echo "PASS: Android offline 60-plate cold-restart persistence, cached zero-decode autosave, 201->200 cap, and overlapping 120+100 deterministic imports verified."
 adb shell pm clear com.dampy.history
-adb shell rm -f /sdcard/Download/dampy-workspace-backup-imp02.dampyzip /sdcard/Documents/dampy-workspace-backup-imp02.dampyzip
+adb shell -n rm -f /sdcard/Download/dampy-workspace-backup-imp02.dampy.zip /sdcard/Documents/dampy-workspace-backup-imp02.dampy.zip /sdcard/Download/dampy-workspace-backup-imp02.dampyzip /sdcard/Documents/dampy-workspace-backup-imp02.dampyzip
 run_offline_phase wrap-streaming-backup
 adb shell am force-stop com.dampy.history
 run_offline_phase wrap-streaming-backup-reopen
-imp02_remote="$(adb shell find /sdcard/Download /sdcard/Documents -type f -name 'dampy-workspace-backup-imp02.dampyzip' 2>/dev/null | tr -d '\r' | head -n 1 || true)"
-test -n "$imp02_remote" || { echo "DocumentsUI did not persist dampy-workspace-backup-imp02.dampyzip"; capture_failure; exit 1; }
-adb pull "$imp02_remote" "$out/dampy-workspace-backup-imp02.dampyzip"
-python3 - "$out/dampy-workspace-backup-imp02.dampyzip" <<'PY'
+imp02_remote="$(adb shell -n find /sdcard/Download /sdcard/Documents -type f -name 'dampy-workspace-backup-imp02.dampy.zip' 2>/dev/null | tr -d '\r' | head -n 1 || true)"
+test -n "$imp02_remote" || { echo "DocumentsUI did not persist dampy-workspace-backup-imp02.dampy.zip"; adb shell -n ls -la /sdcard/Download /sdcard/Documents >&2 || true; capture_failure; exit 1; }
+adb pull "$imp02_remote" "$out/dampy-workspace-backup-imp02.dampy.zip"
+python3 - "$out/dampy-workspace-backup-imp02.dampy.zip" <<'PY'
 import hashlib, json, sys
 from pathlib import Path
 from zipfile import ZipFile, ZIP_STORED
