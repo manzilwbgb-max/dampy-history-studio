@@ -31,6 +31,7 @@
   <script src="vendor/dampy-weekly.js" defer></script>
   <script src="vendor/dampy-pictures.js" defer></script>
   <script src="vendor/dampy-result.js" defer></script>
+  <script src="vendor/dampy-hybrid.js" defer></script>
   <script src="vendor/dampy-publishing-ui.js" defer></script>
   <style>
     :root {
@@ -200,6 +201,26 @@ body{margin:0;background:var(--bg-base);color:#f4f1e9;font-family:system-ui,-app
 .dampy-hero{background:linear-gradient(120deg,#1c3335,#142126);border:1px solid #405957;border-radius:20px;padding:24px;display:flex;flex-direction:column;gap:15px;}
 .dampy-hero h2{font-size:clamp(26px,4vw,43px);line-height:1.12;letter-spacing:-.045em;font-weight:750;color:#f7e6c4;max-width:650px;margin:0;}
 .dampy-hero p{max-width:600px;color:#c6d4d0;font-size:14px;line-height:1.6;}
+.folio-kit{max-width:680px;background:linear-gradient(145deg,#1a393b,#102429);border-radius:14px;border:1px solid #456565;padding:18px;display:grid;gap:14px;scroll-margin-top:86px;color:#f6eddc}
+.folio-kit>*{min-width:0}
+.folio-kit h4{font:normal 26px Georgia,"Noto Serif",serif;margin:0}
+.folio-kicker{display:flex;align-items:center;gap:9px;font-weight:700;font-size:11px;color:#9fddc8;letter-spacing:.1em}
+.folio-kicker span{margin-left:auto;font-weight:500;font-size:12px;letter-spacing:0;color:#e8cf9f}
+.folio-kit p,.folio-kit label,.folio-kit summary{font-size:14px;line-height:1.55;color:#d1e2de}
+.folio-kit label{font-weight:600;overflow-wrap:anywhere}
+.folio-kit label.folio-toggle{display:flex;gap:11px;align-items:center;cursor:pointer;min-height:48px}
+.folio-kit input[type=checkbox]{flex:none;accent-color:#efc679;width:22px;height:22px}
+.folio-kit details{border-top:1px solid #425c60;min-width:0}
+.folio-kit details>*{margin-top:12px;display:block}
+.folio-kit details summary{display:list-item;color:#f4d59d;font-weight:600;cursor:pointer;min-height:44px;padding:11px 0;margin-top:4px}
+.folio-kit input[type=file]{font-size:13px;width:100%;min-width:0}
+.folio-kit #kitStatus{color:#ffe0a9;overflow-wrap:anywhere}
+.folio-kit #kitStatus:empty{display:none}
+.folio-kit .dampy-outline{padding:10px 12px;border-radius:9px}
+.folio-kit .folio-go{display:flex;align-items:center;justify-content:center;gap:8px;background:#f4ca82;color:#102327;border:1px solid #f6da9e;font-size:14px;font-weight:700;padding:12px;border-radius:12px;min-height:48px}
+.folio-kit svg,#goHybrid svg{width:19px;height:19px;flex-shrink:0}
+.folio-kit button:disabled{opacity:.65;cursor:wait}
+@media(max-width:420px){.folio-kit{padding:12px}.folio-kicker{flex-wrap:wrap}}
 .dampy-hero button{align-self:flex-start;padding:13px 17px;border-radius:12px;min-height:46px;display:flex;align-items:center;gap:8px;}
 .dampy-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px;}
 .dampy-tile{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:9px;min-height:148px;background:#152125;border:1px solid #344548;border-radius:15px;padding:16px;color:#f7f1e5;}
@@ -426,7 +447,8 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
     </section>
 
 <section id="view-home" class="space-y-5">
-<div class="dampy-hero"><div class="dampy-eyebrow">Research → production → review</div><h2>Bring history to the page.</h2><p>Use a guided documentary publishing workflow, then verify the actual manuscript, images and print files before submitting to Amazon.</p><button type="button" class="gold-btn" data-dampy-go="production">Open production workspace <i data-lucide="arrow-right"></i></button></div>
+<div class="dampy-hero"><div class="dampy-eyebrow">Research → production → review</div><h2>Bring history to the page.</h2><p>Use a guided documentary publishing workflow, then verify the actual manuscript, images and print files before submitting to Amazon.</p><button type="button" class="gold-btn" data-dampy-go="production">Open production workspace <i data-lucide="arrow-right"></i></button>
+<button id="goHybrid" type="button" class="dampy-outline"><i data-lucide="files" aria-hidden="true"></i>Hybrid export</button></div>
 <div class="dampy-steps"><button type="button" class="dampy-tile" data-dampy-go="trends"><i data-lucide="search" aria-hidden="true"></i><strong>Discover topics</strong><span>Explore research leads and catalogue results.</span></button><button type="button" class="dampy-tile" data-dampy-go="sources"><i data-lucide="library" aria-hidden="true"></i><strong>Collect evidence</strong><span>Organize historical sources and references.</span></button><button type="button" class="dampy-tile" data-dampy-go="builder"><i data-lucide="book-open" aria-hidden="true"></i><strong>Build your book</strong><span>Develop the title, outline, description and keywords.</span></button><button type="button" class="dampy-tile" data-dampy-go="production"><i data-lucide="package-check" aria-hidden="true"></i><strong>Prepare files</strong><span>Import manuscript, artwork, illustrations and A+ assets.</span></button><button type="button" class="dampy-tile" data-dampy-go="hype"><i data-lucide="megaphone" aria-hidden="true"></i><strong>Plan your launch</strong><span>Prepare promotional copy and A+ module plans.</span></button><button type="button" class="dampy-tile" data-dampy-go="revenue"><i data-lucide="calculator" aria-hidden="true"></i><strong>Model royalties</strong><span>Compare illustrative format and KU scenarios.</span></button><button type="button" class="dampy-tile" data-dampy-go="weekly"><i data-lucide="calendar-days" aria-hidden="true"></i><strong>Manage pipeline</strong><span>Organize the next publishing projects.</span></button><button type="button" class="dampy-tile" data-dampy-go="lab"><i data-lucide="flask-conical" aria-hidden="true"></i><strong>Check the manuscript</strong><span>Test citations, wording and dates before export.</span></button></div>
 <div class="dampy-readiness"><strong>Production readiness</strong><br>Planning exports and proof PDFs are available; final print files, rights verification, official cover templates and previewer approval are still required. No Amazon upload or submission is performed by this app. Use the official KDP Bookshelf on a desktop or laptop.</div>
 <div class="dampy-backup" id="dampyBackup"><div><strong>Workspace backup</strong><br>Your book plan, research list, manuscript, sources, cover and A+ images are kept only in this browser or app. Download a backup before clearing app data or changing devices. Illustration plates are not stored by the app, so keep your original image files.</div>
@@ -1111,6 +1133,21 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
           <p class="text-xs text-slate-300">This checks inputs only. It does not validate the printed page count, rights, or Amazon approval.</p>
           <ul id="pubInputChecklist" class="space-y-1 text-xs text-slate-200" aria-live="polite"></ul>
         </div>
+        <section id="hybrid" class="folio-kit" aria-labelledby="kitTitle">
+          <div class="folio-kicker"><i data-lucide="book-copy" aria-hidden="true"></i> KINDLE CREATE <span>Optional</span></div>
+          <h4 id="kitTitle">Hybrid export</h4>
+          <p>Approve the outline, finish all chapters, then send the book from Research to Production. The editable DOCX includes headings, chapter text and references. Your illustrated EPUB, print interiors and covers stay in the review ZIP.</p>
+          <label class="folio-toggle"><input type="checkbox" id="kitEnabled"> Include the DOCX kit in my review ZIP</label>
+          <button id="kitOnly" class="folio-go" type="button"><i data-lucide="download" aria-hidden="true"></i> Save DOCX kit separately</button>
+          <details><summary>Bring back a desktop project</summary>
+            <p>Extract the kit. Use Kindle Create on desktop. Open Desktop-return.html locally, then choose its receipt and the exact original files together below. Use a ZIP of the whole project folder to keep companion files.</p>
+            <label for="kitFiles">desktop-return.json + KPF and/or KCB or project ZIP</label>
+            <input id="kitFiles" type="file" multiple>
+            <button type="button" id="kitClear" class="dampy-outline">Clear selection</button>
+            <p>Optional · 80 MiB combined. Selected files are included in the saved ZIP. Keep project backups private. Verify the book in Kindle Previewer.</p>
+          </details>
+          <p id="kitStatus" role="status" aria-live="polite"></p>
+        </section>
         <button type="button" id="pubExportReviewBundle" class="dampy-outline rounded-xl px-5 py-3 text-sm font-bold">Assemble complete story review ZIP</button>
       </div>
       <div class="surface-card rounded-xl p-4 space-y-2">
@@ -3923,7 +3960,41 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
       if(pubCoverDataUrl){const im=document.getElementById('pubCoverPreview');im.src=pubCoverDataUrl;im.classList.remove('hidden');}
       pubRenderAplus();
     }
+    function kitInputs(){
+      const manuscript=document.getElementById('pubManuscript').value.trim();
+      return {title:state.pkg.title,subtitle:state.pkg.subtitle||'',author:state.pkg.author||'',manuscript,chapters:pubSplitChapters(manuscript)};
+    }
+    function hybridKit(selected){
+      return DampyHybrid.build(DampyPublishing.currentPackage,createZipBlob,selected,kitInputs);
+    }
+    function initKit(){
+      const el=id=>document.getElementById(id);
+      const status=el('kitStatus'), files=el('kitFiles'), enabled=el('kitEnabled'), btn=el('kitOnly');
+      el('goHybrid').onclick=()=>{
+        switchTab('production');
+        requestAnimationFrame(()=>{ el('hybrid').scrollIntoView({block:'center',behavior:'instant'});enabled.focus({preventScroll:true}); });
+      };
+      files.onchange=()=>{
+        if(files.files.length) enabled.checked=true;
+        status.textContent=files.files.length ? 'Selected for verification: '+Array.from(files.files,f=>f.name).join(', ') : '';
+      };
+      el('kitClear').onclick=()=>{ files.value=''; status.textContent='Desktop files cleared.'; };
+      enabled.onchange=()=>{ if(!enabled.checked)el('kitClear').click(); };
+      btn.onclick=async()=>{
+        btn.disabled=files.disabled=enabled.disabled=el('kitClear').disabled=true;
+        try{
+          status.textContent='Checking the current manuscript…';
+          const kit=await hybridKit(Array.from(files.files)), blob=createZipBlob(kit.files);
+          if(blob.size>125*1024*1024)throw Error('The kit exceeds the mobile ZIP limit.');
+          await kit.recheck();
+          status.textContent='Kit prepared for manuscript '+kit.result.manuscriptSha256.slice(0,12)+'. Select where to save it.';
+          saveBlob(blob,'dampy-'+kit.result.manuscriptSha256.slice(0,12)+'-kindle-create.zip',()=>showToast('DOCX kit saved.'));
+        }catch(e){status.textContent=e.message;}
+        finally{btn.disabled=files.disabled=enabled.disabled=el('kitClear').disabled=false;}
+      };
+    }
     function pubInit() {
+      initKit();
       const refresh=()=>{const p=pubReadInputs();const spine=pubSpineWidth(p),coverW=2*p.trimW+spine+.25,coverH=p.trimH+.25;document.getElementById('pubSpineReadout').textContent='KDP formula: spine '+spine.toFixed(6)+' in • paperback wrap '+coverW.toFixed(6)+' × '+coverH.toFixed(3)+' in. Compare with the official KDP template before upload.';};
       ['pubPageCount','pubInteriorType'].forEach(id=>document.getElementById(id).addEventListener('input',refresh));
       // Read in selection order, even when a second batch arrives during an import.
@@ -4661,6 +4732,7 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
           'Validate ALL included print editions in Amazon Print Previewer with the approved template and this exact page count.',
           '04_A_PLUS: use the module images, copy and alt-text upload guide for the correct ASIN.',
           '05_METADATA: title-specific fields, bibliography and image credits.',
+          ...(review.kindle?.hybrid ? ['07_KINDLE_CREATE holds the editable DOCX and result.json. Keep project backups private. Check images and reflow in Kindle Create.'] : []),
           '07_LAUNCH: revenue audit, scorecard, launch guidance and market assumptions.',
           '08_WIDE_EBOOK: EPUB reuse and store-specific release checklist; honor any active KDP Select term.',
           '06_EDITORIAL_SOURCE: keep the editable manuscript and chapter sources; do not upload them as finished print files.',
@@ -4891,6 +4963,10 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
         if(!pb||(includeHc&&!hc))throw Error(includeHc?'Import both finished paperback and hardcover PDF wraps.':'Import the finished paperback PDF wrap.');
         if(!document.getElementById('pubWrapReviewed').checked)throw Error(includeHc?'Confirm you used both official KDP templates for this exact page count.':'Confirm you used the official KDP paperback template for this exact page count.');
         if(!p.aplus.trim()||!pubAplusAssets.length||!document.getElementById('pubAplusReviewed').checked)throw Error('Add A+ copy and images, then confirm module dimensions and alt text.');
+        const hybrid=document.getElementById('kitEnabled'), picked=document.getElementById('kitFiles');
+        const selection=Array.from(picked.files);
+        const kit=hybrid.checked ? await hybridKit(selection) : null;
+        if(kit && p.manuscript!==kitInputs().manuscript)throw Error('The manuscript changed. Assemble the review again.');
         const selectIntent=document.getElementById('pubSelectIntent').checked;
         if(selectIntent&&!document.getElementById('pubSelectReviewed').checked)throw Error('Review current KDP Select eligibility and exclusivity before marking intent.');
         report('Step 1 of 5: Checking manuscript inputs and A+ artwork…');
@@ -4916,6 +4992,7 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
         meta.plateProvenance=document.getElementById('pubPlateProvenance').value;
         const cc=pubCoverCredit();
         meta.coverCredit={status:cc.status,missing:cc.missing,origin:cc.origin,creator:cc.creator,licence:cc.licence,licenceUrl:cc.licenceUrl,source:cc.source,credit:cc.credit};
+        if(kit)review.kindle.hybrid={manuscriptSha256:kit.result.manuscriptSha256,disclosure:kit.result.disclosure,result:'07_KINDLE_CREATE/result.json',kdpReady:false};
         review.coverCredit=cc.status;
         if(!cc.ok)review.manualChecks.push('The cover picture’s credit is missing: '+cc.missing.join(', ')+'. Add it before you publish.');
         const files=[{name:'01_KINDLE/Book.epub',data:new Uint8Array(await epub.arrayBuffer())},{name:'01_KINDLE/Front_Cover.jpg',data:cover},{name:'02_PAPERBACK/Interior_6x9_No_Bleed.pdf',data:out.bytes},{name:'02_PAPERBACK/Cover_Full_Wrap.pdf',data:paperback},...(includeHc?[{name:'03_HARDCOVER/Interior_6x9_No_Bleed.pdf',data:out.bytes},{name:'03_HARDCOVER/Cover_Full_Wrap.pdf',data:hardcover}]:[]),{name:'04_A_PLUS/Copy.txt',data:p.aplus},{name:'05_METADATA/Book_Metadata.json',data:JSON.stringify(meta,null,2)},{name:'PACKAGE_REVIEW.json',data:JSON.stringify(review,null,2)}];
@@ -4923,7 +5000,11 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
         files.push({name:'05_METADATA/Bibliography.json',data:JSON.stringify(pubParseSources(p.references,pubSplitChapters(p.manuscript),true).all,null,2)});
         files.push({name:'05_METADATA/Illustration_Credits.json',data:JSON.stringify([...ready.plates.map(({caption,origin,credit,name})=>({caption,origin,credit,name})),...(cc.ok?[{caption:'Front cover',origin:cc.origin,credit:cc.credit,name:'01_KINDLE/Front_Cover.jpg'}]:[])],null,2)});
         report('Step 5 of 5: Checking file hashes and packaging the ZIP…');
+        if(kit)files.push(...kit.files);
         const bundleIndex=await pubStoryIndex(p,meta,ready,review,aplusFiles,files);
+        if(kit)await kit.recheck();
+        if(Boolean(kit)!==hybrid.checked || picked.files.length!==selection.length || selection.some((f,i)=>f!==picked.files[i]))
+          throw Error('The optional handoff changed. Assemble the review again.');
         files.push({name:'00_START_HERE/FILE_MANIFEST.json',data:JSON.stringify(bundleIndex,null,2)});
         const zip=createZipBlob(files);
         if(zip.size>125*1024*1024)throw Error('This review ZIP exceeds the mobile export limit. Export editions separately or optimize the assets.');

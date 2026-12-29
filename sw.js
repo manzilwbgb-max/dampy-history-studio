@@ -1,5 +1,5 @@
 // Offline cache for the DAMPY web app. Bump CACHE when the app files change.
-const CACHE = 'dampy-history-shell-v8-emerald';
+const CACHE = 'dampy-history-shell-v9-emerald-hybrid';
 const APP_FILES = [
   './',
   'index.html',
@@ -18,6 +18,7 @@ const APP_FILES = [
   'vendor/dampy-weekly.js',
   'vendor/dampy-pictures.js',
   'vendor/dampy-result.js',
+  'vendor/dampy-hybrid.js',
   'vendor/dampy-publishing-ui.js',
   'vendor/dampy-legacy-restore.js',
   'vendor/dampy-production-pdf.js',

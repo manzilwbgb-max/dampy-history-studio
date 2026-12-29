@@ -16,6 +16,15 @@
     check(rule && typeof rule.text === 'string' && rule.text.trim(), 'The V2 text disclosure rule is missing.');
     return pack;
   }
+  // Hybrid also binds author, chapter references and credits outside the V2
+  // manuscript snapshot. Only the package creation timestamp may change.
+  async function verifyHybrid(result, pack){
+    if(!('sourceSHA256' in result) && !('desktopOrigin' in result)) return;
+    const {createdAt, ...source} = pack;
+    const bytes = new TextEncoder().encode(JSON.stringify(source));
+    check(result.sourceSHA256 === await sha(bytes), 'Hybrid source details changed. Export the current book again.');
+    check(JSON.stringify(result.disclosure) === JSON.stringify(pack.disclosure), 'Hybrid disclosure does not match this book.');
+  }
   async function verify(getPackage, receipt, files){
     const before = await current(getPackage);
     const output = Array.from(files);
@@ -25,6 +34,7 @@
     check(!problems.length, problems.join(' '));
     check(result.outcome === 'ok' && result.draft === false && !result.problems.length,'A draft or unsuccessful result cannot be accepted.');
     check(result.files.length === output.length,'Select exactly the output files listed in the result.');
+    await verifyHybrid(result, before);
     const seen = new Set();
     for(const row of result.files){
       const key = row.name.normalize('NFC').toLowerCase();
@@ -38,6 +48,7 @@
     const after = await current(getPackage);
     check(after.id === before.id && after.manuscript.sha256 === before.manuscript.sha256,'The book changed during verification.');
     check(JSON.stringify(before.disclosure) === JSON.stringify(after.disclosure), 'The disclosure changed during verification.');
+    await verifyHybrid(result, after);
     return {disclosure:before.disclosure, id:before.id, manuscriptSha256:before.manuscript.sha256, aiGeneratedText:before.disclosure.aiGeneratedText,
       files:result.files.map(({name,bytes,sha256})=>({name,bytes,sha256}))};
   }

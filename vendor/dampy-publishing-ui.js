@@ -1004,5 +1004,5 @@
     document.addEventListener('visibilitychange', wake); root.addEventListener('online', wake);
     root.setInterval(wake, 1800000); void autoWeek();
   }
-  root.DampyPublishing = {init, renderRoyalty, royaltyBanner, royaltyCsv, royaltySummary, renderSelect, renderNotice, renderResearch, buildStorePackage, measure, autoWeek, loadPlan, downloadBrief, startBook, writeBook, sendBook, downloadPackage, aiNote, runDue, dueStatus, lastRun, runResult};
+  root.DampyPublishing = {init, renderRoyalty, royaltyBanner, royaltyCsv, royaltySummary, renderSelect, renderNotice, renderResearch, buildStorePackage, measure, autoWeek, loadPlan, downloadBrief, startBook, writeBook, sendBook, downloadPackage, currentPackage, aiNote, runDue, dueStatus, lastRun, runResult};
 })(window);
