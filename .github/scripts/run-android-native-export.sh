@@ -114,7 +114,13 @@ if [[ -n "${UPGRADE_DATA_BASE_APK:-}" ]]; then
   echo "=== UPGRADE DATA CHECK ($UPGRADE_DATA_BASE_APK -> $debug, same signer, adb install -r) ==="
   adb uninstall com.dampy.history >/dev/null
   adb install "$UPGRADE_DATA_BASE_APK"
-  run_offline_phase upgrade-seed
+  if [[ -n "${LEGACY_FIXTURES_TEST_APK:-}" && -f "${LEGACY_FIXTURES_TEST_APK}" ]]; then
+    adb install -r "$LEGACY_FIXTURES_TEST_APK"
+    run_offline_phase upgrade-seed -e class com.dampy.history.LegacyFixtureTest
+    adb install -r "$tests"
+  else
+    run_offline_phase upgrade-seed
+  fi
   adb shell am force-stop com.dampy.history
   adb install -r "$debug"
   run_offline_phase upgrade-data-verify
@@ -131,7 +137,13 @@ if [[ -n "${LEGACY_V110_APK:-}" ]]; then
   adb shell rm -f /sdcard/Download/dampy-v110-qa.zip /sdcard/Download/dampy-v110-qa-spec.json
   adb uninstall com.dampy.history >/dev/null
   adb install "$LEGACY_V110_APK"
-  run_offline_phase legacy-export
+  if [[ -n "${LEGACY_FIXTURES_TEST_APK:-}" && -f "${LEGACY_FIXTURES_TEST_APK}" ]]; then
+    adb install -r "$LEGACY_FIXTURES_TEST_APK"
+    run_offline_phase legacy-export -e class com.dampy.history.LegacyFixtureTest
+    adb install -r "$tests"
+  else
+    run_offline_phase legacy-export
+  fi
   adb uninstall com.dampy.history >/dev/null
   adb install "$debug"
   run_offline_phase legacy-restore
