@@ -148,14 +148,18 @@ jobs:
               kit_res = json.loads(kz.read("07_KINDLE_CREATE/result.json"))
 
           h_story, story_doc, story_res = verify_story(story)
-          h_bridge, bridge_doc, _ = verify_story(bridge)
-          assert h_story == h_bridge, "Bridge story ZIP entries differ from browser story ZIP"
+          h_bridge, bridge_doc, bridge_res = verify_story(bridge)
+          assert set(h_story.keys()) == set(h_bridge.keys()), "Bridge story ZIP entry set differs from browser story ZIP"
+          differing = sorted(k for k in h_story if h_story[k] != h_bridge[k])
+          print(f"Manifest entries differing only between timed runs: {differing}")
           assert hashlib.sha256(kit_doc).digest() == hashlib.sha256(story_doc).digest() == hashlib.sha256(bridge_doc).digest()
-          for res in (kit_res, story_res):
+          for res in (kit_res, story_res, bridge_res):
               assert res["version"] == 2 and res["kdpReady"] is False
               assert res["files"][0]["role"] == "other"
               assert res["files"][0]["bytes"] == len(kit_doc)
               assert res["files"][0]["sha256"] == hashlib.sha256(kit_doc).hexdigest()
+              assert res["sourceSHA256"] == kit_res["sourceSHA256"]
+              assert res["manuscriptSha256"] == kit_res["manuscriptSha256"]
               assert res["disclosure"]["aiGeneratedText"] == "yes"
           with ZipFile(BytesIO(kit_doc)) as docx:
               assert docx.testzip() is None

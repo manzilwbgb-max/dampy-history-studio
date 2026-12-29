@@ -69,7 +69,7 @@ final class PublishingChecks {
                 (() => {
                   switchTab('home');
                   document.getElementById('goHybrid').click();
-                  const prod = document.getElementById('view-production');
+                  const prod = document.getElementById('publishing-production-studio');
                   return Boolean(prod && !prod.classList.contains('hidden') && document.getElementById('kitOnly'));
                 })()
                 """));
