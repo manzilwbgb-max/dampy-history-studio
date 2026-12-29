@@ -114,6 +114,14 @@ public class NativeExportTest {
                 PublishingChecks.verifyHybridDocx(screen, dev);
                 return;
             }
+            if ("plate-persistence".equals(phase)) {
+                PublishingChecks.verifyPlatePersistence(screen, dev);
+                return;
+            }
+            if ("plate-persistence-reopen".equals(phase)) {
+                PublishingChecks.verifyPlatePersistenceReopen(screen, dev);
+                return;
+            }
             // Each phase starts in a new process with the same app data.
             if ("reopen".equals(phase)) {
                 checkColdReopen(screen, dev);

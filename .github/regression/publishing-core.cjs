@@ -679,7 +679,22 @@ test('W6', 'one week gives one job: two windows, a crash, a wrong clock and a ti
   same([await L('a').take(), await L('b').take(), L('b').renew()], [true, false, false], 'Held'); now += W.LEASE + 1; same(await L('b').take(), true, 'A crashed window’s lease runs out'); kept.set('l', JSON.stringify({ id: 'z', until: now + 1e9 })); same(await L('c').take(), true, 'A lease from a wrong clock is ignored');
   // Cut off in the middle: goes on at once with the next step, not after an hour.
   let n = 0; const dev = device(); let s = await dev.open((u) => ++n > 7 ? new Promise(() => {}) : withArticle()(u)); await s.until(() => n === 8, 'the eighth request'); const first = s.calls.slice(0, 7); s.close(); s = await dev.open(withArticle(), browser()); await ready(s); same([s.calls.filter((u) => first.includes(u)).length, Object.keys(s.read(KEYS.research).weeks).length], [0, 1], 'Resumed after a crash without repeating'); s.close();
-  s = await device({ dpub_weekly_lease: JSON.stringify({ id: 'crashed', until: Date.now() + 1200 }) }).open(withArticle()); same(s.calls.length, 0, 'Another window seems to be at work'); await s.until(() => weekOf(s)?.outline.text, 'the run after the lease ran out'); s.close();
+  {
+    const baseNow = Date.now(); let shift = 0; const retry = []; let realSetTimeout;
+    s = await device({ dpub_weekly_lease: JSON.stringify({ id: 'crashed', until: baseNow + 1200 }) }).open(withArticle(), (w) => {
+      const D = w.Date; realSetTimeout = w.setTimeout.bind(w);
+      w.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(baseNow + shift); } static now() { return baseNow + shift; } };
+      w.setTimeout = (fn, ms, ...args) => { if (ms >= 1200 && ms <= 1300) { retry.push({ fn, ms, args }); return 999999; } return realSetTimeout(fn, ms, ...args); };
+    });
+    await s.until(() => retry.length === 1, 'retry scheduled while crashed lease is active');
+    await wait(120);
+    same(s.calls.length, 0, 'Another window seems to be at work');
+    ok(retry[0].ms >= 1200, 'Retry waits until lease expiry');
+    s.w.setTimeout = realSetTimeout;
+    shift = retry[0].ms;
+    retry[0].fn(...retry[0].args);
+    await s.until(() => weekOf(s)?.outline.text, 'the run after the lease ran out'); s.close();
+  }
   // The device's clock: back to an older week, and forward again.
   const done = dev.stored(); s = await device(done).open(withArticle(), clock(new Date(Date.now() - 15 * 86400000).toISOString())); await wait(120); same(s.calls.length, 0, 'An older week isn’t started by itself'); s.tab('trends'); ok(/later than this device’s date/.test(s.text('res-clock')), 'Said'); same((await s.w.eval('DampyPublishing.runDue()')).outcome, 'clock', 'Also to a scheduler'); s.close();
   s = await device(done).open(withArticle(), clock(new Date(Date.now() + 7 * 86400000).toISOString())); await s.until(() => Object.values(s.read(KEYS.research).weeks).length === 2 && !s.$('res-start').disabled, 'the next week'); s.close();

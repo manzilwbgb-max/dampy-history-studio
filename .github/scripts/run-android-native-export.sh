@@ -618,6 +618,11 @@ with ZipFile(BytesIO(doc)) as docx:
     assert "Chapter references" in body and "https://example.edu/made-up-study" in body
 print(f"PASS: Android DocumentsUI Hybrid DOCX kit verified ({len(doc)} B DOCX, sha256={hashlib.sha256(doc).hexdigest()}).")
 PY
+adb shell pm clear com.dampy.history
+run_offline_phase plate-persistence
+adb shell am force-stop com.dampy.history
+run_offline_phase plate-persistence-reopen
+echo "PASS: Android offline 60-plate cold-restart persistence, cached zero-decode autosave, 201->200 cap, and overlapping 120+100 deterministic imports verified."
 grep -h 'storage-full' "$out/storage-full-instrumentation.txt" "$out/storage-full-logcat.txt" 2>/dev/null | head -n 3 || true
 echo "PASS: Unsaved typing survived backgrounding, full storage was reported, and a damaged saved edition did not lock the library."
 if [[ "${UPGRADE_VERIFY_PHASE:-0}" == "1" ]]; then
