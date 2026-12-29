@@ -86,12 +86,17 @@ run_offline_phase() {
   echo "OFFLINE CHECK [$phase]: airplane_mode_on=$apm wifi_on=$wifi_on mobile_data=$data_on"
   adb logcat -c
   local rc=0
-  adb shell am instrument -w -r -e dampyPhase "$phase" "$@" com.dampy.history.test/androidx.test.runner.AndroidJUnitRunner \
+  timeout --foreground 300 adb shell am instrument -w -r -e dampyPhase "$phase" "$@" com.dampy.history.test/androidx.test.runner.AndroidJUnitRunner \
     | tr -d '\r' | tee "$report" || rc=$?
-  adb logcat -d -s DampyWeb:V chromium:E libc:F DampyQA:I > "$log" || true
+  adb logcat -d -s DampyWeb:V AndroidRuntime:E chromium:E libc:F DampyQA:I > "$log" || true
+  if (( rc == 124 )); then
+    echo "FAIL: instrumentation phase [$phase] timed out after 300s" >&2
+  fi
   if ! grep -Eq 'OK \(1 test\)' "$report"; then
-    echo "=== FAILURE LOGCAT [$phase] ==="
+    echo "=== FAILURE LOGCAT [$phase] (rc=$rc) ==="
     cat "$log" || true
+    echo "=== CRASH BUFFER [$phase] ==="
+    adb logcat -b crash -d || true
     if (( rc == 0 )); then rc=1; fi
     return "$rc"
   fi

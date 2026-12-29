@@ -308,40 +308,7 @@ public class NativeExportTest {
                 + " && document.getElementById('pubHcHeight').value==='10.400'"
                 + " && document.getElementById('pubStoryKeywords').value.includes('archaeology sources')"));
         android.util.Log.i("DampyQA", "PASS: Second cold reopen verified saved book draft and non-default publishing fields (plateTarget=48, pageCount=140, interior=cream, hcWidth=13.800, hcHeight=10.400).");
-        // Verify Research (trends), Royalties (revenue), and Pipeline (weekly) tabs + runResult API inside WebView.
-        assertEquals("Research/Royalties/Pipeline tabs or runResult API failed", "true", eval(screen, """
-                (() => {
-                  const okTab = (tab, id) => {
-                    const btn = document.querySelector('[data-tab="' + tab + '"]');
-                    const sec = document.getElementById(id);
-                    if (!btn || !sec) return false;
-                    btn.click();
-                    return !sec.classList.contains('hidden') && sec.textContent.trim().length > 80;
-                  };
-                  const r1 = okTab('trends', 'view-trends');
-                  const r2 = okTab('revenue', 'view-revenue');
-                  const r3 = okTab('weekly', 'view-weekly');
-                  const hasRunResult = Boolean(window.DampyPublishing && typeof window.DampyPublishing.runResult === 'function');
-                  const hasIndia = Boolean(window.DampyRoyalty && typeof window.DampyRoyalty.estimate === 'function');
-                  return r1 && r2 && r3 && hasRunResult && hasIndia;
-                })()
-                """));
-        android.util.Log.i("DampyQA", "PASS: Research, Royalties, and Pipeline tabs opened cleanly inside WebView with DampyPublishing.runResult and DampyRoyalty.estimate.");
-        // Verify WorkManager unique periodic weekly research job is scheduled once and stays deduplicated.
-        android.content.Context appCtx = InstrumentationRegistry.getInstrumentation().getTargetContext().getApplicationContext();
-        WeeklyResearchScheduler.ensureScheduled(appCtx);
-        java.util.List<androidx.work.WorkInfo> infos = androidx.work.WorkManager.getInstance(appCtx)
-                .getWorkInfosForUniqueWork(WeeklyResearchScheduler.PERIODIC_WORK_NAME)
-                .get(10, TimeUnit.SECONDS);
-        assertEquals("Expected exactly one unique periodic weekly research job", 1, infos.size());
-        androidx.work.WorkInfo.State workState = infos.get(0).getState();
-        assertTrue("Unexpected weekly research WorkManager state: " + workState,
-                workState == androidx.work.WorkInfo.State.ENQUEUED
-                        || workState == androidx.work.WorkInfo.State.RUNNING
-                        || workState == androidx.work.WorkInfo.State.BLOCKED);
-        assertEquals("Expected Brand Assets v2 launcher icon",
-                R.mipmap.dampy_brand_launcher, appCtx.getApplicationInfo().icon);
-        android.util.Log.i("DampyQA", "PASS: WorkManager periodic job deduplicated (count=1, state=" + workState + ") and Brand v2 launcher icon active.");
+        PublishingChecks.verifyOnReopen(screen);
     }
 
     private static void checkUploadPickerAndBackGuard(ActivityScenario<MainActivity> screen, UiDevice dev) throws Exception {
