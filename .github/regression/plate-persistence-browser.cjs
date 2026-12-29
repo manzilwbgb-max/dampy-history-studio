@@ -57,8 +57,8 @@ async function makeFixtures(page) {
     });
     await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
     const cacheNames = await page.evaluate(async () => caches.keys());
-    assert(cacheNames.includes('dampy-history-shell-v10-plate-drafts'), 'Expected v10-plate-drafts cache');
-    console.log('PASS SW v10-plate-drafts active');
+    assert(cacheNames.includes('dampy-history-shell-v11-wrap-streaming-backup'), 'Expected v11-wrap-streaming-backup cache');
+    console.log('PASS SW v11-wrap-streaming-backup active');
 
     await context.setOffline(true);
     await page.goto(root + '/?source=pwa');

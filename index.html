@@ -30,6 +30,7 @@
   <script src="vendor/dampy-bookrun.js" defer></script>
   <script src="vendor/dampy-weekly.js" defer></script>
   <script src="vendor/dampy-pictures.js" defer></script>
+  <script src="vendor/dampy-wrap-backup.js" defer></script>
   <script src="vendor/dampy-result.js" defer></script>
   <script src="vendor/dampy-hybrid.js" defer></script>
   <script src="vendor/dampy-publishing-ui.js" defer></script>
@@ -451,11 +452,16 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
 <button id="goHybrid" type="button" class="dampy-outline"><i data-lucide="files" aria-hidden="true"></i>Hybrid export</button></div>
 <div class="dampy-steps"><button type="button" class="dampy-tile" data-dampy-go="trends"><i data-lucide="search" aria-hidden="true"></i><strong>Discover topics</strong><span>Explore research leads and catalogue results.</span></button><button type="button" class="dampy-tile" data-dampy-go="sources"><i data-lucide="library" aria-hidden="true"></i><strong>Collect evidence</strong><span>Organize historical sources and references.</span></button><button type="button" class="dampy-tile" data-dampy-go="builder"><i data-lucide="book-open" aria-hidden="true"></i><strong>Build your book</strong><span>Develop the title, outline, description and keywords.</span></button><button type="button" class="dampy-tile" data-dampy-go="production"><i data-lucide="package-check" aria-hidden="true"></i><strong>Prepare files</strong><span>Import manuscript, artwork, illustrations and A+ assets.</span></button><button type="button" class="dampy-tile" data-dampy-go="hype"><i data-lucide="megaphone" aria-hidden="true"></i><strong>Plan your launch</strong><span>Prepare promotional copy and A+ module plans.</span></button><button type="button" class="dampy-tile" data-dampy-go="revenue"><i data-lucide="calculator" aria-hidden="true"></i><strong>Model royalties</strong><span>Compare illustrative format and KU scenarios.</span></button><button type="button" class="dampy-tile" data-dampy-go="weekly"><i data-lucide="calendar-days" aria-hidden="true"></i><strong>Manage pipeline</strong><span>Organize the next publishing projects.</span></button><button type="button" class="dampy-tile" data-dampy-go="lab"><i data-lucide="flask-conical" aria-hidden="true"></i><strong>Check the manuscript</strong><span>Test citations, wording and dates before export.</span></button></div>
 <div class="dampy-readiness"><strong>Production readiness</strong><br>Planning exports and proof PDFs are available; final print files, rights verification, official cover templates and previewer approval are still required. No Amazon upload or submission is performed by this app. Use the official KDP Bookshelf on a desktop or laptop.</div>
-<div class="dampy-backup" id="dampyBackup"><div><strong>Workspace backup</strong><br>Your book plan, research list, manuscript, sources, cover and A+ images are kept only in this browser or app. Download a backup before clearing app data or changing devices. Illustration plates are not stored by the app, so keep your original image files.</div>
+<div class="dampy-backup" id="dampyBackup"><div><strong>Workspace backup</strong><br>Your book plan, research list, manuscript, sources, cover, A+ images, illustration plates and print-wrap PDFs are kept only in this browser or app. Download a backup before clearing app data or changing devices. For large projects (over 80 MB) or to include print-wrap PDFs, use the streaming binary backup below.</div>
 <div class="dampy-backup-actions"><button type="button" id="backupExport" class="gold-btn dampy-btn"><i data-lucide="database-backup" aria-hidden="true"></i>Download backup</button><label>Restore from a backup file<input id="backupImport" type="file" accept=".json,application/json"></label></div>
 <div id="backupReview" class="dampy-check hidden"><b id="backupSummary"></b><span>Restoring replaces the book plan, manuscript, sources, cover and A+ images on this device with the backup. The current workspace is kept, so you can undo the restore.</span><div class="dampy-backup-actions mt-2"><button type="button" id="backupApply" class="gold-btn dampy-btn">Replace workspace</button><button type="button" id="backupCancel" class="dampy-outline dampy-btn">Cancel</button></div></div>
 <button type="button" id="backupUndo" class="dampy-outline dampy-btn hidden">Undo the last restore</button>
-<p id="backupStatus" class="text-xs" role="status"></p></div></section>
+<p id="backupStatus" class="text-xs" role="status"></p>
+<div class="mt-2" id="dampyBinBackup"><strong>Full streaming binary backup (large projects &amp; print wraps)</strong><br><span class="text-xs text-slate-300">Saves exact original image bytes (up to 200 plates), cover, A+ artwork and paperback/hardcover wrap PDFs as a checksum-verified ZIP without the 80 MB JSON limit.</span>
+<div class="dampy-backup-actions mt-2"><button type="button" id="backupBinExport" class="dampy-outline dampy-btn"><i data-lucide="archive" aria-hidden="true"></i>Download full binary backup (.dampy.zip)</button><label>Restore binary backup<input id="backupBinImport" type="file" accept=".zip,.dampyzip,application/zip,application/octet-stream"></label><button type="button" id="backupBinAbort" class="dampy-outline dampy-btn hidden">Cancel</button></div>
+<progress id="backupBinProgress" class="hidden" max="100" value="0" style="inline-size:100%;accent-color:#d4a853" aria-label="Streaming backup progress"></progress>
+<div id="backupBinReview" class="dampy-check hidden"><b id="backupBinSummary"></b><span>Restoring replaces the current workspace, plates and print-wrap PDFs after verifying every file’s CRC-32 and SHA-256 checksum. The current workspace is saved first so you can undo.</span><div class="dampy-backup-actions mt-2"><button type="button" id="backupBinApply" class="gold-btn dampy-btn">Replace workspace</button><button type="button" id="backupBinCancel" class="dampy-outline dampy-btn">Cancel</button></div></div>
+<p id="backupBinStatus" class="text-xs" role="status" aria-live="polite"></p></div></div></section>
     <!-- ==================== TAB 1: TREND RADAR ==================== -->
     <section id="view-trends" class="space-y-6">
 <div class="surface-card rounded-2xl p-4 sm:p-6 space-y-4" id="dampyBookChat">
@@ -1117,8 +1123,16 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
         <h3 class="font-bold text-amber-200">6. Assemble files for final KDP review</h3>
         <p class="text-xs text-slate-300">After building the interior, use its page count in Amazon’s calculator to make separate print covers. Import both finished wraps here. The app verifies single-page PDF dimensions; only the official template and Print Previewer can verify the actual hinge, guides and artwork placement.</p>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <label class="text-xs text-slate-300">Finished paperback wrap PDF<input id="pubPaperbackCoverPdf" class="block w-full mt-1" type="file" accept="application/pdf,.pdf"></label>
-          <label class="text-xs text-slate-300">Finished hardcover wrap PDF<input id="pubHardcoverCoverPdf" class="block w-full mt-1" type="file" accept="application/pdf,.pdf"></label>
+          <div class="space-y-1">
+            <label class="text-xs text-slate-300">Finished paperback wrap PDF<input id="pubPaperbackCoverPdf" class="block w-full mt-1" type="file" accept="application/pdf,.pdf"></label>
+            <p id="pubPaperbackWrapStatus" class="text-xs text-slate-300" role="status" aria-live="polite">No paperback wrap saved yet.</p>
+            <button type="button" id="pubWrapRemovePaperback" class="hidden text-xs underline text-rose-200">Remove saved paperback wrap</button>
+          </div>
+          <div class="space-y-1">
+            <label class="text-xs text-slate-300">Finished hardcover wrap PDF<input id="pubHardcoverCoverPdf" class="block w-full mt-1" type="file" accept="application/pdf,.pdf"></label>
+            <p id="pubHardcoverWrapStatus" class="text-xs text-slate-300" role="status" aria-live="polite">No hardcover wrap saved yet.</p>
+            <button type="button" id="pubWrapRemoveHardcover" class="hidden text-xs underline text-rose-200">Remove saved hardcover wrap</button>
+          </div>
         </div>
         <label class="flex items-start gap-2 text-xs text-slate-300"><input type="checkbox" id="pubAplusReviewed"> I checked A+ copy, alt text and image sizes against the intended Amazon modules.</label>
         <label class="flex items-start gap-2 text-xs text-slate-300"><input type="checkbox" id="pubWrapReviewed"> I used the separate official templates for this exact page count, paper and bindings and removed the reference guides from the PDFs.</label>
@@ -2739,6 +2753,7 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
       record.cover = d.cover ? pubDraftImageBlob(d.cover) : null;
       record.aplusAssets = d.aplusAssets.map(({ data, ...fields }) => ({ ...fields, blob: pubDraftImageBlob(data) }));
       record.plateAssets=(d.plateAssets||[]).map(item=>{const {data,...fields}=item;return {...fields,blob:pubPlateBlob(item)};});
+      record.wrapPdfs=d.wrapPdfs?pubCloneWrapRecord(d.wrapPdfs):pubWrapRecordEmpty();
       return record;
     }
     async function dampyBackupApply(b) {
@@ -2747,6 +2762,7 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
       const record = dampyDraftRecord(b.draft);
       const current = dampyBackupCollect();
       const currentRecord = dampyDraftRecord(current.draft);
+      currentRecord.wrapPdfs = pubCloneWrapRecord(pubWrapAssets);
       // Pause autosave, so it can't write the old editor inputs over the restored draft, and let a
       // save already under way finish first.
       pubDraftReadable = false;
@@ -2772,6 +2788,396 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
         await dampyDraftStore('readwrite', DAMPY_BACKUP_STASH, null);
       } catch (e) { pubDraftReadable = true; throw e; }
     }
+    function dampyAssetExtFromMime(mime) {
+      const m = String(mime || '').toLowerCase();
+      if (m === 'image/png') return 'png';
+      if (m === 'image/webp') return 'webp';
+      if (m === 'image/gif') return 'gif';
+      if (m === 'application/pdf') return 'pdf';
+      return 'jpg';
+    }
+    function dampyValidateBinaryWorkspace(ws, entriesByPath, assetChecks) {
+      const bad = (why) => Error(why + ' Nothing was changed.');
+      const W = window.DampyWrapBackup;
+      if (!ws || typeof ws !== 'object' || ws.kind !== W.WORKSPACE_KIND) throw bad('This archive is not a DAMPY binary workspace backup.');
+      if (ws.version !== W.VERSION) throw bad('This binary backup was made by a different version of DAMPY.');
+      if (!ws.keys || typeof ws.keys !== 'object' || Array.isArray(ws.keys)) throw bad('This backup is missing the book plan.');
+      for (const k of Object.keys(ws.keys)) {
+        if (!DAMPY_KEY_RE.test(k) || DAMPY_BACKUP_SKIP.has(k) || typeof ws.keys[k] !== 'string') throw bad('This backup contains an unexpected item (' + labClip(k, 40) + ').');
+        try { JSON.parse(ws.keys[k]); } catch (e) { throw bad('Part of this backup is damaged (' + k + ').'); }
+      }
+      if (typeof ws.keys.dampy_kdp_studio_v1 !== 'string') throw bad('This backup is missing the book plan.');
+      const d = ws.draft;
+      if (!d || typeof d !== 'object' || Array.isArray(d)) throw bad('This backup is missing the editor draft.');
+      for (const [, key] of pubDraftFields) if (d[key] != null && typeof d[key] !== 'string') throw bad('Part of this backup is damaged (' + key + ').');
+      if (typeof d.coverPassthrough !== 'boolean') throw bad('Part of this backup is damaged (coverPassthrough).');
+      const usedPaths = new Set([W.WORKSPACE_PATH]);
+      const checkRef = (ref, expectedRole, isPdf) => {
+        if (!ref || typeof ref !== 'object' || typeof ref.assetPath !== 'string') throw bad('A backup asset reference is missing.');
+        const me = entriesByPath.get(ref.assetPath);
+        const chk = assetChecks.get(ref.assetPath);
+        if (!me || !chk || usedPaths.has(ref.assetPath)) throw bad('A backup asset reference is missing or duplicated: ' + ref.assetPath);
+        if (me.role !== expectedRole) throw bad('Backup asset role mismatch: ' + ref.assetPath);
+        if (ref.bytes !== me.bytes || ref.sha256 !== me.sha256) throw bad('Backup asset metadata mismatch: ' + ref.assetPath);
+        if (isPdf && !chk.isPdf) throw bad('Backup print-wrap file is not a valid PDF: ' + ref.assetPath);
+        if (!isPdf && !chk.pic) throw bad('Backup picture file is damaged: ' + ref.assetPath);
+        if (!isPdf) {
+          const declMime = String(me.mime || '').toLowerCase().replace(/^image\/jpg$/, 'image/jpeg');
+          if (declMime && declMime !== 'image/' + chk.pic.type) throw bad('Backup picture MIME type mismatch: ' + ref.assetPath);
+        }
+        usedPaths.add(ref.assetPath);
+        return { me, chk };
+      };
+      if (d.cover !== null) checkRef(d.cover, 'cover', false);
+      if (!Array.isArray(d.aplusAssets) || d.aplusAssets.length > 200) throw bad('The A+ images in this backup are damaged.');
+      d.aplusAssets.forEach((a, i) => {
+        if (!a || typeof a !== 'object') throw bad('A+ image ' + (i + 1) + ' metadata is damaged.');
+        for (const f of ['name', 'layout', 'module', 'alt']) if (typeof a[f] !== 'string') throw bad('A+ image ' + (i + 1) + ' metadata is damaged.');
+        checkRef(a, 'aplus', false);
+      });
+      if (!Array.isArray(d.plateAssets) || d.plateAssets.length > PUB_MAX_PLATES) throw bad('The interior plates in this backup exceed the book limit.');
+      d.plateAssets.forEach((a, i) => {
+        if (!a || typeof a !== 'object' || !Number.isInteger(a.width) || !Number.isInteger(a.height) || a.width < 1 || a.height < 1) throw bad('Interior plate ' + (i + 1) + ' metadata is damaged.');
+        for (const k of ['name', 'type', 'caption', 'origin', 'credit']) if (typeof a[k] !== 'string') throw bad('Interior plate ' + (i + 1) + ' metadata is damaged.');
+        const { chk } = checkRef(a, 'plate', false);
+        const pic = chk.pic;
+        if (!((pic.width === a.width && pic.height === a.height) || (pic.width === a.height && pic.height === a.width))) {
+          throw bad('Interior plate ' + (i + 1) + ' dimensions do not match its bytes.');
+        }
+      });
+      const wraps = d.wrapPdfs;
+      if (wraps != null) {
+        if (typeof wraps !== 'object' || Array.isArray(wraps)) throw bad('Print-wrap metadata in this backup is damaged.');
+        for (const k of Object.keys(wraps)) {
+          if (k !== 'paperback' && k !== 'hardcover') throw bad('Unexpected print-wrap entry in backup.');
+        }
+        for (const [kind, role] of [['paperback', 'wrap_pb'], ['hardcover', 'wrap_hc']]) {
+          const w = wraps[kind];
+          if (w == null) continue;
+          if (typeof w !== 'object' || typeof w.name !== 'string' || typeof w.manuscriptSha256 !== 'string' || !/^[0-9a-f]{64}$/.test(w.manuscriptSha256)) {
+            throw bad('Print-wrap metadata is damaged (' + kind + ').');
+          }
+          checkRef(w, role, true);
+        }
+      }
+      if (usedPaths.size !== entriesByPath.size) throw bad('Backup contains unreferenced files.');
+      return ws;
+    }
+    function dampyBinaryBackupSummary(ws) {
+      let studio = {};
+      try { studio = JSON.parse(ws.keys.dampy_kdp_studio_v1 || '{}') || {}; } catch (e) { studio = {}; }
+      const d = ws.draft || {};
+      const words = labWords(d.manuscript || '').length;
+      const wCount = (d.wrapPdfs?.paperback ? 1 : 0) + (d.wrapPdfs?.hardcover ? 1 : 0);
+      const when = new Date(ws.createdAt);
+      const parts = [
+        studio.pkg && studio.pkg.title ? '\u201c' + labClip(studio.pkg.title, 70) + '\u201d' : 'Untitled book plan',
+        words ? words.toLocaleString() + ' manuscript words' : 'no manuscript',
+        d.cover ? 'cover' : 'no cover',
+        d.aplusAssets.length + ' A+ image' + (d.aplusAssets.length === 1 ? '' : 's'),
+        d.plateAssets.length + ' interior plate' + (d.plateAssets.length === 1 ? '' : 's'),
+        wCount + ' print-wrap PDF' + (wCount === 1 ? '' : 's')
+      ];
+      return 'Verified binary backup from ' + (isNaN(when) ? 'an unknown date' : when.toLocaleString()) + ': ' + parts.join(', ') + '.';
+    }
+    function dampyCollectBinaryBackupPayload() {
+      if (pubPendingDraftImages) throw Error('Wait for cover, A+ images and plates to finish loading, then download the backup.');
+      const W = window.DampyWrapBackup;
+      const keys = {};
+      dampyWorkspaceKeys().forEach((k) => { keys[k] = localStorage.getItem(k); });
+      keys.dampy_kdp_studio_v1 = JSON.stringify(dampyStateSnapshot());
+      if (Object.keys(labTimelineEdits).length) keys[LAB_TIMELINE_KEY] = JSON.stringify(labTimelineEdits);
+      const draftMeta = Object.fromEntries(pubDraftFields.map(([id, key]) => [key, document.getElementById(id).value]));
+      draftMeta.coverPassthrough = Boolean(document.getElementById('pubCoverPassthrough')?.checked);
+      const assets = [];
+      let coverRef = null;
+      if (pubCoverDataUrl) {
+        const blob = pubDraftImageBlob(pubCoverDataUrl);
+        const path = 'assets/cover.' + dampyAssetExtFromMime(blob.type);
+        assets.push({ path, role: 'cover', mime: blob.type || 'image/jpeg', blob });
+        coverRef = { assetPath: path };
+      }
+      const aplusMeta = [];
+      (Array.isArray(pubAplusAssets) ? pubAplusAssets : []).forEach((a, i) => {
+        const blob = pubDraftImageBlob(a.data);
+        const path = 'assets/aplus/' + String(i + 1).padStart(3, '0') + '.' + dampyAssetExtFromMime(blob.type);
+        assets.push({ path, role: 'aplus', mime: blob.type || 'image/jpeg', blob });
+        aplusMeta.push({ name: String(a.name || ''), layout: String(a.layout || ''), module: String(a.module || '1'), alt: String(a.alt || ''), assetPath: path });
+      });
+      const plateMeta = [];
+      pubPlateAssets.forEach((p, i) => {
+        const blob = pubPlateBlob(p);
+        const path = 'assets/plates/' + String(i + 1).padStart(3, '0') + '.' + dampyAssetExtFromMime(blob.type);
+        assets.push({ path, role: 'plate', mime: blob.type || 'image/jpeg', blob });
+        plateMeta.push({ name: String(p.name || ''), width: p.width, height: p.height, type: String(p.type || ''), caption: String(p.caption || ''), origin: String(p.origin || ''), credit: String(p.credit || ''), assetPath: path });
+      });
+      const wrapMeta = { paperback: null, hardcover: null };
+      for (const [kind, role, path] of [['paperback', 'wrap_pb', 'assets/wraps/paperback.pdf'], ['hardcover', 'wrap_hc', 'assets/wraps/hardcover.pdf']]) {
+        const w = pubWrapAssets[kind];
+        if (!w || !(w.blob instanceof Blob)) continue;
+        const { blob, ...fields } = w;
+        assets.push({ path, role, mime: 'application/pdf', blob });
+        wrapMeta[kind] = { ...fields, assetPath: path };
+      }
+      draftMeta.cover = coverRef;
+      draftMeta.aplusAssets = aplusMeta;
+      draftMeta.plateAssets = plateMeta;
+      draftMeta.wrapPdfs = wrapMeta;
+      const createdAt = new Date().toISOString();
+      const workspace = { app: 'DAMPY History Studio', kind: W.WORKSPACE_KIND, version: W.VERSION, createdAt, keys, draft: draftMeta };
+      return { workspace, assets, createdAt };
+    }
+    async function dampyBinaryBackupExport(opts) {
+      const W = window.DampyWrapBackup;
+      if (!W) throw Error('Streaming backup module did not load.');
+      await pubWrapQueue;
+      const { workspace, assets, createdAt } = await dampyCollectBinaryBackupPayloadExact(opts?.signal);
+      const day = createdAt.slice(0, 10);
+      const filename = 'dampy-workspace-backup-' + day + '.dampy.zip';
+      const bridge = window.DampyAndroid;
+      const useBridge = Boolean(bridge && typeof bridge.beginFile === 'function');
+      const parts = [];
+      let bridgeOpen = false;
+      if (useBridge) {
+        if (bridge.beginFile(filename, 'application/zip') === false) throw Error('Finish or cancel the current export before starting another.');
+        bridgeOpen = true;
+      }
+      const onWriteChunk = async (chunk) => {
+        if (opts?.signal?.aborted) { const e = new Error('Backup cancelled.'); e.name = 'AbortError'; throw e; }
+        if (useBridge) {
+          let binary = '';
+          for (let i = 0; i < chunk.length; i += 8192) binary += String.fromCharCode.apply(null, chunk.subarray(i, i + 8192));
+          if (bridge.appendFile(btoa(binary)) === false) throw Error('Could not stage binary backup chunk on device.');
+        } else {
+          parts.push(chunk.slice());
+        }
+      };
+      try {
+        const res = await W.exportStreamingBackup({ workspace, assets, createdAt, onWriteChunk, onProgress: opts?.onProgress, signal: opts?.signal });
+        if (useBridge) {
+          bridgeOpen = false;
+          bridge.finishFile();
+        } else if (opts?.onBlob) {
+          opts.onBlob(new Blob(parts, { type: 'application/zip' }), filename);
+        } else {
+          saveBlob(new Blob(parts, { type: 'application/zip' }), filename, () => showToast('Binary backup prepared.'));
+        }
+        return { filename, ...res };
+      } catch (e) {
+        if (useBridge && bridgeOpen && typeof bridge.abortFile === 'function') {
+          try { bridge.abortFile(); } catch (x) {}
+        }
+        throw e;
+      }
+    }
+    async function dampyBinaryBackupBuildRecord(inspected, signal, onProgress) {
+      const ws = inspected.workspace, d = ws.draft;
+      const totalAssets = (d.cover ? 1 : 0) + d.aplusAssets.length + d.plateAssets.length + (d.wrapPdfs?.paperback ? 1 : 0) + (d.wrapPdfs?.hardcover ? 1 : 0);
+      let done = 0;
+      const tick = (label) => { done++; if (onProgress) onProgress({ percent: totalAssets ? Math.floor((done / totalAssets) * 100) : 100, entry: label, step: done, totalSteps: totalAssets }); };
+      const record = Object.fromEntries(pubDraftFields.map(([, key]) => [key, d[key] == null ? '' : d[key]]));
+      record.coverPassthrough = Boolean(d.coverPassthrough);
+      record.cover = d.cover ? await inspected.readAssetBlob(d.cover.assetPath, signal) : null;
+      if (d.cover) tick(d.cover.assetPath);
+      record.aplusAssets = [];
+      for (const a of d.aplusAssets) {
+        const blob = await inspected.readAssetBlob(a.assetPath, signal);
+        const { assetPath, ...fields } = a;
+        record.aplusAssets.push({ ...fields, blob });
+        tick(assetPath);
+      }
+      record.plateAssets = [];
+      for (const p of d.plateAssets) {
+        const blob = await inspected.readAssetBlob(p.assetPath, signal);
+        const { assetPath, ...fields } = p;
+        record.plateAssets.push({ ...fields, blob });
+        tick(assetPath);
+      }
+      record.wrapPdfs = pubWrapRecordEmpty();
+      for (const kind of ['paperback', 'hardcover']) {
+        const w = d.wrapPdfs?.[kind];
+        if (!w) continue;
+        const blob = await inspected.readAssetBlob(w.assetPath, signal);
+        const { assetPath, ...fields } = w;
+        record.wrapPdfs[kind] = { ...fields, blob };
+        tick(assetPath);
+      }
+      return record;
+    }
+    async function dampyBinaryBackupApply(inspected, signal, onProgress) {
+      if (!pubDraftReadable) throw Error('The saved draft on this device could not be opened, so restoring is paused to protect it. Nothing was changed.');
+      if (pubPendingDraftImages) throw Error('Wait for cover and A+ images to finish loading, then restore again. Nothing was changed.');
+      await pubWrapQueue;
+      const record = await dampyBinaryBackupBuildRecord(inspected, signal, onProgress);
+      if (signal && signal.aborted) { const e = new Error('Restore cancelled. Nothing was changed.'); e.name = 'AbortError'; throw e; }
+      const current = dampyBackupCollect();
+      const currentRecord = dampyDraftRecord(current.draft);
+      currentRecord.wrapPdfs = pubCloneWrapRecord(pubWrapAssets);
+      pubDraftReadable = false;
+      try { await pubDraftWrite; } catch (e) { /* stashed below */ }
+      try {
+        await dampyDraftStore('readwrite', DAMPY_BACKUP_STASH, { keys: current.keys, draft: currentRecord, savedAt: current.createdAt });
+        try { await dampyWorkspaceWrite(inspected.workspace.keys, record); }
+        catch (e) { await dampyDraftStore('readwrite', DAMPY_BACKUP_STASH, null).catch(() => {}); throw e; }
+      } catch (e) {
+        pubDraftReadable = true;
+        throw Error(/Nothing was changed|was kept/.test(e.message) ? e.message : 'The binary backup could not be restored. Nothing was changed.');
+      }
+    }
+    // Bind exact bytes & sha256 metadata inside workspace.json before streaming? Pass a tiny wrapper that patches asset refs in a pre-pass.
+    async function dampyCollectBinaryBackupPayloadExact(signal) {
+      const base = dampyCollectBinaryBackupPayload();
+      const W = window.DampyWrapBackup;
+      const byPath = new Map();
+      for (const a of base.assets) {
+        if (signal && signal.aborted) { const e = new Error('Backup cancelled.'); e.name = 'AbortError'; throw e; }
+        const sha = W.createSha256();
+        let total = 0;
+        for (let pos = 0; pos < a.blob.size; pos += W.CHUNK_BYTES) {
+          if (signal && signal.aborted) { const e = new Error('Backup cancelled.'); e.name = 'AbortError'; throw e; }
+          const part = new Uint8Array(await a.blob.slice(pos, Math.min(a.blob.size, pos + W.CHUNK_BYTES)).arrayBuffer());
+          sha.update(part);
+          total += part.length;
+        }
+        byPath.set(a.path, { bytes: total, sha256: sha.digestHex() });
+      }
+      const d = base.workspace.draft;
+      if (d.cover) Object.assign(d.cover, byPath.get(d.cover.assetPath));
+      for (const a of d.aplusAssets) Object.assign(a, byPath.get(a.assetPath));
+      for (const p of d.plateAssets) Object.assign(p, byPath.get(p.assetPath));
+      for (const k of ['paperback', 'hardcover']) if (d.wrapPdfs[k]) Object.assign(d.wrapPdfs[k], byPath.get(d.wrapPdfs[k].assetPath));
+      return base;
+    }
+    let dampyPendingBinBackup = null;
+    function dampyBinBackupInit() {
+      const W = window.DampyWrapBackup;
+      const exportBtn = document.getElementById('backupBinExport');
+      const abortBtn = document.getElementById('backupBinAbort');
+      const input = document.getElementById('backupBinImport');
+      const review = document.getElementById('backupBinReview');
+      const summary = document.getElementById('backupBinSummary');
+      const applyBtn = document.getElementById('backupBinApply');
+      const cancelBtn = document.getElementById('backupBinCancel');
+      const progress = document.getElementById('backupBinProgress');
+      const status = document.getElementById('backupBinStatus');
+      if (!exportBtn || !input || !W) return;
+      let activeAbort = null;
+      let pickToken = 0;
+      const setBusy = (busy, label) => {
+        exportBtn.disabled = busy;
+        input.disabled = busy;
+        abortBtn.classList.toggle('hidden', !busy);
+        progress.classList.toggle('hidden', !busy);
+        if (busy) { progress.value = 0; if (label) status.textContent = label; }
+      };
+      const closeReview = () => {
+        ++pickToken;
+        dampyPendingBinBackup = null;
+        review.classList.add('hidden');
+        input.value = '';
+      };
+      abortBtn.addEventListener('click', () => {
+        if (activeAbort) activeAbort.abort();
+      });
+      exportBtn.addEventListener('click', async () => {
+        if (activeAbort) return;
+        closeReview();
+        const ctrl = new AbortController();
+        activeAbort = ctrl;
+        setBusy(true, 'Preparing streaming binary backup…');
+        try {
+          const res = await dampyBinaryBackupExport({
+            signal: ctrl.signal,
+            onProgress: (info) => {
+              progress.value = info.percent;
+              status.textContent = 'Writing backup ' + info.step + '/' + info.totalSteps + ' (' + info.percent + '%): ' + info.entry;
+            }
+          });
+          const mb = (res.bytes / 1048576).toFixed(res.bytes < 1048576 ? 2 : 1);
+          status.textContent = 'Binary backup ready (' + mb + ' MB, ' + res.entryCount + ' verified entries, SHA-256 manifest included).';
+        } catch (e) {
+          status.textContent = e && e.name === 'AbortError' ? 'Backup cancelled. No incomplete file was saved.' : 'Could not create binary backup: ' + e.message;
+        } finally {
+          activeAbort = null;
+          setBusy(false);
+        }
+      });
+      input.addEventListener('change', async () => {
+        const file = input.files && input.files[0];
+        if (!file) return;
+        closeReview();
+        const myPick = pickToken;
+        const ctrl = new AbortController();
+        activeAbort = ctrl;
+        setBusy(true, 'Verifying backup checksums (streaming slices)…');
+        try {
+          const assetChecks = new Map();
+          let imageTotal = 0;
+          const inspected = await W.inspectStreamingBackup(file, {
+            signal: ctrl.signal,
+            onProgress: (info) => {
+              progress.value = info.percent;
+              status.textContent = 'Checking ' + info.step + '/' + info.totalSteps + ' (' + info.percent + '%): ' + info.entry;
+            },
+            onValidateAsset: async (path, bytes, shaHex) => {
+              if (path.startsWith('assets/wraps/')) {
+                if (bytes.length > W.MAX_WRAP_BYTES) throw Error('Print-wrap PDF exceeds 45 MB: ' + path);
+                if (!W.isPdfEnvelope(bytes)) throw Error('Print-wrap file is not a valid PDF: ' + path);
+                assetChecks.set(path, { isPdf: true, bytes: bytes.length, sha256: shaHex });
+                return;
+              }
+              const { measure, LIMITS } = DampyPictures;
+              imageTotal += bytes.length;
+              if (bytes.length > LIMITS.MAX_FILE || imageTotal > LIMITS.MAX_TOTAL) throw Error('Backup pictures exceed the allowed file limit.');
+              const pic = measure(bytes);
+              if (!pic || !pic.width || !pic.height || Math.max(pic.width, pic.height) > LIMITS.MAX_EDGE || pic.width * pic.height > LIMITS.MAX_PIXELS) {
+                throw Error('A picture in this backup is damaged or exceeds dimension limits: ' + path);
+              }
+              assetChecks.set(path, { isPdf: false, pic, bytes: bytes.length, sha256: shaHex });
+            }
+          });
+          if (myPick !== pickToken) return;
+          dampyValidateBinaryWorkspace(inspected.workspace, inspected.entriesByPath, assetChecks);
+          dampyPendingBinBackup = inspected;
+          summary.textContent = dampyBinaryBackupSummary(inspected.workspace);
+          review.classList.remove('hidden');
+          status.textContent = '';
+        } catch (e) {
+          closeReview();
+          status.textContent = e && e.name === 'AbortError'
+            ? 'Restore check cancelled. Nothing was changed.'
+            : (/Nothing was changed/.test(e.message) ? e.message : e.message + ' Nothing was changed.');
+        } finally {
+          activeAbort = null;
+          setBusy(false);
+        }
+      });
+      cancelBtn.addEventListener('click', () => { closeReview(); status.textContent = 'Restore cancelled. Nothing changed.'; });
+      applyBtn.addEventListener('click', async () => {
+        if (!dampyPendingBinBackup || applyBtn.disabled) return;
+        const chosen = dampyPendingBinBackup;
+        applyBtn.disabled = true;
+        const ctrl = new AbortController();
+        activeAbort = ctrl;
+        setBusy(true, 'Restoring verified assets…');
+        try {
+          await dampyBinaryBackupApply(chosen, ctrl.signal, (info) => {
+            progress.value = info.percent;
+            status.textContent = 'Restoring ' + info.step + '/' + info.totalSteps + ' (' + info.percent + '%)';
+          });
+          closeReview();
+          status.textContent = 'Binary workspace restored. Reloading\u2026';
+          setTimeout(() => location.reload(), 400);
+        } catch (e) {
+          closeReview();
+          status.textContent = e && e.name === 'AbortError' ? 'Restore cancelled. Nothing was changed.' : e.message;
+        } finally {
+          activeAbort = null;
+          applyBtn.disabled = false;
+          setBusy(false);
+        }
+      });
+    }
     function dampyBackupInit() {
       const status = document.getElementById('backupStatus');
       const review = document.getElementById('backupReview');
@@ -2784,12 +3190,13 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
         let b;
         try { b = dampyBackupCollect(); } catch (e) { status.textContent = e.message; return; }
         const approx=[b.draft.cover,...b.draft.aplusAssets.map(a=>a.data),...(b.draft.plateAssets||[]).map(a=>a.data)].reduce((n,d)=>n+String(d||'').length,0);
-        if(approx>78*1024*1024){status.textContent='This complete draft exceeds the 80 MB workspace backup limit. Keep the original artwork and export a review ZIP; a large binary backup is not available yet.';return;}
+        if(approx>78*1024*1024){status.textContent='This complete draft exceeds the 80 MB JSON backup limit. Use Full streaming binary backup (.dampy.zip) below instead.';return;}
         const json = JSON.stringify(b);
-        if(new Blob([json]).size>80*1024*1024){status.textContent='This complete draft exceeds the 80 MB workspace backup limit. No incomplete backup was made.';return;}
+        if(new Blob([json]).size>80*1024*1024){status.textContent='This complete draft exceeds the 80 MB JSON backup limit. Use Full streaming binary backup (.dampy.zip) below instead.';return;}
         const day = new Date().toISOString().slice(0, 10);
         saveBlob(new Blob([json], { type: 'application/json' }), 'dampy-workspace-backup-' + day + '.json');
-        status.textContent = 'Backup prepared (' + (json.length / 1048576).toFixed(json.length < 1048576 ? 2 : 1) + ' MB). Keep the file somewhere safe, such as Google Drive.';
+        const hasWraps = Boolean(pubWrapAssets.paperback || pubWrapAssets.hardcover);
+        status.textContent = 'Backup prepared (' + (json.length / 1048576).toFixed(json.length < 1048576 ? 2 : 1) + ' MB). Keep the file somewhere safe, such as Google Drive.' + (hasWraps ? ' Print-wrap PDFs are excluded from JSON backups; use Full streaming binary backup (.dampy.zip) below to save them.' : '');
       });
       input.addEventListener('change', () => {
         const file = input.files && input.files[0];
@@ -2834,6 +3241,7 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
         } catch (e) { status.textContent = e.message; }
         finally { undo.disabled = false; }
       });
+      dampyBinBackupInit();
     }
 
     const dampySections = {
@@ -3602,6 +4010,9 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
     let pubCoverDataUrl = '';
     let pubAplusAssets = [];
     let pubPlateAssets = [];
+    let pubWrapAssets = { paperback: null, hardcover: null };
+    let pubWrapQueue = Promise.resolve();
+    let pubManuscriptHashMemo = { text: null, sha256: '' };
     let pubPlateQueue=Promise.resolve(),pubPendingPlateSlots=0,pubPendingPlateBytes=0;
     const PUB_MAX_PLATES=200;
     const pubPlateBlobCache=new WeakMap();
@@ -3612,6 +4023,146 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
       const blob=pubDraftImageBlob(item.data);
       pubCachePlateBlob(item,blob);
       return blob;
+    }
+    function pubWrapRecordEmpty(){return {paperback:null,hardcover:null};}
+    function pubCloneWrapRecord(w){
+      const copy=x=>(x&&typeof x==='object'&&x.blob instanceof Blob)?{...x}:null;
+      return {paperback:copy(w?.paperback),hardcover:copy(w?.hardcover)};
+    }
+    function pubCurrentManuscriptSha256(text){
+      const norm=String(text||'').trim();
+      if(pubManuscriptHashMemo.text===norm)return pubManuscriptHashMemo.sha256;
+      const W=window.DampyWrapBackup;
+      const digest=W?W.sha256Utf8(norm):'';
+      pubManuscriptHashMemo={text:norm,sha256:digest};
+      return digest;
+    }
+    function pubWrapExpectedSize(kind,p){
+      const pages=Math.ceil(Number(p.pages||0)/2)*2;
+      if(kind==='paperback')return {w:12.25+pubSpineWidth({...p,pages}),h:9.25,pages};
+      return {w:Number(p.hcW),h:Number(p.hcH),pages};
+    }
+    function pubWrapStatus(kind,p){
+      const asset=pubWrapAssets[kind];
+      if(!asset)return {present:false,stale:false,reasons:[],asset:null};
+      const W=window.DampyWrapBackup;
+      if(!W)return {present:true,stale:false,reasons:[],asset};
+      const inputs=p||pubReadInputs();
+      const ctx=W.computeWrapContext(inputs,pubCurrentManuscriptSha256(inputs.manuscript));
+      const check=W.evaluateWrapStaleness(kind,asset,ctx);
+      return {present:true,stale:check.stale,reasons:check.reasons,asset};
+    }
+    function pubRefreshWrapStatuses(clearReviewedIfStale=false){
+      const p=pubReadInputs();
+      let anyStale=false;
+      for(const [kind,statusId,btnId,label] of [
+        ['paperback','pubPaperbackWrapStatus','pubWrapRemovePaperback','paperback'],
+        ['hardcover','pubHardcoverWrapStatus','pubWrapRemoveHardcover','hardcover']
+      ]){
+        const st=pubWrapStatus(kind,p),el=document.getElementById(statusId),rm=document.getElementById(btnId);
+        if(rm)rm.classList.toggle('hidden',!st.present);
+        if(!el)continue;
+        if(!st.present){
+          el.textContent='No '+label+' wrap saved yet.';
+          el.className='text-xs text-slate-300';
+          delete el.dataset.stale;
+        }else if(st.stale){
+          anyStale=true;
+          el.textContent='STALE '+label+' wrap: '+st.asset.name+' ('+st.reasons.join('; ')+'). Replace with a fresh official KDP wrap before exporting.';
+          el.className='text-xs text-amber-200';
+          el.dataset.stale='true';
+        }else{
+          const mb=(st.asset.bytes/1048576).toFixed(st.asset.bytes<1048576?2:1);
+          el.textContent='Saved '+label+' wrap: '+st.asset.name+' ('+mb+' MB, '+st.asset.pages+'p, '+Number(st.asset.widthIn).toFixed(3)+'\u00d7'+Number(st.asset.heightIn).toFixed(3)+' in, SHA-256 '+st.asset.sha256.slice(0,12)+'\u2026).';
+          el.className='text-xs text-emerald-200';
+          el.dataset.stale='false';
+        }
+      }
+      if(clearReviewedIfStale&&anyStale){
+        const ack=document.getElementById('pubWrapReviewed');
+        if(ack)ack.checked=false;
+      }
+    }
+    function pubRemoveWrap(kind){
+      const inputId=kind==='paperback'?'pubPaperbackCoverPdf':'pubHardcoverCoverPdf';
+      pubWrapAssets[kind]=null;
+      const input=document.getElementById(inputId);
+      if(input)input.value='';
+      const ack=document.getElementById('pubWrapReviewed');
+      if(ack)ack.checked=false;
+      pubRefreshWrapStatuses(false);
+      pubClearStoryReady();
+      pubSetUnsaved(true);
+      pubShowInputChecklist();
+    }
+    function pubImportWrapFile(kind,file){
+      const label=kind==='paperback'?'Paperback':'Hardcover';
+      const inputId=kind==='paperback'?'pubPaperbackCoverPdf':'pubHardcoverCoverPdf';
+      const statusId=kind==='paperback'?'pubPaperbackWrapStatus':'pubHardcoverWrapStatus';
+      if(!file)return Promise.resolve(false);
+      pubPendingDraftImages++;
+      const work=async()=>{
+        const W=window.DampyWrapBackup;
+        const p=pubReadInputs();
+        const exp=pubWrapExpectedSize(kind,p);
+        let rawBytes,widthPt,heightPt,resolvedPages=exp.pages,expectedW=exp.w,expectedH=exp.h;
+        if(kind==='paperback'){
+          if(!file||file.size>45*1024*1024)throw Error(label+' cover must be a PDF no larger than 45 MB for on-device validation.');
+          rawBytes=new Uint8Array(await file.arrayBuffer());
+          if(W&&!W.isPdfEnvelope(rawBytes))throw Error(label+' cover PDF envelope is damaged.');
+          let pdf;
+          try{pdf=await PDFLib.PDFDocument.load(rawBytes,{updateMetadata:false});}
+          catch(e){throw Error(label+' cover cannot be read as an unlocked PDF.');}
+          if(pdf.isEncrypted||pdf.getPageCount()!==1)throw Error(label+' cover must be an unlocked one-page wrap PDF.');
+          const page=pdf.getPage(0),sz=page.getSize();
+          widthPt=sz.width;heightPt=sz.height;
+          if(page.getRotation().angle!==0||Math.abs(heightPt-9.25*72)>.72)
+            throw Error(label+' is '+(widthPt/72).toFixed(3)+' \u00d7 '+(heightPt/72).toFixed(3)+' in; expected height 9.250 in.');
+          const factor=pubSpineWidth({...p,pages:1});
+          const widthIn=widthPt/72;
+          if(Math.abs(widthIn-exp.w)<=0.01){
+            resolvedPages=exp.pages;
+          }else{
+            const inferred=Math.round((widthIn-12.25)/factor);
+            const expectedInferred=12.25+pubSpineWidth({...p,pages:inferred});
+            if(!(inferred>=24&&inferred<=828&&inferred%2===0&&Math.abs(widthIn-expectedInferred)<=0.01))
+              throw Error(label+' is '+widthIn.toFixed(3)+' \u00d7 '+(heightPt/72).toFixed(3)+' in; expected '+exp.w.toFixed(3)+' \u00d7 9.250 in from the selected print settings.');
+            resolvedPages=inferred;
+            expectedW=expectedInferred;
+          }
+        }else{
+          rawBytes=await pubReadCoverWrap(file,exp.w,exp.h,label);
+          if(W&&!W.isPdfEnvelope(rawBytes))throw Error(label+' cover PDF envelope is damaged.');
+          const pdf=await PDFLib.PDFDocument.load(rawBytes,{updateMetadata:false});
+          const sz=pdf.getPage(0).getSize();
+          widthPt=sz.width;heightPt=sz.height;
+        }
+        const sha256=W?W.sha256Bytes(rawBytes):'';
+        const ctx=W?W.computeWrapContext(p,pubCurrentManuscriptSha256(p.manuscript)):{pages:exp.pages,rawPages:Number(p.pages),trimW:p.trimW,trimH:p.trimH,interior:p.interior,editionLayout:p.editionLayout||'standard',hcW:p.hcW,hcH:p.hcH,manuscriptSha256:''};
+        const blob=new Blob([rawBytes],{type:'application/pdf'});
+        pubWrapAssets[kind]={
+          kind,name:String(file.name||label.toLowerCase()+'-wrap.pdf'),blob,bytes:rawBytes.length,sha256,
+          widthPt,heightPt,widthIn:widthPt/72,heightIn:heightPt/72,
+          expectedW,expectedH,...ctx,pages:resolvedPages,rawPages:resolvedPages,boundRawPages:Number(p.pages),savedAt:new Date().toISOString()
+        };
+        pubRefreshWrapStatuses(false);
+        pubSetUnsaved(true);
+        pubShowInputChecklist();
+        return true;
+      };
+      pubWrapQueue=pubWrapQueue.then(work,work).catch(err=>{
+        const input=document.getElementById(inputId);
+        if(input)input.value='';
+        const el=document.getElementById(statusId);
+        if(el){
+          const kept=pubWrapAssets[kind]?' Previous valid wrap kept.':'';
+          el.textContent='Could not save '+label.toLowerCase()+' wrap: '+err.message+kept;
+          el.className='text-xs text-rose-200';
+        }
+        showToast('Could not save '+label.toLowerCase()+' wrap PDF: '+err.message);
+        return false;
+      }).finally(()=>{pubPendingDraftImages--;});
+      return pubWrapQueue;
     }
     const pubEsc = value => String(value || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     let pubDirty=false, pubAutosaveTimer=0, pubDraftWrite=Promise.resolve(), pubAutosaveWarned=false;
@@ -3938,6 +4489,7 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
       if(pubPendingDraftImages){showToast('Wait for cover and A+ images to finish loading, then save again.');return;}
       button.disabled=true;
       try {
+        await pubWrapQueue;
         await pubWriteDraft();
         showToast('Publishing inputs saved on this device.');
       } catch(error){showToast('Publishing inputs were not saved. Keep this page open and export your ZIP.');}
@@ -3951,6 +4503,7 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
         draft.cover=pubCoverDataUrl?pubDraftImageBlob(pubCoverDataUrl):null;
         draft.aplusAssets=(Array.isArray(pubAplusAssets)?pubAplusAssets:[]).map(({data,...fields})=>({...fields,blob:pubDraftImageBlob(data)}));
         draft.plateAssets=pubPlateAssets.map(item=>{const {data,...fields}=item;return {...fields,blob:pubPlateBlob(item)};});
+        draft.wrapPdfs=pubCloneWrapRecord(pubWrapAssets);
         const dirtyAtStart=pubDirty;
         pubDirty=false;
         try { await pubDraftRequest('readwrite',draft); }
@@ -3995,6 +4548,22 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
           }
           const est=u=>{if(!u)return 0;const s=u.indexOf(',')+1;return Math.floor((u.length-s)*3/4)-(u.endsWith('==')?2:u.endsWith('=')?1:0);};
           if(plateTotal+est(v.cover)+v.aplusAssets.reduce((n,a)=>n+est(a.data),0)>LIMITS.MAX_TOTAL)throw Error('The backup exceeds the picture file limit.');
+          v.wrapPdfs=pubWrapRecordEmpty();
+          if(draft.wrapPdfs&&typeof draft.wrapPdfs==='object'){
+            const W=window.DampyWrapBackup;
+            for(const kind of ['paperback','hardcover']){
+              const rw=draft.wrapPdfs[kind];
+              if(!rw)continue;
+              if(!(rw.blob instanceof Blob))throw Error('Stored '+kind+' wrap PDF is missing bytes.');
+              const rawBytes=new Uint8Array(await rw.blob.arrayBuffer());
+              if(W&&(!W.isPdfEnvelope(rawBytes)||rawBytes.length>W.MAX_WRAP_BYTES))throw Error('Stored '+kind+' wrap PDF is damaged.');
+              if(typeof rw.bytes==='number'&&rawBytes.length!==rw.bytes)throw Error('Stored '+kind+' wrap PDF size mismatch.');
+              const digest=W?W.sha256Bytes(rawBytes):'';
+              if(rw.sha256&&digest&&digest!==rw.sha256)throw Error('Stored '+kind+' wrap PDF checksum mismatch.');
+              const typedPdf=rw.blob.type==='application/pdf'?rw.blob:new Blob([rawBytes],{type:'application/pdf'});
+              v.wrapPdfs[kind]={...rw,blob:typedPdf,bytes:rawBytes.length,sha256:rw.sha256||digest};
+            }
+          }
         }
         pubDraftReadable=true;
         if(warn){warn.textContent='';warn.classList.add('hidden');}
@@ -4002,7 +4571,7 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
         // Never overwrite a newer draft when it could not be opened.
         try{v=legacy();}catch{v={};}
         if(warn){
-          warn.textContent='Saved inputs could not be opened from IndexedDB. Saving is paused to protect any newer draft; export a ZIP before reloading. Print-wrap PDFs are session-only; keep their originals.';
+          warn.textContent='Saved inputs could not be opened from IndexedDB. Saving is paused to protect any newer draft; export a backup before reloading.';
           warn.classList.remove('hidden');
         }
         showToast('Saved inputs could not be opened. Some older inputs may be shown.');
@@ -4013,8 +4582,10 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
       pubCoverDataUrl=v.cover||'';
       pubAplusAssets=Array.isArray(v.aplusAssets)?v.aplusAssets:[];
       pubPlateAssets=Array.isArray(v.plateAssets)?v.plateAssets:[];
+      pubWrapAssets=v.wrapPdfs?pubCloneWrapRecord(v.wrapPdfs):pubWrapRecordEmpty();
       if(pubCoverDataUrl){const im=document.getElementById('pubCoverPreview');im.src=pubCoverDataUrl;im.classList.remove('hidden');}
       pubRenderAplus();
+      pubRefreshWrapStatuses(true);
     }
     function kitInputs(){
       const manuscript=document.getElementById('pubManuscript').value.trim();
@@ -4145,16 +4716,29 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
         node.addEventListener('input',onEdit);
         if(node.tagName==='SELECT'||node.type==='checkbox'||changeDirtyIds.has(id))node.addEventListener('change',onEdit);
       }
+      document.getElementById('pubPaperbackCoverPdf').addEventListener('change',e=>{
+        const f=e.target.files&&e.target.files[0];
+        if(f)void pubImportWrapFile('paperback',f);
+      });
+      document.getElementById('pubHardcoverCoverPdf').addEventListener('change',e=>{
+        const f=e.target.files&&e.target.files[0];
+        if(f)void pubImportWrapFile('hardcover',f);
+      });
+      document.getElementById('pubWrapRemovePaperback').addEventListener('click',()=>pubRemoveWrap('paperback'));
+      document.getElementById('pubWrapRemoveHardcover').addEventListener('click',()=>pubRemoveWrap('hardcover'));
       for(const id of ['pubPaperbackCoverPdf','pubHardcoverCoverPdf','pubHcWidth','pubHcHeight','pubManuscript','pubPlateTarget','pubPageCount','pubInteriorType','pubEditionLayout','pubEditionScope']){
         const node=document.getElementById(id);
         if(!node)continue;
-        const clearWrap=()=>{document.getElementById('pubWrapReviewed').checked=false;};
+        const clearWrap=()=>{
+          document.getElementById('pubWrapReviewed').checked=false;
+          if(id!=='pubPaperbackCoverPdf'&&id!=='pubHardcoverCoverPdf')pubRefreshWrapStatuses(true);
+        };
         node.addEventListener('input',clearWrap);
         if(node.tagName==='SELECT'||changeDirtyIds.has(id))node.addEventListener('change',clearWrap);
       }
       ['pubPlateTarget','pubPageCount'].forEach(id=>document.getElementById(id).addEventListener('input',pubRenderPlates));
       void pubRestoreLocal().finally(()=>{
-        refresh();pubRenderPlates();updateRefs();pubShowInputChecklist();
+        refresh();pubRenderPlates();updateRefs();pubRefreshWrapStatuses(true);pubShowInputChecklist();
         document.getElementById('publishing-production-studio').inert=false;
         document.getElementById('pubSaveInputs').disabled=false;
       });
@@ -4185,7 +4769,8 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
     }
     function pubEditorHasWork() {
       return pubDraftFields.some(([id,key])=>['manuscript','references','aplus','storyDescription','storyKeywords','placementMap','plateProvenance'].includes(key)&&document.getElementById(id).value.trim())
-        || Boolean(pubCoverDataUrl) || pubAplusAssets.length>0 || pubPlateAssets.length>0;
+        || Boolean(pubCoverDataUrl) || pubAplusAssets.length>0 || pubPlateAssets.length>0
+        || Boolean(pubWrapAssets.paperback || pubWrapAssets.hardcover);
     }
     function pubPlanSnapshot() {
       return JSON.stringify({pkg:state.pkg,sim:state.sim,sources:state.sources,checklist:state.checklist,
@@ -4252,12 +4837,14 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
           cover:pubCoverDataUrl?pubDraftImageBlob(pubCoverDataUrl):null,
           aplusAssets:pubAplusAssets.map(({data,...fields})=>({...fields,blob:pubDraftImageBlob(data)})),
           plateAssets:pubPlateAssets.map(item=>{const {data,...fields}=item;return {...fields,blob:pubPlateBlob(item)};}),
+          wrapPdfs:pubCloneWrapRecord(pubWrapAssets),
           plan:pubPlanSnapshot(),savedAt:new Date().toISOString()};
         await pubDraftStash('readwrite',before);
         if(found.pkg){
           for(const [id,key] of pubDraftFields)if(found.pkg.fields[key]!=null)document.getElementById(id).value=found.pkg.fields[key];
           pubAplusAssets=found.pkg.aplusAssets.map(a=>({...a}));
           pubPlateAssets=[];pubRenderPlates();
+          pubWrapAssets=pubWrapRecordEmpty();pubRefreshWrapStatuses(false);
           pubRenderAplus();
         }
         if(found.spec){
@@ -4291,6 +4878,7 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
         if(pubCoverDataUrl){im.src=pubCoverDataUrl;im.classList.remove('hidden');}else im.classList.add('hidden');
         pubAplusAssets=await Promise.all((before.aplusAssets||[]).map(async ({blob,...fields})=>({...fields,data:await pubDraftImageUrl(blob)})));
         pubPlateAssets=[];for(const {blob,...fields} of (before.plateAssets||[])){const item={...fields,data:await pubDraftImageUrl(blob)};pubCachePlateBlob(item,blob);pubPlateAssets.push(item);}pubRenderPlates();
+        pubWrapAssets=before.wrapPdfs?pubCloneWrapRecord(before.wrapPdfs):pubWrapRecordEmpty();pubRefreshWrapStatuses(true);
         pubRenderAplus();
         const plan=JSON.parse(before.plan);
         Object.assign(state.pkg,plan.pkg);Object.assign(state.sim,plan.sim);state.sources=plan.sources;
@@ -5022,14 +5610,22 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
       const target=Math.max(1,Math.min(200,p.plateTarget||60));
       const coverage=pubSourceCoverage(p.manuscript,p.references);
       const needHc=(p.editionScope||'both_pb_hc')!=='paperback_only', credit=pubShowCoverCredit();
+      const wrapRow=(kind,label,inputId)=>{
+        const hasInput=Boolean(el(inputId).files.length);
+        const st=pubWrapStatus(kind,p);
+        if(hasInput&&!st.stale)return [label,true];
+        if(st.present&&st.stale)return [label+' (STALE: '+st.reasons.join('; ')+' — replace before export)',false];
+        if(st.present)return [label+' (saved)',true];
+        return [label,false];
+      };
       const rows=[
         ['Manuscript ('+words+' words entered)', words>0],
         [coverage.label, coverage.ok],
         ['Kindle artwork', Boolean(pubCoverDataUrl)],
         ...(credit.needed?[['Cover picture credit'+(credit.ok?'':' ('+credit.missing.join(', ')+')'), credit.ok]]:[]),
         ['Illustrations ('+pubPlateAssets.length+' loaded; target '+target+')', pubPlateAssets.length>=target],
-        ['Paperback PDF wrap', Boolean(el('pubPaperbackCoverPdf').files.length)],
-        ...(needHc?[['Hardcover PDF wrap', Boolean(el('pubHardcoverCoverPdf').files.length)]]:[]),
+        wrapRow('paperback','Paperback PDF wrap','pubPaperbackCoverPdf'),
+        ...(needHc?[wrapRow('hardcover','Hardcover PDF wrap','pubHardcoverCoverPdf')]:[]),
         ['A+ copy and artwork', Boolean(p.aplus&&pubAplusAssets.length)],
         ['Story description', Boolean(el('pubStoryDescription').value.trim())]
       ];
@@ -5047,8 +5643,19 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
       const report=message=>{status.textContent=message;};
       const includeHc=(p.editionScope||'both_pb_hc')!=='paperback_only';
       try{
+        await pubWrapQueue;
+        const pbInput=document.getElementById('pubPaperbackCoverPdf').files[0],hcInput=document.getElementById('pubHardcoverCoverPdf').files[0];
+        const pbAsset=pubWrapAssets.paperback,hcAsset=pubWrapAssets.hardcover;
+        const pb=pbInput||pbAsset?.blob,hc=hcInput||hcAsset?.blob;
+        if(!pbInput&&pbAsset){
+          const st=pubWrapStatus('paperback',p);
+          if(st.stale)throw Error('The saved paperback wrap PDF is stale ('+st.reasons.join('; ')+'). Re-import a fresh official KDP wrap for this exact manuscript and page count.');
+        }
+        if(includeHc&&!hcInput&&hcAsset){
+          const st=pubWrapStatus('hardcover',p);
+          if(st.stale)throw Error('The saved hardcover wrap PDF is stale ('+st.reasons.join('; ')+'). Re-import a fresh official KDP wrap for this exact manuscript and page count.');
+        }
         if(p.interior!=='premium')throw Error('Use the 6 × 9 Premium Color profile for the combined paperback and hardcover package.');
-        const pb=document.getElementById('pubPaperbackCoverPdf').files[0],hc=document.getElementById('pubHardcoverCoverPdf').files[0];
         if(!pb||(includeHc&&!hc))throw Error(includeHc?'Import both finished paperback and hardcover PDF wraps.':'Import the finished paperback PDF wrap.');
         if(!document.getElementById('pubWrapReviewed').checked)throw Error(includeHc?'Confirm you used both official KDP templates for this exact page count.':'Confirm you used the official KDP paperback template for this exact page count.');
         if(!p.aplus.trim()||!pubAplusAssets.length||!document.getElementById('pubAplusReviewed').checked)throw Error('Add A+ copy and images, then confirm module dimensions and alt text.');
@@ -5067,10 +5674,15 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
         const ready=pubCheckedPrintConfig(p,true),kindlePlates=ready.plates,out=await DampyProductionPDF.build(ready),pages=Math.ceil(out.pageCount/2)*2;
         if(includeHc&&(pages<75||pages>550))throw Error('Formatted page count '+pages+' is outside the 75–550 hardcover range. Switch scope to Paperback only or use Illustrated collector hardcover layout (≥76p).');
         if(!includeHc&&(pages<24||pages>828))throw Error('Formatted page count '+pages+' is outside the 24–828 paperback range.');
+        if(!pbInput&&pbAsset&&Number(pbAsset.pages)!==pages)throw Error('The saved paperback wrap PDF targets '+pbAsset.pages+' pages, but the formatted manuscript has '+pages+' pages. Replace it with a wrap from the official template for '+pages+' pages.');
+        if(includeHc&&!hcInput&&hcAsset&&Number(hcAsset.pages)!==pages)throw Error('The saved hardcover wrap PDF targets '+hcAsset.pages+' pages, but the formatted manuscript has '+pages+' pages. Replace it with a wrap from the official template for '+pages+' pages.');
         const paperbackWidth=12.25+pubSpineWidth({...p,pages}),paperbackHeight=9.25;
         report('Step 3 of 5: Checking print covers and preparing Kindle artwork…');
         const paperback=await pubReadCoverWrap(pb,paperbackWidth,paperbackHeight,'Paperback');
         const hardcover=includeHc?await pubReadCoverWrap(hc,p.hcW,p.hcH,'Hardcover'):null;
+        const W=window.DampyWrapBackup;
+        if(W&&!pbInput&&pbAsset&&pbAsset.sha256&&W.sha256Bytes(paperback)!==pbAsset.sha256)throw Error('The saved paperback wrap PDF failed its checksum check. Re-import the original file.');
+        if(W&&includeHc&&!hcInput&&hcAsset&&hcAsset.sha256&&W.sha256Bytes(hardcover)!==hcAsset.sha256)throw Error('The saved hardcover wrap PDF failed its checksum check. Re-import the original file.');
         const art=new Image();
         await new Promise((yes,no)=>{art.onload=yes;art.onerror=()=>no(Error('Could not decode Kindle cover artwork.'));art.src=pubCoverDataUrl;});
         pubRequireKindleCoverResolution(art.naturalWidth,art.naturalHeight);

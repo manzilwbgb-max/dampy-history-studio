@@ -381,4 +381,218 @@ final class PublishingChecks {
         assertEquals("Android plate-persistence-reopen failed", "\"ok\"", res);
         Log.i("DampyQA", "PASS: Offline cold restart retained 60 plates/credits/provenance/lazy thumbnails with 0 Base64->Blob decodes; 201->200 cap, overlapping 120+100 order, and broken-file reservation cleanup verified.");
     }
+
+    static void verifyWrapAndStreamingBackup(ActivityScenario<MainActivity> screen, UiDevice dev) throws Exception {
+        assertTrue("Studio button unavailable for wrap-streaming-backup check",
+                NativeExportTest.tapFresh(dev, 20_000, androidx.test.uiautomator.By.text("Studio")));
+        NativeExportTest.awaitEditor(screen);
+        assertEquals("Wrap setup failed to start", "\"started\"", NativeExportTest.eval(screen, """
+                (() => {
+                  switchTab('production');
+                  window.__wrapQa = 'running';
+                  (async () => {
+                    const makeJpeg = (name, w, h, idx, q) => {
+                      const c = document.createElement('canvas'); c.width = w; c.height = h;
+                      const ctx = c.getContext('2d');
+                      ctx.fillStyle = `rgb(${(idx*37+25)%256},${(idx*71+55)%256},${(idx*109+85)%256})`;
+                      ctx.fillRect(0, 0, w, h);
+                      ctx.fillStyle = '#f4ca82'; ctx.fillRect(8, 8, Math.max(8, w >> 2), Math.max(8, h >> 2));
+                      const url = c.toDataURL('image/jpeg', q);
+                      const bin = atob(url.slice(url.indexOf(',') + 1));
+                      const out = new Uint8Array(bin.length);
+                      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+                      return new File([out], name, { type: 'image/jpeg' });
+                    };
+                    const makePdf = async (wIn, hIn, pages, marker) => {
+                      const doc = await PDFLib.PDFDocument.create();
+                      for (let i = 0; i < pages; i++) {
+                        const pg = doc.addPage([wIn * 72, hIn * 72]);
+                        pg.drawText(marker + ' p' + (i + 1), { x: 24, y: 24, size: 12 });
+                      }
+                      return await doc.save();
+                    };
+                    const ms = 'Chapter 1: Tide\\n\\nAndroid wrap QA synthetic river chronicle.\\n\\nChapter 2: Press\\n\\nSecond synthetic chapter.';
+                    document.getElementById('pubManuscript').value = ms;
+                    document.getElementById('pubReferences').value = '1. Synthetic archive note.';
+                    document.getElementById('pubStoryDescription').value = 'Synthetic Android QA book description for print-wrap persistence and streaming backup verification.';
+                    document.getElementById('pubStoryKeywords').value = 'android qa\\nwrap persistence';
+                    document.getElementById('pubAplusCopy').value = 'Synthetic Android A+ copy';
+                    document.getElementById('pubPageCount').value = '128';
+                    document.getElementById('pubInteriorType').value = 'premium';
+                    document.getElementById('pubHcWidth').value = '13.25';
+                    document.getElementById('pubHcHeight').value = '10.5';
+                    document.getElementById('pubPlateProvenance').value = 'Android wrap QA provenance';
+                    state.pkg.title = 'IMP02 Android Wrap QA';
+                    state.pkg.author = 'QA Author';
+                    saveState();
+                    localStorage.setItem('dampy_launch_shortlist_v1', JSON.stringify({ market: 'US', US: [{ topic: 'IMP02 Android QA' }] }));
+
+                    pubCoverDataUrl = await pubDraftImageUrl(makeJpeg('cover.jpg', 1600, 2560, 99, 0.45));
+                    pubAplusAssets = [];
+                    for (let i = 1; i <= 12; i++) {
+                      const f = makeJpeg('aplus-' + String(i).padStart(2, '0') + '.jpg', 320, 240, i + 10, 0.45);
+                      pubAplusAssets.push({ name: f.name, data: await pubDraftImageUrl(f), layout: i % 2 ? 'overlay' : 'left', module: String((i % 5) + 1), alt: 'Android Alt ' + i });
+                    }
+                    pubRenderAplus();
+
+                    const dtP = new DataTransfer();
+                    for (let i = 1; i <= 20; i++) dtP.items.add(makeJpeg('plate-' + String(i).padStart(2, '0') + '.jpg', 1200, 800, i, 0.38));
+                    const pIn = document.getElementById('pubPlateUpload');
+                    pIn.files = dtP.files; pIn.dispatchEvent(new Event('change', { bubbles: true }));
+                    const until = Date.now() + 60000;
+                    while (Date.now() < until) {
+                      await pubPlateQueue;
+                      if (pubPlateAssets.length === 20 && pubPendingDraftImages === 0) break;
+                      await new Promise(r => setTimeout(r, 80));
+                    }
+                    if (pubPlateAssets.length !== 20) throw Error('Expected 20 plates, got ' + pubPlateAssets.length);
+                    pubPlateAssets.forEach((p, idx) => { p.caption = 'Wrap Plate ' + (idx + 1); p.origin = idx % 2 === 0 ? 'original' : 'ai'; p.credit = 'Wrap Credit ' + (idx + 1); });
+                    pubRenderPlates();
+
+                    const pbW = 12.25 + pubSpineWidth({ ...pubReadInputs(), pages: 128 });
+                    const pbBytes = await makePdf(pbW, 9.25, 1, 'ANDROID-PB-128');
+                    const hcBytes = await makePdf(13.25, 10.5, 1, 'ANDROID-HC-128');
+                    const badMulti = await makePdf(pbW, 9.25, 2, 'MULTI');
+                    const setWrap = async (id, file) => {
+                      const d = new DataTransfer(); d.items.add(file);
+                      const el = document.getElementById(id); el.files = d.files;
+                      el.dispatchEvent(new Event('change', { bubbles: true }));
+                      await pubWrapQueue;
+                    };
+                    await setWrap('pubPaperbackCoverPdf', new File([pbBytes], 'android-pb-128.pdf', { type: 'application/pdf' }));
+                    await setWrap('pubHardcoverCoverPdf', new File([hcBytes], 'android-hc-128.pdf', { type: 'application/pdf' }));
+                    const pbSha = DampyWrapBackup.sha256Bytes(pbBytes);
+                    const hcSha = DampyWrapBackup.sha256Bytes(hcBytes);
+
+                    // Corrupt & multi-page PDF must be refused without clearing valid wrap.
+                    await setWrap('pubPaperbackCoverPdf', new File(['<html>bad</html>'], 'bad.pdf', { type: 'application/pdf' }));
+                    if (pubWrapAssets.paperback?.sha256 !== pbSha) throw Error('Corrupt PDF cleared PB wrap');
+                    await setWrap('pubPaperbackCoverPdf', new File([badMulti], 'multi.pdf', { type: 'application/pdf' }));
+                    if (pubWrapAssets.paperback?.sha256 !== pbSha) throw Error('Multi-page PDF cleared PB wrap');
+
+                    // Stale guard check.
+                    const ack = document.getElementById('pubWrapReviewed');
+                    const msEl = document.getElementById('pubManuscript');
+                    ack.checked = true;
+                    msEl.value = ms + ' EDIT';
+                    msEl.dispatchEvent(new Event('input', { bubbles: true }));
+                    if (ack.checked || !pubWrapStatus('paperback').stale || !pubWrapStatus('hardcover').stale) {
+                      throw Error('Manuscript edit did not mark wraps stale and uncheck ack');
+                    }
+                    ack.checked = true;
+                    document.getElementById('pubAplusReviewed').checked = true;
+                    document.getElementById('pubStoryReady').checked = true;
+                    document.getElementById('pubStoryReady').dataset.title = state.pkg.title;
+                    await pubExportReviewBundle();
+                    if (!/stale/i.test(document.getElementById('pubStatus').textContent)) {
+                      throw Error('Stale export was not refused: ' + document.getElementById('pubStatus').textContent);
+                    }
+                    msEl.value = ms;
+                    msEl.dispatchEvent(new Event('input', { bubbles: true }));
+
+                    const pcEl = document.getElementById('pubPageCount');
+                    ack.checked = true;
+                    pcEl.value = '144';
+                    pcEl.dispatchEvent(new Event('input', { bubbles: true }));
+                    if (ack.checked || !pubWrapStatus('paperback').stale) throw Error('Page count edit did not mark wraps stale');
+                    pcEl.value = '128';
+                    pcEl.dispatchEvent(new Event('input', { bubbles: true }));
+
+                    await pubWriteDraft();
+                    const plate0Sha = DampyWrapBackup.sha256Bytes(new Uint8Array(await pubPlateBlob(pubPlateAssets[0]).arrayBuffer()));
+                    window.__wrapHashes = JSON.stringify({ pbSha, hcSha, plate0Sha });
+                    window.__wrapQa = 'ok';
+                  })().catch(e => { window.__wrapQa = 'error: ' + e.message; });
+                  return 'started';
+                })()
+                """));
+        long deadline = android.os.SystemClock.elapsedRealtime() + 180_000;
+        String res;
+        do {
+            res = NativeExportTest.eval(screen, "window.__wrapQa");
+            if (!"\"running\"".equals(res)) break;
+            android.os.SystemClock.sleep(500);
+        } while (android.os.SystemClock.elapsedRealtime() < deadline);
+        assertEquals("Android wrap setup/stale checks failed", "\"ok\"", res);
+
+        String expectedJson = NativeExportTest.eval(screen, "JSON.parse(window.__wrapHashes)");
+        Context appCtx = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        java.io.File out = new java.io.File(appCtx.getCacheDir(), "imp02_hashes.json");
+        try (java.io.FileOutputStream fos = new java.io.FileOutputStream(out)) {
+            fos.write(expectedJson.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+
+        // Export real streaming binary backup via DampyAndroid chunked bridge + DocumentsUI Save!
+        NativeExportTest.eval(screen, "switchTab('home'); document.getElementById('backupBinExport').click(); true");
+        NativeExportTest.saveInDownloads(dev, "Streaming binary backup", "dampy-workspace-backup-imp02.dampy.zip");
+        NativeExportTest.waitForPersistedExports(1);
+        Log.i("DampyQA", "PASS: Android WebView persisted PB/HC wraps, refused corrupt/multi-page/stale exports, and saved DAMPY_BIN_BACKUP_V1 via chunked bridge + DocumentsUI.");
+    }
+
+    static void verifyWrapAndStreamingBackupReopen(ActivityScenario<MainActivity> screen, UiDevice dev) throws Exception {
+        Context appCtx = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        java.io.File hashFile = new java.io.File(appCtx.getCacheDir(), "imp02_hashes.json");
+        assertTrue("Missing imp02_hashes.json from wrap-streaming-backup phase", hashFile.isFile());
+        String expectedJson = new String(java.nio.file.Files.readAllBytes(hashFile.toPath()), java.nio.charset.StandardCharsets.UTF_8);
+
+        assertTrue("Studio button unavailable for wrap-streaming-backup-reopen check",
+                NativeExportTest.tapFresh(dev, 20_000, androidx.test.uiautomator.By.text("Studio")));
+        NativeExportTest.awaitEditor(screen);
+        assertEquals("Wrap reopen check failed to start", "\"started\"", NativeExportTest.eval(screen,
+                "(() => { window.__expectedWrapJson = " + expectedJson + "; switchTab('production'); window.__wrapReopenQa = 'running'; (async () => {"
+                + "  await pubDraftWrite;"
+                + "  const exp = window.__expectedWrapJson;"
+                + "  if (!pubWrapAssets.paperback || !pubWrapAssets.hardcover) throw Error('Missing persisted wraps after cold restart');"
+                + "  const pbSha = DampyWrapBackup.sha256Bytes(new Uint8Array(await pubWrapAssets.paperback.blob.arrayBuffer()));"
+                + "  const hcSha = DampyWrapBackup.sha256Bytes(new Uint8Array(await pubWrapAssets.hardcover.blob.arrayBuffer()));"
+                + "  if (pbSha !== exp.pbSha || hcSha !== exp.hcSha) throw Error('Wrap SHA-256 mismatch after cold restart');"
+                + "  if (pubPlateAssets.length !== 20 || pubAplusAssets.length !== 12) throw Error('Asset count mismatch after restart');"
+                + "  const p0Sha = DampyWrapBackup.sha256Bytes(new Uint8Array(await pubPlateBlob(pubPlateAssets[0]).arrayBuffer()));"
+                + "  if (p0Sha !== exp.plate0Sha) throw Error('Plate #1 SHA-256 mismatch after restart');"
+                + "  const archiveParts = [];"
+                + "  const W = DampyWrapBackup;"
+                + "  const payload = await dampyCollectBinaryBackupPayloadExact();"
+                + "  await W.exportStreamingBackup({ workspace: payload.workspace, assets: payload.assets, createdAt: payload.createdAt, onWriteChunk: async c => archiveParts.push(c.slice()) });"
+                + "  const rawArchive = new Blob(archiveParts, { type: 'application/zip' });"
+                + "  const rawU8 = new Uint8Array(await rawArchive.arrayBuffer());"
+                + "  const slicedOnly = new File([rawU8], 'android.dampyzip', { type: 'application/zip' });"
+                + "  slicedOnly.arrayBuffer = () => { throw Error('FORBIDDEN whole-file arrayBuffer()'); };"
+                + "  const bad = rawU8.slice(); bad[Math.floor(bad.length / 2)] ^= 1;"
+                + "  let badRefused = false;"
+                + "  try { await W.inspectStreamingBackup(new File([bad], 'bad.dampyzip')); } catch (e) { badRefused = true; }"
+                + "  if (!badRefused) throw Error('Corrupt archive accepted on Android');"
+                + "  const ctrl = new AbortController(); let cSteps = 0; let cancelled = false;"
+                + "  try { await W.inspectStreamingBackup(slicedOnly, { signal: ctrl.signal, onProgress: () => { if (++cSteps === 2) ctrl.abort(); } }); } catch (e) { cancelled = e.name === 'AbortError'; }"
+                + "  if (!cancelled) throw Error('Cancel did not abort inspectStreamingBackup');"
+                + "  const checks = new Map();"
+                + "  const inspected = await W.inspectStreamingBackup(slicedOnly, { onValidateAsset: async (path, bytes, sha) => {"
+                + "    if (path.startsWith('assets/wraps/')) checks.set(path, { isPdf: W.isPdfEnvelope(bytes), bytes: bytes.length, sha256: sha });"
+                + "    else checks.set(path, { isPdf: false, pic: DampyPictures.measure(bytes), bytes: bytes.length, sha256: sha });"
+                + "  }});"
+                + "  dampyValidateBinaryWorkspace(inspected.workspace, inspected.entriesByPath, checks);"
+                + "  document.getElementById('pubManuscript').value = 'OTHER ANDROID MS';"
+                + "  state.pkg.title = 'OTHER ANDROID';"
+                + "  saveState(); await pubWriteDraft();"
+                + "  const origSet = Storage.prototype.setItem;"
+                + "  Storage.prototype.setItem = function(k, v) { if (k === 'dampy_launch_shortlist_v1' && String(v).includes('IMP02 Android QA')) throw new DOMException('full', 'QuotaExceededError'); return origSet.call(this, k, v); };"
+                + "  let quotaMsg = '';"
+                + "  try { await dampyBinaryBackupApply(inspected); } catch (e) { quotaMsg = e.message; } finally { Storage.prototype.setItem = origSet; }"
+                + "  if (!/current workspace was kept/.test(quotaMsg) || document.getElementById('pubManuscript').value !== 'OTHER ANDROID MS') throw Error('Quota rollback failed: ' + quotaMsg);"
+                + "  await dampyBinaryBackupApply(inspected);"
+                + "  const restored = await dampyDraftStore('readonly', 'current');"
+                + "  const rPbSha = W.sha256Bytes(new Uint8Array(await restored.wrapPdfs.paperback.blob.arrayBuffer()));"
+                + "  const rHcSha = W.sha256Bytes(new Uint8Array(await restored.wrapPdfs.hardcover.blob.arrayBuffer()));"
+                + "  if (rPbSha !== exp.pbSha || rHcSha !== exp.hcSha) throw Error('Restored wrap SHA mismatch');"
+                + "  window.__wrapReopenQa = 'ok';"
+                + "})().catch(e => { window.__wrapReopenQa = 'error: ' + e.message; }); return 'started'; })()"));
+        long deadline = android.os.SystemClock.elapsedRealtime() + 180_000;
+        String res;
+        do {
+            res = NativeExportTest.eval(screen, "window.__wrapReopenQa");
+            if (!"\"running\"".equals(res)) break;
+            android.os.SystemClock.sleep(500);
+        } while (android.os.SystemClock.elapsedRealtime() < deadline);
+        assertEquals("Android wrap-streaming-backup-reopen failed", "\"ok\"", res);
+        Log.i("DampyQA", "PASS: Android offline cold restart verified exact PB/HC wrap & plate SHA-256s, corrupt archive refusal, cancellation, slice-only inspect, quota rollback, and binary restore.");
+    }
 }

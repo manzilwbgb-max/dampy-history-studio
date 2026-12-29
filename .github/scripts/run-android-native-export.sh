@@ -623,6 +623,42 @@ run_offline_phase plate-persistence
 adb shell am force-stop com.dampy.history
 run_offline_phase plate-persistence-reopen
 echo "PASS: Android offline 60-plate cold-restart persistence, cached zero-decode autosave, 201->200 cap, and overlapping 120+100 deterministic imports verified."
+adb shell pm clear com.dampy.history
+adb shell -n rm -f /sdcard/Download/dampy-workspace-backup-imp02.dampy.zip /sdcard/Documents/dampy-workspace-backup-imp02.dampy.zip /sdcard/Download/dampy-workspace-backup-imp02.dampyzip /sdcard/Documents/dampy-workspace-backup-imp02.dampyzip
+run_offline_phase wrap-streaming-backup
+adb shell am force-stop com.dampy.history
+run_offline_phase wrap-streaming-backup-reopen
+imp02_remote="$(adb shell -n find /sdcard/Download /sdcard/Documents -type f -name 'dampy-workspace-backup-imp02.dampy.zip' 2>/dev/null | tr -d '\r' | head -n 1 || true)"
+test -n "$imp02_remote" || { echo "DocumentsUI did not persist dampy-workspace-backup-imp02.dampy.zip"; adb shell -n ls -la /sdcard/Download /sdcard/Documents >&2 || true; capture_failure; exit 1; }
+adb pull "$imp02_remote" "$out/dampy-workspace-backup-imp02.dampy.zip"
+python3 - "$out/dampy-workspace-backup-imp02.dampy.zip" <<'PY'
+import hashlib, json, sys
+from pathlib import Path
+from zipfile import ZipFile, ZIP_STORED
+
+p = Path(sys.argv[1])
+assert p.is_file() and p.stat().st_size > 0
+with ZipFile(p) as z:
+    assert z.testzip() is None, "CRC error in Android binary backup"
+    names = z.namelist()
+    assert len(names) == len(set(names)), "Duplicate entry in Android binary backup"
+    for info in z.infolist():
+        assert info.compress_type == ZIP_STORED, f"Expected STORE entry: {info.filename}"
+    manifest = json.loads(z.read("00_MANIFEST.json"))
+    assert manifest["schema"] == "DAMPY_BIN_BACKUP_V1" and manifest["version"] == 1
+    assert {e["path"] for e in manifest["entries"]} == set(names) - {"00_MANIFEST.json"}
+    for e in manifest["entries"]:
+        raw = z.read(e["path"])
+        h = hashlib.sha256(raw).hexdigest()
+        assert len(raw) == e["bytes"] and h == e["sha256"], f"Digest mismatch: {e['path']}"
+    pb = z.read("assets/wraps/paperback.pdf")
+    hc = z.read("assets/wraps/hardcover.pdf")
+    assert pb.startswith(b"%PDF-") and b"%%EOF" in pb[-2048:]
+    assert hc.startswith(b"%PDF-") and b"%%EOF" in hc[-2048:]
+    assert len([n for n in names if n.startswith("assets/plates/")]) == 20
+    assert len([n for n in names if n.startswith("assets/aplus/")]) == 12
+print(f"PASS: Android DocumentsUI DAMPY_BIN_BACKUP_V1 verified ({p.stat().st_size} B, {len(names)} STORE entries, PB/HC wraps + 20 plates + 12 A+ + cover).")
+PY
 grep -h 'storage-full' "$out/storage-full-instrumentation.txt" "$out/storage-full-logcat.txt" 2>/dev/null | head -n 3 || true
 echo "PASS: Unsaved typing survived backgrounding, full storage was reported, and a damaged saved edition did not lock the library."
 if [[ "${UPGRADE_VERIFY_PHASE:-0}" == "1" ]]; then
