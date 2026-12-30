@@ -429,8 +429,8 @@
 
   // ==================== BUILD TOP STRIP & EASY MODE (MOUNTED ONCE — NO INPUT FOCUS LOSS) ====================
   function buildControlStrip() {
-    const header = document.querySelector('header.dampy-header');
-    if (!header || $('d3ControlStrip')) return;
+    const main = $('mainContent') || document.querySelector('main.dampy-main');
+    if (!main || $('d3ControlStrip')) return;
     const strip = document.createElement('div');
     strip.id = 'd3ControlStrip';
     strip.className = 'd3-strip';
@@ -455,7 +455,7 @@
         <button type="button" id="d3OpenTokensBtn" class="d3-pill-btn" data-d3-i18n="tokens">Tokens</button>
       </div>
     `;
-    header.appendChild(strip);
+    main.insertBefore(strip, main.firstChild);
 
     $('d3ModeEasy').addEventListener('click', () => {
       v3.mode = 'easy';
