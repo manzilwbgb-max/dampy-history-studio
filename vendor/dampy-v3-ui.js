@@ -793,9 +793,11 @@
 
             <div class="d3-row-wrap">
               <button type="button" id="mktRenderBtn" class="d3-btn-lg d3-mobile-full">Render Local Video</button>
+              <button type="button" id="mktNativeMp4Btn" class="d3-btn-md d3-mobile-full" hidden>Export Native H.264 MP4 (Android)</button>
               <button type="button" id="mktCancelRenderBtn" class="d3-btn-danger" hidden>Cancel Render</button>
               <button type="button" id="mktRetry720Btn" class="d3-btn-outline" hidden>Retry 720p Safe</button>
             </div>
+            <p id="mktNativeMp4Status" class="d3-muted" role="status" aria-live="polite" style="font-size:12px;"></p>
             <div class="d3-row-wrap">
               <button type="button" id="mktExportFrame916" class="d3-btn-outline">Save 1080×1920 PNG</button>
               <button type="button" id="mktExportFrame169" class="d3-btn-outline">Save 1920×1080 PNG</button>
@@ -893,9 +895,21 @@
     hype.prepend(mount);
 
     const enc = M().detectVideoSupport();
+    const nativeMp4Ready = Boolean(window.DampyAndroid && typeof window.DampyAndroid.hasNativeMp4Encoder === 'function' && window.DampyAndroid.hasNativeMp4Encoder());
     const badge = $('mktEngineBadge');
-    badge.textContent = enc.label;
-    badge.className = 'd3-status-chip ' + (enc.isMp4 ? 'd3-badge-pass' : 'd3-badge-hold');
+    const mp4Btn = $('mktNativeMp4Btn');
+    const mp4Status = $('mktNativeMp4Status');
+    if (nativeMp4Ready) {
+      badge.textContent = 'TESTED · Native Android H.264 MP4 (MediaCodec)';
+      badge.className = 'd3-status-chip d3-badge-pass';
+      if (mp4Btn) mp4Btn.hidden = false;
+      if (mp4Status) mp4Status.textContent = 'Native Android H.264 MP4 encoder (MediaCodec + MediaMuxer) ready. Saves via Android file picker.';
+    } else {
+      badge.textContent = enc.label;
+      badge.className = 'd3-status-chip ' + (enc.isMp4 ? 'd3-badge-pass' : 'd3-badge-hold');
+      if (mp4Btn) mp4Btn.hidden = true;
+      if (mp4Status) mp4Status.textContent = 'Native H.264 MP4 encoder is Android APK-only; browser uses MediaRecorder draft (codec depends on browser).';
+    }
 
     const markStale = () => {
       const p = ensureActiveProject();
@@ -1011,9 +1025,42 @@
     });
 
     $('mktRenderBtn').addEventListener('click', () => startLocalRender(false));
+    if (mp4Btn) mp4Btn.addEventListener('click', () => startNativeMp4Render());
     $('mktRetry720Btn').addEventListener('click', () => startLocalRender(true));
     $('mktCancelRenderBtn').addEventListener('click', () => {
       if (v3.renderAbort) v3.renderAbort.abort();
+      if (v3.nativeMp4Active && window.DampyAndroid && typeof window.DampyAndroid.cancelPromoMp4 === 'function') {
+        window.DampyAndroid.cancelPromoMp4();
+      }
+    });
+    window.addEventListener('dampy-mp4-progress', (ev) => {
+      const d = ev?.detail || {};
+      const prog = $('mktRenderProgress');
+      const lbl = $('mktRenderStateLabel');
+      const meta = $('mktRenderMeta');
+      if (prog) { prog.hidden = false; prog.value = Number(d.pct) || 0; }
+      if (lbl) lbl.textContent = `State: ${d.phase || 'Encoding H.264'}`;
+      if (meta) meta.textContent = `${d.pct || 0}% · Frame ${d.frame || 0} / ${d.totalFrames || 0} · Native MP4`;
+    });
+    window.addEventListener('dampy-mp4-complete', (ev) => {
+      const d = ev?.detail || {};
+      v3.nativeMp4Active = false;
+      const cancelBtn = $('mktCancelRenderBtn');
+      const lbl = $('mktRenderStateLabel');
+      const meta = $('mktRenderMeta');
+      const errBox = $('mktRenderErrorBox');
+      const prog = $('mktRenderProgress');
+      if (cancelBtn) cancelBtn.hidden = true;
+      if (d.ok) {
+        if (prog) { prog.hidden = false; prog.value = 100; }
+        if (errBox) errBox.hidden = true;
+        if (lbl) lbl.textContent = 'State: READY (TESTED · Native H.264 MP4)';
+        if (meta) meta.textContent = `${d.width}×${d.height} · ${d.bytes} B · ${d.codecName || 'video/avc'} · sha256=${String(d.sha256 || '').slice(0, 12)}…`;
+        toast(`Native H.264 MP4 ready (${d.bytes} B) — choose save location.`);
+      } else {
+        if (lbl) lbl.textContent = d.cancelled ? 'State: IDLE (Cancelled)' : 'State: ERROR (NATIVE_MP4)';
+        if (errBox) { errBox.textContent = d.error || 'Native MP4 encode failed.'; errBox.hidden = false; }
+      }
     });
     $('mktExportFrame916').addEventListener('click', () => exportMarketingFrame('9:16', 1080, 1920));
     $('mktExportFrame169').addEventListener('click', () => exportMarketingFrame('16:9', 1920, 1080));
@@ -1158,6 +1205,61 @@
     const list = ensureActiveProject().marketing.metrics || [];
     if (!list.length) { box.textContent = 'No post-launch observations recorded.'; return; }
     box.innerHTML = list.map(m => `<div class="d3-mono" style="font-size:12px;">${esc(m.date)} · Engaged: ${m.engagedViews} · Ordinary: ${m.ordinaryViews} (${esc(m.source)})</div>`).join('');
+  }
+
+  function startNativeMp4Render() {
+    const bridge = window.DampyAndroid;
+    if (!bridge || typeof bridge.exportPromoMp4 !== 'function') {
+      toast('Native H.264 MP4 encoder is available in the Android APK only.');
+      return;
+    }
+    const p = ensureActiveProject();
+    const assets = B().getPlateSummaries().filter(a => a && a.selectedForMarketing);
+    const rights = M().checkAssetList(assets);
+    const errBox = $('mktRenderErrorBox');
+    const lbl = $('mktRenderStateLabel');
+    const cancelBtn = $('mktCancelRenderBtn');
+    const prog = $('mktRenderProgress');
+    if (rights.hasHeld) {
+      errBox.textContent = 'Rights/HOLD block: ' + rights.held.map(h => h.name).join(', ');
+      errBox.hidden = false;
+      lbl.textContent = 'State: ERROR (RIGHTS_HOLD)';
+      return;
+    }
+    if (!p.marketing.shots || !p.marketing.shots.length) {
+      errBox.textContent = 'Add at least one storyboard beat before rendering.';
+      errBox.hidden = false;
+      return;
+    }
+    const isWide = p.marketing.aspectRatio === '16:9';
+    const payload = JSON.stringify({
+      width: isWide ? 1280 : 720,
+      height: isWide ? 720 : 1280,
+      fps: 24,
+      durationSec: Math.max(1, Math.min(60, Number(p.marketing.duration) || 15)),
+      title: p.title || 'DAMPY Draft Book',
+      subtitle: p.marketing.hooks?.[p.marketing.duration] || '',
+      epistemicTag: p.marketing.epistemicTag || 'FACT',
+      aiDisclosure: Boolean(p.marketing.aiDisclosure),
+      published: Boolean(p.marketing.published),
+      badgeCorner: p.marketing.badgeCorner || 'top-left',
+      shots: p.marketing.shots.map(s => ({
+        caption: s.caption || '',
+        epistemicTag: s.epistemicTag || p.marketing.epistemicTag || 'FACT',
+        durationSec: Math.max(1, Number(s.durationSec) || 1)
+      }))
+    });
+    errBox.hidden = true;
+    prog.hidden = false;
+    prog.value = 0;
+    cancelBtn.hidden = false;
+    lbl.textContent = 'State: PREPARING (Native H.264 MP4)';
+    v3.nativeMp4Active = true;
+    const started = bridge.exportPromoMp4(payload);
+    if (!started) {
+      v3.nativeMp4Active = false;
+      cancelBtn.hidden = true;
+    }
   }
 
   async function startLocalRender(safe720p) {
@@ -1769,6 +1871,18 @@
             <p id="d3VoiceStatus" class="d3-muted" style="margin-top:6px;"></p>
           </div>
 
+          <div class="d3-card-muted" id="d3SecurityCard">
+            <div class="d3-row-wrap" style="justify-content:space-between;">
+              <strong>Security Lock (PIN / Biometric)</strong>
+              <span id="d3SecurityBadge" class="d3-status-chip d3-badge-info">Checking…</span>
+            </div>
+            <p id="d3SecurityStatus" class="d3-muted" style="margin-top:6px;">Checking native AndroidKeyStore status…</p>
+            <div class="d3-row-wrap" style="margin-top:8px;">
+              <button type="button" id="d3SecSetupBtn" class="d3-btn-outline" disabled>Manage Security Lock</button>
+              <button type="button" id="d3SecLockBtn" class="d3-btn-outline" disabled>Lock Now</button>
+            </div>
+          </div>
+
           <div class="d3-card-muted">
             <div class="d3-row-wrap" style="justify-content:space-between;">
               <strong>Tier C Free Online AI</strong>
@@ -1951,6 +2065,17 @@
       saveAux();
       $('d3CleanupOut').textContent = `Cleared ${res.clearedNamespace}. Protected untouched: ${res.protectedUntouched.join(', ')}.`;
     });
+    $('d3SecSetupBtn').addEventListener('click', () => {
+      if (window.DampyAndroid && typeof window.DampyAndroid.openSecuritySetup === 'function') {
+        window.DampyAndroid.openSecuritySetup();
+      }
+    });
+    $('d3SecLockBtn').addEventListener('click', () => {
+      if (window.DampyAndroid && typeof window.DampyAndroid.lockNow === 'function') {
+        window.DampyAndroid.lockNow();
+      }
+    });
+    window.addEventListener('dampy-security-changed', updateSecurityCardState);
   }
 
   function updateVoiceButtonState() {
@@ -1962,8 +2087,42 @@
     st.textContent = res.enabled ? res.label : t('voiceDisabled');
   }
 
+  function updateSecurityCardState() {
+    const badge = $('d3SecurityBadge');
+    const st = $('d3SecurityStatus');
+    const setupBtn = $('d3SecSetupBtn');
+    const lockBtn = $('d3SecLockBtn');
+    if (!badge || !st || !setupBtn || !lockBtn) return;
+    const bridge = window.DampyAndroid;
+    if (!bridge || typeof bridge.getSecurityStatus !== 'function') {
+      badge.textContent = 'PWA · Native Only';
+      badge.className = 'd3-status-chip d3-badge-hold';
+      st.textContent = 'Native AndroidKeyStore / BiometricPrompt unavailable in browser — use the Android APK for PIN/biometric lock.';
+      setupBtn.disabled = true;
+      lockBtn.disabled = true;
+      return;
+    }
+    try {
+      const info = JSON.parse(bridge.getSecurityStatus() || '{}');
+      setupBtn.disabled = !info.keystoreReady;
+      lockBtn.disabled = !info.pinConfigured;
+      badge.textContent = info.pinConfigured ? 'TESTED · PIN Configured' : 'OFF · Opt-In Ready';
+      badge.className = 'd3-status-chip ' + (info.pinConfigured ? 'd3-badge-pass' : 'd3-badge-info');
+      st.textContent = info.pinConfigured
+        ? `Keystore AES-256-GCM + PBKDF2 active · Screen block (FLAG_SECURE): ${info.secureScreen ? 'ON' : 'OFF'} · Device lock: ${info.deviceSecure ? 'present' : 'not set'} (biometric sensor QA pending physical phone).`
+        : `AndroidKeyStore ready (${info.cipher || 'AES/GCM/NoPadding'} + ${info.kdf || 'PBKDF2WithHmacSHA256'}). Disabled by default until you set a PIN.`;
+    } catch (e) {
+      badge.textContent = 'ERROR';
+      badge.className = 'd3-status-chip d3-badge-err';
+      st.textContent = 'Could not read native security status.';
+      setupBtn.disabled = true;
+      lockBtn.disabled = true;
+    }
+  }
+
   function openGuideDialog() {
     updateVoiceButtonState();
+    updateSecurityCardState();
     renderGuideChat();
     $('dampyGuideDialog')?.showModal();
   }
