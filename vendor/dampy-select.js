@@ -75,6 +75,8 @@
     if(plan.selectIntent) why.push('Production still includes Select preparation. Untick it there first.');
     if(!why.length && !(r.released && r.released.basis === basis(r))){
       why.push(p.id === 'never' ? 'Confirm that this eBook was never enrolled.' : 'Confirm in your KDP Bookshelf that the enrollment has ended.');
+    } else if(!why.length && r.status === 'enrolled' && (dayNo(r.released.on) === null || dayNo(r.released.on) < dayNo(r.end))){
+      why.push('Re-confirm in KDP Dashboard on or after ' + r.end + ' that the term ended without auto-renewal.');
     }
     return why;
   }

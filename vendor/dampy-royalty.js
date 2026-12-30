@@ -366,7 +366,14 @@
     return {planning:state.planning, planningMonth, india, select, pages, trim, monthly, startup, stores, active, totals, breakEven, missing:[...new Set(missing)], otherTax};
   }
 
-  const csvCell = v => { const t = String(v ?? ''); return /[",\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : /^[=+\-@]/.test(t) && !/^-?[\d.]+$/.test(t) ? "'" + t : t; };
+  const STRICT_NUM_RE = /^-?\d+(?:\.\d+)?$/;
+  const csvCell = v => {
+    const raw = String(v ?? '');
+    const stripped = raw.replace(/^[\s,"';]+/, '');
+    const isNum = STRICT_NUM_RE.test(raw.trim()) && !/[\r\n,"';]/.test(raw);
+    const safe = (!isNum && /^[=+\-@\t\r]/.test(stripped)) || (!isNum && /^[\t\r]/.test(raw)) ? "'" + raw : raw;
+    return /[",\r\n]/.test(safe) ? '"' + safe.replace(/"/g, '""') + '"' : safe;
+  };
   function csv(state, r){
     const names = {ebook:'Kindle eBook', kenp:'Kindle Unlimited pages read', pb:'Paperback', hc:'Hardcover'};
     const rows = [['Store','Currency','Format','List price','Royalty rate','Print or delivery cost','Royalty per unit','Low per month','Base per month','High per month','Note']];
@@ -377,7 +384,7 @@
         rows.push([s.name, s.currency, names[f], f === 'kenp' ? '' : x[f], i.rate ? i.rate + '%' : '', i.cost ?? i.fee ?? '', i.unit ?? (i.unavailable ? 'UNAVAILABLE' : 'MISSING'),
           ...SCENARIOS.map(k => x.sales?.[k]?.[f] ?? ''), i.problem || i.check || (i.range && (i.range.low !== i.range.base || i.range.high !== i.range.base) ? 'Low uses ' + i.range.low + ' and high uses ' + i.range.high : i.cut ? '60% from ' + i.cut.from + (i.cutBy === 'you' ? ', typed by you' : ', ' + i.cut.source.url + ', verified by ' + i.cut.source.verifiedBy + ' on ' + i.cut.source.verifiedOn) : '')]);
       }
-      if(s.code !== state.planning) rows.push([s.name, s.currency, 'Exchange rate to ' + r.planning, s.fx ?? 'MISSING', '', '', '', '', '', '', x.fxDate ? 'dated ' + x.fxDate : '']);
+      if(s.currency !== r.planning) rows.push([s.name, s.currency, 'Exchange rate to ' + r.planning, s.fx ?? 'MISSING', '', '', '', '', '', '', x.fxDate ? 'dated ' + x.fxDate : '']);
     }
     rows.push(['TOTAL AFTER COSTS', r.planning, '', '', '', '', '', ...SCENARIOS.map(k => r.totals[k].entered ? r.totals[k].after : ''), r.missing.join(' ')]);
     rows.push([], ['Planning month', r.planningMonth], ['India digital status', r.india.status, r.india.reason], ['Scenario sales numbers were typed by the user. They are not forecasts.']);
