@@ -9,10 +9,15 @@ import static org.junit.Assert.fail;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Shader;
 import android.media.MediaExtractor;
 import android.media.MediaFormat;
 import android.media.MediaMetadataRetriever;
+import android.media.MediaPlayer;
 import android.util.Log;
 import android.view.View;
 import android.view.WindowManager;
@@ -26,8 +31,11 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -47,7 +55,6 @@ public class NativeSecurityAndMp4Test {
             assertFalse("Clean install must start unlocked", sec.isLocked());
             assertTrue("AndroidKeyStore must be ready", sec.isKeystoreReady());
 
-            // Reject invalid PIN formats
             for (String bad : new String[]{"", "12", "123", "abcd", "123456789"}) {
                 try {
                     sec.configurePin(bad);
@@ -57,7 +64,6 @@ public class NativeSecurityAndMp4Test {
                 }
             }
 
-            // Configure valid 6-digit PIN and verify zero plaintext storage
             final String secretPin = "246810";
             sec.configurePin(secretPin);
             assertTrue(sec.isPinConfigured());
@@ -67,11 +73,9 @@ public class NativeSecurityAndMp4Test {
             assertTrue(prefs.contains("wrapped_iv"));
             assertTrue(prefs.contains("wrapped_ct"));
 
-            // Cold start must lock when PIN is configured
             sec.resetSessionForColdStart();
             assertTrue("Cold start with configured PIN must be locked", sec.isLocked());
 
-            // Lockout backoff after 5 consecutive wrong attempts
             long t0 = 1_790_000_000_000L;
             for (int i = 1; i <= 4; i++) {
                 DampySecurityManager.VerifyResult r = sec.verifyPin("000000", t0 + i);
@@ -84,18 +88,15 @@ public class NativeSecurityAndMp4Test {
             assertTrue("5th failure must trigger lockout", locked.lockedOut);
             assertTrue("Expected >= 29s lockout", locked.retryAfterSec >= 29);
 
-            // Even the right PIN is rejected during active lockout
             DampySecurityManager.VerifyResult duringLock = sec.verifyPin(secretPin, t0 + 10_000L);
             assertFalse(duringLock.ok);
             assertTrue(duringLock.lockedOut);
 
-            // After lockout expires, right PIN succeeds and resets failure counter
             DampySecurityManager.VerifyResult unlocked = sec.verifyPin(secretPin, t0 + 35_000L);
             assertTrue("Correct PIN should unlock after backoff", unlocked.ok);
             assertFalse(sec.isLocked());
             assertEquals(0, sec.getFailedAttempts());
 
-            // Background timeout relocks; manual lockNow relocks immediately
             sec.markPaused(t0 + 40_000L);
             sec.onForeground(t0 + 45_000L, false);
             assertFalse("Short pause < 30s must not relock", sec.isLocked());
@@ -104,7 +105,6 @@ public class NativeSecurityAndMp4Test {
             sec.onForeground(t0 + 40_000L + DampySecurityManager.BACKGROUND_RELOCK_MS + 1000L, false);
             assertTrue("Background pause >= 30s must relock", sec.isLocked());
 
-            // Status JSON reflects honest engine details
             JSONObject status = new JSONObject(sec.getStatusJson());
             assertTrue(status.getBoolean("native"));
             assertTrue(status.getBoolean("pinConfigured"));
@@ -112,7 +112,6 @@ public class NativeSecurityAndMp4Test {
             assertEquals("AES/GCM/NoPadding", status.getString("cipher"));
             assertEquals("PBKDF2WithHmacSHA256", status.getString("kdf"));
 
-            // FLAG_SECURE preference persists across new manager instance
             sec.setSecureScreenEnabled(true);
             assertTrue(new DampySecurityManager(ctx).isSecureScreenEnabled());
 
@@ -126,110 +125,219 @@ public class NativeSecurityAndMp4Test {
     }
 
     @Test
-    public void nativeMp4EncoderProducesValidPlayableH264() throws Exception {
+    public void nativeShorts1080pWithVisualsAudioAndPlayback() throws Exception {
         Context ctx = InstrumentationRegistry.getInstrumentation().getTargetContext();
-        assertTrue("Device/emulator must expose a video/avc encoder", DampyMp4Encoder.isAvcEncoderAvailable());
+        assertTrue("Device/emulator must expose video/avc encoder", DampyMp4Encoder.isAvcEncoderAvailable());
+        assertTrue("Device/emulator must expose audio/mp4a-latm encoder", DampyNarrationEngine.isAacEncoderAvailable());
+
+        File img1 = writeSyntheticPlateJpeg(ctx.getCacheDir(), "dampy-qa-plate1-", 0xFF0A4D5E, 0xFFE5B35D);
+        File img2 = writeSyntheticPlateJpeg(ctx.getCacheDir(), "dampy-qa-plate2-", 0xFF4B2B16, 0xFFF4CA82);
+        Map<String, File> staged = new HashMap<>();
+        staged.put("plate-1", img1);
+        staged.put("plate-2", img2);
 
         String payload = "{"
-                + "\"width\":720,\"height\":1280,\"fps\":24,\"durationSec\":2,"
+                + "\"width\":1080,\"height\":1920,\"fps\":24,\"durationSec\":15,"
                 + "\"title\":\"The Invented River Chart\","
-                + "\"subtitle\":\"Synthetic QA Promo\","
-                + "\"epistemicTag\":\"RECONSTRUCTION\","
+                + "\"subtitle\":\"15s Synthetic Shorts QA\","
+                + "\"epistemicTag\":\"FACT\","
                 + "\"aiDisclosure\":true,"
                 + "\"published\":false,"
                 + "\"badgeCorner\":\"top-left\","
+                + "\"includeAudio\":true,"
+                + "\"ambientBed\":true,"
+                + "\"narrationMode\":\"auto\","
+                + "\"narrationLang\":\"en\","
+                + "\"coverAssetId\":\"plate-1\","
                 + "\"shots\":["
-                + "  {\"caption\":\"Beat 1: Verified archival note\",\"epistemicTag\":\"FACT\",\"durationSec\":1},"
-                + "  {\"caption\":\"Beat 2: Clearly labeled reconstruction\",\"epistemicTag\":\"RECONSTRUCTION\",\"durationSec\":1}"
+                + "  {\"caption\":\"Beat 1: Verified archival map note\",\"narration\":\"Beat one: verified archival map note.\",\"epistemicTag\":\"FACT\",\"durationSec\":5,\"motion\":\"zoom-in\",\"assetId\":\"plate-1\",\"creditLine\":\"Synthetic PD Archive Test\",\"isAi\":false},"
+                + "  {\"caption\":\"Beat 2: Clearly labeled reconstruction\",\"narration\":\"Beat two: clearly labeled reconstruction.\",\"epistemicTag\":\"RECONSTRUCTION\",\"durationSec\":5,\"motion\":\"pan-right\",\"assetId\":\"plate-2\",\"creditLine\":\"Synthetic AI QA Plate\",\"isAi\":true},"
+                + "  {\"caption\":\"Beat 3: Draft preview — sources pending\",\"narration\":\"Beat three: draft preview, verify sources before release.\",\"epistemicTag\":\"FACT\",\"durationSec\":5,\"motion\":\"zoom-out\",\"assetId\":\"plate-1\",\"creditLine\":\"Synthetic PD Archive Test\",\"isAi\":false}"
                 + "]}";
         DampyMp4Encoder.Spec spec = DampyMp4Encoder.Spec.fromJson(payload);
-        File out = File.createTempFile("dampy-qa-mp4-", ".mp4", ctx.getCacheDir());
+        File out = File.createTempFile("dampy-qa-1080p-", ".mp4", ctx.getCacheDir());
         File cancelledOut = File.createTempFile("dampy-qa-cancel-", ".mp4", ctx.getCacheDir());
         try {
-            // 1. Cancel semantics must abort and delete incomplete temp output
+            // 1. Cancellation must abort cleanly and leave no output file
             try {
-                DampyMp4Encoder.encode(spec, cancelledOut, new AtomicBoolean(true), null);
+                DampyMp4Encoder.encode(ctx, spec, staged, cancelledOut, new AtomicBoolean(true), null);
                 fail("Pre-cancelled encode should throw IOException");
             } catch (IOException expected) {
                 assertFalse("Cancelled temp MP4 must be deleted", cancelledOut.exists());
             }
 
-            // 2. Real H.264 encode
+            // 2. Genuine 1080x1920 15s H.264 + AAC-LC encode with staged rights-cleared plates
             AtomicInteger maxPct = new AtomicInteger(0);
             DampyMp4Encoder.EncodeResult res = DampyMp4Encoder.encode(
-                    spec, out, new AtomicBoolean(false),
+                    ctx, spec, staged, out, new AtomicBoolean(false),
                     (pct, frame, total, phase) -> {
                         if (pct > maxPct.get()) maxPct.set(pct);
                     });
-            assertTrue("MP4 must be non-trivial size", res.bytes > 8_000);
+            assertEquals(1080, res.width);
+            assertEquals(1920, res.height);
+            assertEquals(15_000L, res.durationMs);
+            assertTrue("Must contain real audio track", res.hasAudio);
+            assertFalse("Normal KVM RAM must NOT trigger 720p fallback", res.lowRamFallback);
+            assertEquals(3, res.visualShotsUsed);
+            assertTrue("15s 1080p MP4 must be substantial size", res.bytes > 100_000);
             assertTrue("Valid SHA-256 hex", res.sha256.matches("^[0-9a-f]{64}$"));
-            assertEquals(720, res.width);
-            assertEquals(1280, res.height);
             assertEquals(100, maxPct.get());
             DampyMp4Encoder.verifyFtypBox(out);
 
-            // 3. Verify container & video/avc track via MediaExtractor
+            // 3. Verify BOTH video/avc AND audio/mp4a-latm tracks via MediaExtractor
             MediaExtractor extractor = new MediaExtractor();
             try {
                 extractor.setDataSource(out.getAbsolutePath());
                 int avcTrack = -1;
-                MediaFormat trackFmt = null;
+                int aacTrack = -1;
+                MediaFormat vFmt = null;
+                MediaFormat aFmt = null;
                 for (int i = 0; i < extractor.getTrackCount(); i++) {
                     MediaFormat f = extractor.getTrackFormat(i);
                     String mime = f.getString(MediaFormat.KEY_MIME);
                     if (DampyMp4Encoder.MIME_AVC.equalsIgnoreCase(mime)) {
                         avcTrack = i;
-                        trackFmt = f;
-                        break;
+                        vFmt = f;
+                    } else if (DampyNarrationEngine.MIME_AAC.equalsIgnoreCase(mime)) {
+                        aacTrack = i;
+                        aFmt = f;
                     }
                 }
-                assertTrue("MP4 must contain a video/avc track", avcTrack >= 0 && trackFmt != null);
-                assertEquals(720, trackFmt.getInteger(MediaFormat.KEY_WIDTH));
-                assertEquals(1280, trackFmt.getInteger(MediaFormat.KEY_HEIGHT));
-                long durUs = trackFmt.getLong(MediaFormat.KEY_DURATION);
-                assertTrue("Track duration must be >= 1.5s, got " + durUs, durUs >= 1_500_000L);
+                assertTrue("MP4 must contain video/avc track", avcTrack >= 0 && vFmt != null);
+                assertTrue("MP4 must contain audio/mp4a-latm track", aacTrack >= 0 && aFmt != null);
+                assertEquals(1080, vFmt.getInteger(MediaFormat.KEY_WIDTH));
+                assertEquals(1920, vFmt.getInteger(MediaFormat.KEY_HEIGHT));
+                long vDurUs = vFmt.getLong(MediaFormat.KEY_DURATION);
+                long aDurUs = aFmt.getLong(MediaFormat.KEY_DURATION);
+                assertTrue("Video duration must be >= 14.5s, got " + vDurUs, vDurUs >= 14_500_000L);
+                assertTrue("Audio duration must be >= 14.5s, got " + aDurUs, aDurUs >= 14_500_000L);
+                assertEquals(DampyNarrationEngine.SAMPLE_RATE, aFmt.getInteger(MediaFormat.KEY_SAMPLE_RATE));
+
+                ByteBuffer sample = ByteBuffer.allocate(512 * 1024);
                 extractor.selectTrack(avcTrack);
-                ByteBuffer sample = ByteBuffer.allocate(256 * 1024);
-                int sampleSize = extractor.readSampleData(sample, 0);
-                assertTrue("Must read non-empty H.264 sample", sampleSize > 0);
+                assertTrue("Must read non-empty video sample", extractor.readSampleData(sample, 0) > 0);
+                extractor.unselectTrack(avcTrack);
+                sample.clear();
+                extractor.selectTrack(aacTrack);
+                assertTrue("Must read non-empty AAC audio sample", extractor.readSampleData(sample, 0) > 0);
             } finally {
                 extractor.release();
             }
 
-            // 4. Verify decoded frame via MediaMetadataRetriever (proves playable emerald frame)
+            // 4. Verify decoded frames across shot transition (0s vs 7s) via MediaMetadataRetriever
             MediaMetadataRetriever retriever = new MediaMetadataRetriever();
             try {
                 retriever.setDataSource(out.getAbsolutePath());
                 assertEquals("yes", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO));
-                assertEquals("720", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));
-                assertEquals("1280", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
-                Bitmap frame = retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
-                assertNotNull("Decoded frame 0 must not be null", frame);
+                assertEquals("yes", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO));
+                assertEquals("1080", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));
+                assertEquals("1920", retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
+                long metaDur = Long.parseLong(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION));
+                assertTrue("Retriever duration >= 14500ms, got " + metaDur, metaDur >= 14_500L);
+
+                Bitmap f0 = retriever.getFrameAtTime(500_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                Bitmap f7 = retriever.getFrameAtTime(7_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                assertNotNull("Decoded frame at 0.5s must not be null", f0);
+                assertNotNull("Decoded frame at 7.0s must not be null", f7);
                 try {
-                    assertEquals(720, frame.getWidth());
-                    assertEquals(1280, frame.getHeight());
-                    // Corner background pixel should be dark emerald (green >= red && green >= blue && not white)
-                    int corner = frame.getPixel(40, 40);
-                    int r = Color.red(corner);
-                    int g = Color.green(corner);
-                    int b = Color.blue(corner);
-                    assertTrue("Expected dark emerald background pixel, got RGB(" + r + "," + g + "," + b + ")",
-                            g > r && g >= b && g > 15 && g < 140);
+                    assertEquals(1080, f0.getWidth());
+                    assertEquals(1920, f0.getHeight());
+                    // Shot 1 uses teal plate; shot 2 uses warm sepia plate -> mid-edge pixels must differ.
+                    int p0 = f0.getPixel(180, 960);
+                    int p7 = f7.getPixel(180, 960);
+                    int colorDiff = Math.abs(Color.red(p0) - Color.red(p7))
+                            + Math.abs(Color.green(p0) - Color.green(p7))
+                            + Math.abs(Color.blue(p0) - Color.blue(p7));
+                    assertTrue("Expected distinct plate frames across shot change (diff=" + colorDiff + ")", colorDiff > 20);
                 } finally {
-                    frame.recycle();
+                    f0.recycle();
+                    f7.recycle();
                 }
             } finally {
                 retriever.release();
             }
 
-            Log.i(TAG, "NATIVE_MP4_PASS codec=" + res.codecName + " bytes=" + res.bytes
-                    + " sha256=" + res.sha256 + " w=" + res.width + " h=" + res.height
-                    + " durMs=" + res.durationMs + " colorFmt=" + res.colorFormat);
+            // 5. Verify Android MediaPlayer prepares and reads both tracks cleanly (real playback demux path)
+            MediaPlayer mp = new MediaPlayer();
+            try {
+                mp.setDataSource(out.getAbsolutePath());
+                mp.prepare();
+                assertEquals(1080, mp.getVideoWidth());
+                assertEquals(1920, mp.getVideoHeight());
+                assertTrue("MediaPlayer duration >= 14500ms", mp.getDuration() >= 14_500);
+                MediaPlayer.TrackInfo[] tracks = mp.getTrackInfo();
+                boolean hasVideoInfo = false;
+                boolean hasAudioInfo = false;
+                for (MediaPlayer.TrackInfo ti : tracks) {
+                    if (ti.getTrackType() == MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_VIDEO) hasVideoInfo = true;
+                    if (ti.getTrackType() == MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO) hasAudioInfo = true;
+                }
+                assertTrue("MediaPlayer must see video track", hasVideoInfo);
+                assertTrue("MediaPlayer must see audio track", hasAudioInfo);
+            } finally {
+                mp.release();
+            }
+
+            Log.i(TAG, "NATIVE_SHORTS_1080P_PASS codec=" + res.codecName
+                    + " audioCodec=" + res.audioCodecName
+                    + " audioSource=" + res.audioSource
+                    + " narrationSynthesized=" + res.narrationSynthesized
+                    + " bytes=" + res.bytes
+                    + " sha256=" + res.sha256
+                    + " w=" + res.width + " h=" + res.height
+                    + " durMs=" + res.durationMs
+                    + " visuals=" + res.visualShotsUsed
+                    + " hasAudio=" + res.hasAudio);
         } finally {
             //noinspection ResultOfMethodCallIgnored
             out.delete();
             //noinspection ResultOfMethodCallIgnored
             cancelledOut.delete();
+            //noinspection ResultOfMethodCallIgnored
+            img1.delete();
+            //noinspection ResultOfMethodCallIgnored
+            img2.delete();
+        }
+    }
+
+    @Test
+    public void nativeLowRamFallbackProduces720pAv() throws Exception {
+        Context ctx = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String payload = "{"
+                + "\"width\":1080,\"height\":1920,\"fps\":24,\"durationSec\":2,"
+                + "\"title\":\"Low RAM Fallback Check\","
+                + "\"includeAudio\":true,\"narrationMode\":\"cue-bed\","
+                + "\"forceLowRam\":true"
+                + "}";
+        DampyMp4Encoder.Spec spec = DampyMp4Encoder.Spec.fromJson(payload);
+        File out = File.createTempFile("dampy-qa-lowram-", ".mp4", ctx.getCacheDir());
+        try {
+            DampyMp4Encoder.EncodeResult res = DampyMp4Encoder.encode(ctx, spec, null, out, new AtomicBoolean(false), null);
+            assertTrue("Expected lowRamFallback=true", res.lowRamFallback);
+            assertEquals("FORCED_LOW_RAM_TEST", res.fallbackReason);
+            assertEquals(720, res.width);
+            assertEquals(1280, res.height);
+            assertEquals(1080, res.requestedWidth);
+            assertEquals(1920, res.requestedHeight);
+            assertTrue("Low-RAM fallback must retain audio track", res.hasAudio);
+            assertEquals("ambient-cue-bed", res.audioSource);
+            assertFalse(res.narrationSynthesized);
+            DampyMp4Encoder.verifyFtypBox(out);
+
+            MediaMetadataRetriever ret = new MediaMetadataRetriever();
+            try {
+                ret.setDataSource(out.getAbsolutePath());
+                assertEquals("720", ret.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH));
+                assertEquals("1280", ret.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT));
+                assertEquals("yes", ret.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO));
+            } finally {
+                ret.release();
+            }
+            Log.i(TAG, "NATIVE_LOW_RAM_PASS req=1080x1920 actual=720x1280 reason=" + res.fallbackReason
+                    + " bytes=" + res.bytes + " hasAudio=" + res.hasAudio);
+        } finally {
+            //noinspection ResultOfMethodCallIgnored
+            out.delete();
         }
     }
 
@@ -245,13 +353,11 @@ public class NativeSecurityAndMp4Test {
                     sec.configurePin("1357");
                     sec.lockNow();
                     activity.refreshLockUi();
-                    // Verify FLAG_SECURE applied while locked
                     int flags = activity.getWindow().getAttributes().flags;
                     assertTrue("FLAG_SECURE must be active while locked",
                             (flags & WindowManager.LayoutParams.FLAG_SECURE) != 0);
                     View overlay = sec.buildLockOverlay(activity, () -> { });
                     assertNotNull("Lock overlay view must be constructed", overlay);
-                    // Unlock and verify clean flag removal
                     sec.unlockSession();
                     sec.removePin();
                     activity.refreshLockUi();
@@ -263,11 +369,30 @@ public class NativeSecurityAndMp4Test {
                     throw new AssertionError("Overlay/bridge check failed", e);
                 }
             });
-            // Ensure UI thread updates posted by refreshLockUi execute cleanly
             InstrumentationRegistry.getInstrumentation().waitForIdleSync();
         } finally {
             sec.removePin();
             sec.setSecureScreenEnabled(false);
         }
+    }
+
+    private static File writeSyntheticPlateJpeg(File dir, String prefix, int colorA, int colorB) throws IOException {
+        Bitmap bm = Bitmap.createBitmap(720, 960, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(bm);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setShader(new LinearGradient(0, 0, 720, 960, colorA, colorB, Shader.TileMode.CLAMP));
+        c.drawRect(0, 0, 720, 960, p);
+        p.setShader(null);
+        p.setStyle(Paint.Style.STROKE);
+        p.setColor(0xAAF4CA82);
+        p.setStrokeWidth(6f);
+        c.drawCircle(360, 480, 220, p);
+        File f = File.createTempFile(prefix, ".jpg", dir);
+        try (FileOutputStream out = new FileOutputStream(f)) {
+            bm.compress(Bitmap.CompressFormat.JPEG, 88, out);
+        } finally {
+            bm.recycle();
+        }
+        return f;
     }
 }

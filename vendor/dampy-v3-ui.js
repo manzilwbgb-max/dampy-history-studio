@@ -793,9 +793,17 @@
 
             <div class="d3-row-wrap">
               <button type="button" id="mktRenderBtn" class="d3-btn-lg d3-mobile-full">Render Local Video</button>
-              <button type="button" id="mktNativeMp4Btn" class="d3-btn-md d3-mobile-full" hidden>Export Native H.264 MP4 (Android)</button>
+              <button type="button" id="mktNativeMp4Btn" class="d3-btn-md d3-mobile-full" hidden>Export 1080×1920 H.264 MP4 (Audio)</button>
               <button type="button" id="mktCancelRenderBtn" class="d3-btn-danger" hidden>Cancel Render</button>
               <button type="button" id="mktRetry720Btn" class="d3-btn-outline" hidden>Retry 720p Safe</button>
+            </div>
+            <div class="d3-row-wrap" style="align-items:center;">
+              <label for="mktAudioModeSel" class="d3-muted" style="font-size:12px;">MP4 Audio Track:</label>
+              <select id="mktAudioModeSel" class="d3-select" style="width:auto;min-height:44px;font-size:13px;" aria-label="MP4 audio track mode">
+                <option value="auto">Auto (Offline TTS if installed, else cue bed)</option>
+                <option value="cue-bed">Documentary Ambient Cue Bed (AAC)</option>
+                <option value="silent">Silent (Video Only)</option>
+              </select>
             </div>
             <p id="mktNativeMp4Status" class="d3-muted" role="status" aria-live="polite" style="font-size:12px;"></p>
             <div class="d3-row-wrap">
@@ -900,15 +908,23 @@
     const mp4Btn = $('mktNativeMp4Btn');
     const mp4Status = $('mktNativeMp4Status');
     if (nativeMp4Ready) {
-      badge.textContent = 'TESTED · Native Android H.264 MP4 (MediaCodec)';
+      let caps = { aac: false, offlineTtsAvailable: false };
+      try {
+        if (typeof window.DampyAndroid.getPromoCapabilitiesJson === 'function') {
+          caps = JSON.parse(window.DampyAndroid.getPromoCapabilitiesJson() || '{}');
+        }
+      } catch (e) { /* keep defaults */ }
+      badge.textContent = caps.aac ? 'TESTED · Native 1080×1920 H.264 + AAC' : 'TESTED · Native 1080×1920 H.264';
       badge.className = 'd3-status-chip d3-badge-pass';
       if (mp4Btn) mp4Btn.hidden = false;
-      if (mp4Status) mp4Status.textContent = 'Native Android H.264 MP4 encoder (MediaCodec + MediaMuxer) ready. Saves via Android file picker.';
+      if (mp4Status) {
+        mp4Status.textContent = `Native Android MediaCodec ready (1080×1920, ${caps.aac ? 'AAC audio' : 'video only'}, offline TTS: ${caps.offlineTtsAvailable ? 'available' : 'not installed — cue-bed fallback'}). Low-RAM devices auto-fallback to 720×1280.`;
+      }
     } else {
       badge.textContent = enc.label;
       badge.className = 'd3-status-chip ' + (enc.isMp4 ? 'd3-badge-pass' : 'd3-badge-hold');
       if (mp4Btn) mp4Btn.hidden = true;
-      if (mp4Status) mp4Status.textContent = 'Native H.264 MP4 encoder is Android APK-only; browser uses MediaRecorder draft (codec depends on browser).';
+      if (mp4Status) mp4Status.textContent = 'Native 1080×1920 H.264+AAC encoder is Android APK-only; browser uses MediaRecorder draft (codec depends on browser).';
     }
 
     const markStale = () => {
@@ -1054,9 +1070,11 @@
       if (d.ok) {
         if (prog) { prog.hidden = false; prog.value = 100; }
         if (errBox) errBox.hidden = true;
-        if (lbl) lbl.textContent = 'State: READY (TESTED · Native H.264 MP4)';
-        if (meta) meta.textContent = `${d.width}×${d.height} · ${d.bytes} B · ${d.codecName || 'video/avc'} · sha256=${String(d.sha256 || '').slice(0, 12)}…`;
-        toast(`Native H.264 MP4 ready (${d.bytes} B) — choose save location.`);
+        const audioLabel = d.hasAudio ? `audio=${d.audioSource || 'aac'}` : 'silent';
+        const fallbackNote = d.lowRamFallback ? ` · 720p low-RAM fallback (${d.fallbackReason || 'auto'})` : '';
+        if (lbl) lbl.textContent = `State: READY (TESTED · Native ${d.width}×${d.height} H.264${d.hasAudio ? ' + AAC' : ''})`;
+        if (meta) meta.textContent = `${d.width}×${d.height} · ${Math.round((d.durationMs || 0) / 1000)}s · ${d.bytes} B · ${audioLabel} · visuals=${d.visualShotsUsed || 0}${fallbackNote} · sha256=${String(d.sha256 || '').slice(0, 12)}…`;
+        toast(`Native MP4 ready (${d.width}×${d.height}, ${d.bytes} B) — choose save location.`);
       } else {
         if (lbl) lbl.textContent = d.cancelled ? 'State: IDLE (Cancelled)' : 'State: ERROR (NATIVE_MP4)';
         if (errBox) { errBox.textContent = d.error || 'Native MP4 encode failed.'; errBox.hidden = false; }
@@ -1207,10 +1225,39 @@
     box.innerHTML = list.map(m => `<div class="d3-mono" style="font-size:12px;">${esc(m.date)} · Engaged: ${m.engagedViews} · Ordinary: ${m.ordinaryViews} (${esc(m.source)})</div>`).join('');
   }
 
+  function stageDataUrlToNative(bridge, assetId, dataUrl) {
+    if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:')) return false;
+    const comma = dataUrl.indexOf(',');
+    if (comma < 0) return false;
+    const meta = dataUrl.slice(5, comma);
+    const mime = meta.split(';')[0] || 'image/jpeg';
+    const b64 = dataUrl.slice(comma + 1);
+    if (!b64 || !meta.includes('base64')) return false;
+    if (typeof bridge.beginPromoAsset !== 'function' || !bridge.beginPromoAsset(assetId, mime)) return false;
+    const CHUNK = 256 * 1024;
+    for (let off = 0; off < b64.length; off += CHUNK) {
+      if (!bridge.appendPromoAsset(assetId, b64.slice(off, off + CHUNK))) return false;
+    }
+    return bridge.finishPromoAsset(assetId);
+  }
+
+  function loadCoverImageForCanvas() {
+    return new Promise((resolve) => {
+      const srcs = B()?.getPromoMediaSources?.();
+      if (!srcs?.cover?.dataUrl) { resolve(null); return; }
+      const check = M().classifyAssetRights(srcs.cover);
+      if (!check.allowed) { resolve(null); return; }
+      const im = new Image();
+      im.onload = () => resolve({ img: im, credit: check.attribution, isAi: srcs.cover.isAi });
+      im.onerror = () => resolve(null);
+      im.src = srcs.cover.dataUrl;
+    });
+  }
+
   function startNativeMp4Render() {
     const bridge = window.DampyAndroid;
     if (!bridge || typeof bridge.exportPromoMp4 !== 'function') {
-      toast('Native H.264 MP4 encoder is available in the Android APK only.');
+      toast('Native 1080×1920 H.264+AAC MP4 encoder is available in the Android APK only.');
       return;
     }
     const p = ensureActiveProject();
@@ -1231,34 +1278,72 @@
       errBox.hidden = false;
       return;
     }
+    if (typeof bridge.clearPromoAssets === 'function') bridge.clearPromoAssets();
+
+    // Stage ONLY rights-cleared cover & plates (zero held/NC/uncredited media).
+    const srcs = B()?.getPromoMediaSources?.() || { cover: null, plates: [] };
+    let coverAssetId = '';
+    const stagedPlates = [];
+    if (srcs.cover?.dataUrl) {
+      const cc = M().classifyAssetRights(srcs.cover);
+      if (cc.allowed && stageDataUrlToNative(bridge, 'cover', srcs.cover.dataUrl)) {
+        coverAssetId = 'cover';
+      }
+    }
+    for (const pl of (srcs.plates || [])) {
+      const pc = M().classifyAssetRights(pl);
+      if (!pc.allowed || !pl.dataUrl) continue;
+      if (stageDataUrlToNative(bridge, pl.id, pl.dataUrl)) {
+        stagedPlates.push({ id: pl.id, creditLine: pc.attribution, isAi: Boolean(pl.isAi || pc.requiresAiFlag) });
+      }
+    }
+
+    const audioMode = $('mktAudioModeSel')?.value || 'auto';
+    const includeAudio = audioMode !== 'silent';
     const isWide = p.marketing.aspectRatio === '16:9';
+    const dur = Number(p.marketing.duration);
+    const validDur = [15, 30, 60].includes(dur) ? dur : 30;
     const payload = JSON.stringify({
-      width: isWide ? 1280 : 720,
-      height: isWide ? 720 : 1280,
+      width: isWide ? 1920 : 1080,
+      height: isWide ? 1080 : 1920,
       fps: 24,
-      durationSec: Math.max(1, Math.min(60, Number(p.marketing.duration) || 15)),
+      durationSec: validDur,
       title: p.title || 'DAMPY Draft Book',
-      subtitle: p.marketing.hooks?.[p.marketing.duration] || '',
+      subtitle: p.marketing.hooks?.[String(validDur)] || p.marketing.hooks?.[p.marketing.duration] || '',
       epistemicTag: p.marketing.epistemicTag || 'FACT',
       aiDisclosure: Boolean(p.marketing.aiDisclosure),
       published: Boolean(p.marketing.published),
       badgeCorner: p.marketing.badgeCorner || 'top-left',
-      shots: p.marketing.shots.map(s => ({
-        caption: s.caption || '',
-        epistemicTag: s.epistemicTag || p.marketing.epistemicTag || 'FACT',
-        durationSec: Math.max(1, Number(s.durationSec) || 1)
-      }))
+      includeAudio,
+      ambientBed: true,
+      narrationMode: audioMode === 'cue-bed' ? 'cue-bed' : 'auto',
+      narrationLang: v3.lang === 'bn' ? 'bn' : 'en',
+      coverAssetId,
+      shots: p.marketing.shots.map((s, idx) => {
+        const assigned = stagedPlates.length ? stagedPlates[idx % stagedPlates.length] : null;
+        return {
+          caption: s.caption || '',
+          narration: idx === 0 ? (p.marketing.hooks?.[String(validDur)] || s.caption || '') : (s.caption || ''),
+          epistemicTag: s.epistemicTag || p.marketing.epistemicTag || 'FACT',
+          durationSec: Math.max(1, Number(s.durationSec) || 5),
+          motion: s.motion || (idx % 2 === 0 ? 'zoom-in' : 'pan-right'),
+          assetId: assigned ? assigned.id : coverAssetId,
+          creditLine: assigned ? assigned.creditLine : (coverAssetId && srcs.cover ? srcs.cover.credit || '' : ''),
+          isAi: assigned ? assigned.isAi : Boolean(coverAssetId && srcs.cover?.isAi)
+        };
+      })
     });
     errBox.hidden = true;
     prog.hidden = false;
     prog.value = 0;
     cancelBtn.hidden = false;
-    lbl.textContent = 'State: PREPARING (Native H.264 MP4)';
+    lbl.textContent = `State: PREPARING (1080×1920 H.264${includeAudio ? ' + AAC' : ''})`;
     v3.nativeMp4Active = true;
     const started = bridge.exportPromoMp4(payload);
     if (!started) {
       v3.nativeMp4Active = false;
       cancelBtn.hidden = true;
+      if (typeof bridge.clearPromoAssets === 'function') bridge.clearPromoAssets();
     }
   }
 
@@ -1317,8 +1402,12 @@
 
   async function exportMarketingFrame(ratio, w, h) {
     const p = ensureActiveProject();
+    const cover = await loadCoverImageForCanvas();
     const cv = document.createElement('canvas');
-    M().renderFrameToCanvas(cv, p.marketing, p, { aspectRatio: ratio, width: w, height: h });
+    M().renderFrameToCanvas(cv, p.marketing, p, {
+      aspectRatio: ratio, width: w, height: h,
+      bgImage: cover?.img || null
+    });
     const blob = await new Promise(res => cv.toBlob(res, 'image/png'));
     if (!blob) { toast('PNG export unavailable.'); return; }
     B().saveBlob(blob, `dampy-${p.id}-${ratio.replace(':', 'x')}-${w}x${h}.png`);
@@ -1327,14 +1416,16 @@
 
   async function exportMarketingZip() {
     const p = ensureActiveProject();
+    const cover = await loadCoverImageForCanvas();
     const c916 = document.createElement('canvas');
-    M().renderFrameToCanvas(c916, p.marketing, p, { aspectRatio: '9:16', width: 1080, height: 1920 });
+    M().renderFrameToCanvas(c916, p.marketing, p, { aspectRatio: '9:16', width: 1080, height: 1920, bgImage: cover?.img || null });
     const c169 = document.createElement('canvas');
-    M().renderFrameToCanvas(c169, p.marketing, p, { aspectRatio: '16:9', width: 1920, height: 1080 });
+    M().renderFrameToCanvas(c169, p.marketing, p, { aspectRatio: '16:9', width: 1920, height: 1080, bgImage: cover?.img || null });
     const b916 = new Uint8Array(await (await new Promise(r => c916.toBlob(r, 'image/png'))).arrayBuffer());
     const b169 = new Uint8Array(await (await new Promise(r => c169.toBlob(r, 'image/png'))).arrayBuffer());
     const srt = M().buildCaptions(p.marketing, 'srt');
     const vtt = M().buildCaptions(p.marketing, 'vtt');
+    const chapters = M().buildYouTubeChapters ? M().buildYouTubeChapters(p.marketing) : '';
     const seoCheck = M().validateSeoAndClaims(p.marketing);
     const rights = M().checkAssetList(B().getPlateSummaries());
     const files = [
@@ -1342,8 +1433,8 @@
       { name: 'thumb_16x9_1920x1080.png', data: b169 },
       { name: 'captions.srt', data: srt },
       { name: 'captions.vtt', data: vtt },
-      { name: 'SEO_Copy.txt', data: `YouTube Title: ${p.marketing.youtubeSeo.title}\nDescription: ${p.marketing.youtubeSeo.description}\nHashtags: ${p.marketing.youtubeSeo.hashtags.join(' ')}\n\n(SEPARATE) Amazon KDP Backend Keywords:\n${p.marketing.kdpKeywords.map((k, i) => `${i + 1}. ${k}`).join('\n')}\n\n${seoCheck.proposalLabel}\n` },
-      { name: 'seo.json', data: JSON.stringify({ youtubeSeo: p.marketing.youtubeSeo, kdpKeywords: p.marketing.kdpKeywords, validation: seoCheck }, null, 2) },
+      { name: 'SEO_Copy.txt', data: `YouTube Title: ${p.marketing.youtubeSeo.title}\nDescription: ${p.marketing.youtubeSeo.description}\n\nChapters:\n${chapters}\n\nHashtags: ${p.marketing.youtubeSeo.hashtags.join(' ')}\n\n(SEPARATE) Amazon KDP Backend Keywords:\n${p.marketing.kdpKeywords.map((k, i) => `${i + 1}. ${k}`).join('\n')}\n\n${seoCheck.proposalLabel}\n` },
+      { name: 'seo.json', data: JSON.stringify({ youtubeSeo: p.marketing.youtubeSeo, chapters, kdpKeywords: p.marketing.kdpKeywords, validation: seoCheck }, null, 2) },
       { name: 'Rights_And_Credits.json', data: JSON.stringify({ passed: rights.passed, heldExcluded: rights.held, aiDisclosure: p.marketing.aiDisclosure, epistemicTag: p.marketing.epistemicTag }, null, 2) }
     ];
     if (p.marketing.lastRender?.blob) {

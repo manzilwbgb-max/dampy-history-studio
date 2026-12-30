@@ -5869,6 +5869,35 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
         height: a.height || 0,
         selectedForMarketing: true
       })),
+      getPromoMediaSources: () => {
+        const cc = typeof pubCoverCredit === 'function' ? pubCoverCredit() : { line: '' };
+        const coverOrigin = String(document.getElementById('pubCoverOrigin')?.value || '');
+        const coverLicence = String(document.getElementById('pubCoverLicence')?.value || '');
+        const coverCreator = String(document.getElementById('pubCoverCreator')?.value || '');
+        const coverSource = String(document.getElementById('pubCoverSource')?.value || '');
+        return {
+          cover: pubCoverDataUrl ? {
+            id: 'cover',
+            name: 'cover',
+            dataUrl: pubCoverDataUrl,
+            origin: coverOrigin,
+            credit: cc.line || coverCreator || coverSource || '',
+            licence: coverLicence,
+            isAi: coverOrigin === 'ai'
+          } : null,
+          plates: pubPlateAssets.slice(0, 12).map((a, idx) => ({
+            id: 'plate-' + (idx + 1),
+            name: a.name || ('plate-' + (idx + 1)),
+            dataUrl: a.data || '',
+            mime: a.type || 'image/jpeg',
+            origin: a.origin || '',
+            credit: a.credit || '',
+            caption: a.caption || '',
+            licence: a.licence || '',
+            isAi: String(a.origin || '').toLowerCase() === 'ai'
+          }))
+        };
+      },
       switchTab: (tabId) => switchTab(tabId),
       renderHeaderAndBanner: () => renderHeaderAndBanner(),
       saveBlob: (blob, name, cb) => saveBlob(blob, name, cb),

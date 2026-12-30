@@ -251,6 +251,19 @@
     return lines.join('\n');
   }
 
+  function buildYouTubeChapters(marketing) {
+    let sec = 0;
+    const rows = [];
+    (marketing?.shots || []).forEach((s, idx) => {
+      const m = String(Math.floor(sec / 60)).padStart(2, '0');
+      const rem = String(Math.floor(sec % 60)).padStart(2, '0');
+      const label = escText(s.caption || `Chapter Beat ${idx + 1}`).slice(0, 60);
+      rows.push(`${m}:${rem} ${label}`);
+      sec += Math.max(1, Number(s.durationSec) || 1);
+    });
+    return rows.join('\n');
+  }
+
   function drawWrappedText(ctx, text, x, y, maxW, lineH, maxLines) {
     const words = String(text || '').split(/\s+/).filter(Boolean);
     const lines = [];
@@ -304,6 +317,17 @@
       scrim.addColorStop(1, 'rgba(0,19,15,0.86)');
       ctx.fillStyle = scrim;
       ctx.fillRect(0, 0, w, h);
+    } else {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(229,179,93,0.14)';
+      ctx.lineWidth = Math.max(1.5, w * 0.002);
+      const r0 = Math.min(w, h) * 0.24;
+      for (let i = 0; i < 4; i++) {
+        ctx.beginPath();
+        ctx.arc(w * 0.5, h * 0.52, r0 + i * Math.min(w, h) * 0.11, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
     // Antique gold border frame inside safe bounds
@@ -316,9 +340,12 @@
     const safeW = Math.max(200, safeRight - safeLeft);
     const centerX = safeLeft + safeW / 2;
 
-    ctx.strokeStyle = 'rgba(229,179,93,0.45)';
+    ctx.strokeStyle = 'rgba(229,179,93,0.52)';
     ctx.lineWidth = Math.max(2, Math.round(w * 0.003));
     ctx.strokeRect(Math.round(w * 0.025), Math.round(h * 0.025), Math.round(w * 0.95), Math.round(h * 0.95));
+    ctx.strokeStyle = 'rgba(229,179,93,0.24)';
+    ctx.lineWidth = Math.max(1, Math.round(w * 0.0015));
+    ctx.strokeRect(Math.round(w * 0.038), Math.round(h * 0.034), Math.round(w * 0.924), Math.round(h * 0.932));
 
     // Locked DAMPY logo badge (uses unmodified logo image if supplied)
     const badgeW = isWide ? Math.round(w * 0.13) : Math.round(w * 0.24);
@@ -656,6 +683,7 @@
     validateSeoAndClaims,
     formatSrtTime,
     buildCaptions,
+    buildYouTubeChapters,
     renderFrameToCanvas,
     detectVideoSupport,
     renderLocalVideo,
