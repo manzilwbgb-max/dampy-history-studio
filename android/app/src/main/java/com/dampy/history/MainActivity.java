@@ -97,7 +97,13 @@ public class MainActivity extends Activity {
     private String requestedTab;
     private int screenGeneration;
     private static final String STAGED_EXPORT_PREFIX = "dampy-out-";
+    private static final String PROMO_MEDIA_DIR = "dampy-mp4-media";
+    private static final long MAX_PROMO_ASSET_BYTES = 8L * 1024 * 1024;
+    private static final long MAX_PROMO_TOTAL_BYTES = 24L * 1024 * 1024;
     private static final long STAGED_EXPORT_TTL = 24L * 60 * 60 * 1000;
+    private final Map<String, File> promoAssets = new HashMap<>();
+    private final Map<String, FileOutputStream> openPromoStreams = new HashMap<>();
+    private long promoTotalBytes;
     private File pendingFile;
     private String pendingFileName;
     private ValueCallback<Uri[]> pendingFilePicker;
@@ -552,6 +558,7 @@ public class MainActivity extends Activity {
         dismissUnsavedEditsDialog();
         synchronized (this) {
             discardIncoming();
+            clearPromoAssetsInternal();
             if (!retainedForRecreation || isFinishing()) deleteStaged(pendingFile);
             pendingFile = null;
         }
@@ -734,6 +741,35 @@ public class MainActivity extends Activity {
         for (File f : files) {
             if (f.getName().startsWith(STAGED_EXPORT_PREFIX) && !f.equals(pendingFile)
                     && f.isFile() && f.lastModified() < olderThan) deleteStaged(f);
+        }
+        File mediaDir = new File(getCacheDir(), PROMO_MEDIA_DIR);
+        if (mediaDir.isDirectory()) {
+            File[] mFiles = mediaDir.listFiles();
+            if (mFiles != null) {
+                for (File mf : mFiles) {
+                    if (mf.isFile() && mf.lastModified() < olderThan) deleteStaged(mf);
+                }
+            }
+        }
+    }
+
+    // Caller holds MainActivity's lock.
+    private void clearPromoAssetsInternal() {
+        for (FileOutputStream fos : openPromoStreams.values()) {
+            try { fos.close(); } catch (IOException ignored) { }
+        }
+        openPromoStreams.clear();
+        for (File f : promoAssets.values()) {
+            deleteStaged(f);
+        }
+        promoAssets.clear();
+        promoTotalBytes = 0L;
+        File mediaDir = new File(getCacheDir(), PROMO_MEDIA_DIR);
+        if (mediaDir.isDirectory()) {
+            File[] mFiles = mediaDir.listFiles();
+            if (mFiles != null) {
+                for (File mf : mFiles) deleteStaged(mf);
+            }
         }
     }
 
@@ -936,6 +972,103 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public String getPromoCapabilitiesJson() {
+            org.json.JSONObject obj = new org.json.JSONObject();
+            try {
+                obj.put("avc", DampyMp4Encoder.isAvcEncoderAvailable());
+                obj.put("aac", DampyNarrationEngine.isAacEncoderAvailable());
+                String voice = DampyNarrationEngine.probeOfflineVoice(MainActivity.this, "en");
+                obj.put("offlineTtsAvailable", voice != null);
+                obj.put("offlineTtsVoice", voice == null ? org.json.JSONObject.NULL : voice);
+                obj.put("maxResolution", "1080x1920");
+                obj.put("supportsAudioTrack", DampyNarrationEngine.isAacEncoderAvailable());
+                obj.put("lowRamFallback", true);
+            } catch (Exception ignored) { }
+            return obj.toString();
+        }
+
+        @JavascriptInterface
+        public void clearPromoAssets() {
+            synchronized (MainActivity.this) {
+                clearPromoAssetsInternal();
+            }
+        }
+
+        @JavascriptInterface
+        public boolean beginPromoAsset(String assetId, String mimeType) {
+            String safeId = DampyMp4Encoder.sanitizeAssetId(assetId);
+            if (safeId.isEmpty() || isDestroyed()) return false;
+            String mime = mimeType == null ? "" : mimeType.toLowerCase(Locale.ROOT);
+            boolean allowedMime = mime.startsWith("image/") || mime.startsWith("audio/");
+            if (!allowedMime) return false;
+            synchronized (MainActivity.this) {
+                try {
+                    File mediaDir = new File(getCacheDir(), PROMO_MEDIA_DIR);
+                    if (!mediaDir.exists() && !mediaDir.mkdirs()) return false;
+                    FileOutputStream oldStream = openPromoStreams.remove(safeId);
+                    if (oldStream != null) {
+                        try { oldStream.close(); } catch (IOException ignored) { }
+                    }
+                    File oldFile = promoAssets.remove(safeId);
+                    if (oldFile != null) {
+                        promoTotalBytes = Math.max(0L, promoTotalBytes - oldFile.length());
+                        deleteStaged(oldFile);
+                    }
+                    String ext = mime.startsWith("audio/") ? ".aud" : ".img";
+                    File target = new File(mediaDir, safeId + ext);
+                    openPromoStreams.put(safeId, new FileOutputStream(target));
+                    promoAssets.put(safeId, target);
+                    return true;
+                } catch (IOException e) {
+                    return false;
+                }
+            }
+        }
+
+        @JavascriptInterface
+        public boolean appendPromoAsset(String assetId, String base64Chunk) {
+            String safeId = DampyMp4Encoder.sanitizeAssetId(assetId);
+            if (safeId.isEmpty() || base64Chunk == null || base64Chunk.length() > 1024 * 1024) return false;
+            synchronized (MainActivity.this) {
+                FileOutputStream out = openPromoStreams.get(safeId);
+                File f = promoAssets.get(safeId);
+                if (out == null || f == null) return false;
+                try {
+                    byte[] bytes = Base64.decode(base64Chunk, Base64.DEFAULT);
+                    if (f.length() + bytes.length > MAX_PROMO_ASSET_BYTES
+                            || promoTotalBytes + bytes.length > MAX_PROMO_TOTAL_BYTES) {
+                        return false;
+                    }
+                    out.write(bytes);
+                    promoTotalBytes += bytes.length;
+                    return true;
+                } catch (IOException | IllegalArgumentException e) {
+                    return false;
+                }
+            }
+        }
+
+        @JavascriptInterface
+        public boolean finishPromoAsset(String assetId) {
+            String safeId = DampyMp4Encoder.sanitizeAssetId(assetId);
+            if (safeId.isEmpty()) return false;
+            synchronized (MainActivity.this) {
+                FileOutputStream out = openPromoStreams.remove(safeId);
+                File f = promoAssets.get(safeId);
+                if (out == null || f == null) return false;
+                try {
+                    out.flush();
+                    out.close();
+                    return f.isFile() && f.length() > 0;
+                } catch (IOException e) {
+                    deleteStaged(f);
+                    promoAssets.remove(safeId);
+                    return false;
+                }
+            }
+        }
+
+        @JavascriptInterface
         public void cancelPromoMp4() {
             mp4Cancel.set(true);
         }
@@ -950,12 +1083,18 @@ public class MainActivity extends Activity {
                 showLongToast("An MP4 render is already running.");
                 return false;
             }
+            final Map<String, File> stagedMediaSnapshot;
             synchronized (MainActivity.this) {
                 if (incomingFile != null || pendingFile != null || copyingExport || isDestroyed()) {
                     mp4Encoding.set(false);
                     showLongToast("Finish or cancel the current export before rendering an MP4.");
                     return false;
                 }
+                for (FileOutputStream open : openPromoStreams.values()) {
+                    try { open.close(); } catch (IOException ignored) { }
+                }
+                openPromoStreams.clear();
+                stagedMediaSnapshot = new HashMap<>(promoAssets);
             }
             mp4Cancel.set(false);
             new Thread(() -> {
@@ -965,11 +1104,11 @@ public class MainActivity extends Activity {
                     DampyMp4Encoder.Spec spec = DampyMp4Encoder.Spec.fromJson(payloadJson);
                     String fileName = sanitizeFileName(
                             spec.title.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "")
-                                    + "-" + spec.width + "x" + spec.height + "-promo.mp4");
+                                    + "-" + spec.width + "x" + spec.height + "-" + spec.durationSec + "s-short.mp4");
                     if (fileName.startsWith("-")) fileName = "dampy" + fileName;
                     staged = File.createTempFile(STAGED_EXPORT_PREFIX, ".tmp", getCacheDir());
                     DampyMp4Encoder.EncodeResult res = DampyMp4Encoder.encode(
-                            spec, staged, mp4Cancel,
+                            MainActivity.this, spec, stagedMediaSnapshot, staged, mp4Cancel,
                             (pct, frame, total, phase) -> {
                                 String detail = "{\"pct\":" + pct + ",\"frame\":" + frame
                                         + ",\"totalFrames\":" + total + ",\"phase\":"
@@ -1000,6 +1139,9 @@ public class MainActivity extends Activity {
                     dispatchWebEvent("dampy-mp4-complete", err.toString());
                     showLongToast(mp4Cancel.get() ? "MP4 render cancelled." : "Could not encode H.264 MP4.");
                 } finally {
+                    synchronized (MainActivity.this) {
+                        clearPromoAssetsInternal();
+                    }
                     if (!handedOff && staged != null) deleteStaged(staged);
                     mp4Encoding.set(false);
                 }

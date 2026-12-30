@@ -90,6 +90,7 @@ review_java = strip_java_comments((root / "android/app/src/main/java/com/dampy/h
 checks_java = strip_java_comments((root / "android/app/src/main/java/com/dampy/history/ReviewBookChecks.java").read_text())
 security_java = strip_java_comments((root / "android/app/src/main/java/com/dampy/history/DampySecurityManager.java").read_text())
 mp4_java = strip_java_comments((root / "android/app/src/main/java/com/dampy/history/DampyMp4Encoder.java").read_text())
+narration_java = strip_java_comments((root / "android/app/src/main/java/com/dampy/history/DampyNarrationEngine.java").read_text())
 manifest = ET.parse(root / "android/app/src/main/AndroidManifest.xml").getroot()
 ns = "{http://schemas.android.com/apk/res/android}"
 app = manifest.find("application")
@@ -149,8 +150,10 @@ for expected in ('isSafeEntryPath', 'verifyManifestEntries', 'MAX_ZIP_ENTRIES', 
     assert expected in checks_java, "Missing ReviewBookChecks hardening: " + expected
 for expected in ('AndroidKeyStore', 'AES/GCM/NoPadding', 'PBKDF2WithHmacSHA256', 'MessageDigest.isEqual', 'FLAG_SECURE', 'MAX_ATTEMPTS_BEFORE_LOCK'):
     assert expected in security_java, "Missing DampySecurityManager hardening: " + expected
-for expected in ('MediaCodec', 'MediaMuxer', 'verifyFtypBox', 'sha256File'):
+for expected in ('MediaCodec', 'MediaMuxer', 'verifyFtypBox', 'sha256File', 'resolveSafeDimensions', 'sanitizeAssetId', 'remuxAudioVideo'):
     assert expected in mp4_java, "Missing DampyMp4Encoder invariant: " + expected
+for expected in ('audio/mp4a-latm', 'isNetworkConnectionRequired', 'KEY_FEATURE_NETWORK_SYNTHESIS', 'ambient-cue-bed'):
+    assert expected in narration_java, "Missing DampyNarrationEngine offline-audio invariant: " + expected
 for removed in ('spaApprove', 'view-publish', 'Smart Publishing Assistant'):
     assert removed not in html, "Unsupported assistant present"
 print("PASS: manifest, permissions, bundled scripts, CSP, origin, file-export, picker, keystore/MP4, and archive-hardening baseline.")

@@ -222,7 +222,7 @@ function makePaddedPdfBytes(base, target) {
     });
     await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
     const cacheNames = await page.evaluate(async () => caches.keys());
-    assert(cacheNames.includes('dampy-history-shell-v13-native-security-mp4'), 'Expected v13 cache');
+    assert(cacheNames.includes('dampy-history-shell-v14-shorts-1080p-audio'), 'Expected v14 cache');
 
     // Go fully offline.
     await context.setOffline(true);
