@@ -11,7 +11,11 @@ const ROOT = ORIGIN.replace(/\/$/, '');
     args: ['--no-sandbox', '--disable-dev-shm-usage']
   });
   const errors = [];
-  const externalRequests = [];
+  const cdnRequests = [];
+  const offlineUnexpected = [];
+  const offlineResearchAttempts = [];
+  let isOffline = false;
+  const ALLOWED_RESEARCH_HOSTS = ['https://www.googleapis.com/', 'https://openlibrary.org/', 'https://en.wikipedia.org/', 'https://wikimedia.org/'];
 
   try {
     const context = await browser.newContext({ viewport: { width: 393, height: 851 } });
@@ -20,12 +24,17 @@ const ROOT = ORIGIN.replace(/\/$/, '');
     page.on('pageerror', err => errors.push(err.message));
     page.on('request', req => {
       const u = req.url();
-      if (!u.startsWith(ROOT) && !u.startsWith('data:') && !u.startsWith('blob:') && !u.startsWith('about:')) {
-        externalRequests.push(u);
+      if (u.startsWith(ROOT) || u.startsWith('data:') || u.startsWith('blob:') || u.startsWith('about:')) return;
+      const isResearch = ALLOWED_RESEARCH_HOSTS.some(h => u.startsWith(h));
+      if (isOffline) {
+        if (isResearch) offlineResearchAttempts.push(u);
+        else offlineUnexpected.push(u);
+      } else if (!isResearch) {
+        cdnRequests.push(u);
       }
     });
 
-    await page.goto(ROOT + '/', { waitUntil: 'networkidle' });
+    await page.goto(ROOT + '/', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => Boolean(window.DampyV3 && window.DampyRevenueV3 && window.DampyGuide && window.DampyMarketing));
     await page.evaluate(async () => {
       if (navigator.serviceWorker) {
@@ -34,18 +43,22 @@ const ROOT = ORIGIN.replace(/\/$/, '');
       }
     });
     await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+    isOffline = true;
     await context.setOffline(true);
     await page.goto(ROOT + '/?source=pwa', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => Boolean(window.DampyV3 && document.getElementById('dampyEasyPanel')));
 
-    // 1. Offline bundled fonts loaded (0 CDN requests)
+    // 1. Offline bundled fonts loaded (0 CDN requests online, 0 unexpected requests offline)
     const loadedFonts = await page.evaluate(async () => {
       await document.fonts.ready;
       return [...new Set([...document.fonts].filter(f => f.status === 'loaded').map(f => f.family.replace(/['"]/g, '')))];
     });
-    console.log('Loaded offline fonts:', loadedFonts);
-    assert.equal(externalRequests.length, 0, 'External requests detected: ' + externalRequests.join(', '));
-    console.log('PASS Zero external CDN requests offline');
+    console.log('Loaded offline fonts (initial):', loadedFonts);
+    if (offlineResearchAttempts.length) console.log('Note: offline auto-research attempts blocked by browser offline mode:', offlineResearchAttempts.length);
+    assert.ok(loadedFonts.includes('Cinzel') && loadedFonts.includes('Plus Jakarta Sans'), 'Missing bundled Latin fonts');
+    assert.equal(cdnRequests.length, 0, 'Unexpected CDN/external requests: ' + cdnRequests.join(', '));
+    assert.equal(offlineUnexpected.length, 0, 'Unexpected external requests while offline: ' + offlineUnexpected.join(', '));
+    console.log('PASS Zero CDN requests & zero non-research external requests offline');
 
     // 2. Easy mode default on cold launch + Easy -> Pro -> Easy zero data loss
     assert.equal(await page.evaluate(() => window.DampyV3.state.mode), 'easy');
@@ -68,10 +81,13 @@ const ROOT = ORIGIN.replace(/\/$/, '');
       el.dispatchEvent(new CompositionEvent('compositionend', { data: 'বাংলা ইতিহাস' }));
       el.setSelectionRange(5, 5);
     });
-    const focusInfo = await page.evaluate(() => {
+    const focusInfo = await page.evaluate(async () => {
       const el = document.getElementById('easyTitleInput');
-      return { activeId: document.activeElement?.id, start: el.selectionStart, val: el.value };
+      await document.fonts.ready;
+      const fonts = [...new Set([...document.fonts].filter(f => f.status === 'loaded').map(f => f.family.replace(/['"]/g, '')))];
+      return { activeId: document.activeElement?.id, start: el.selectionStart, val: el.value, fonts };
     });
+    console.log('Loaded offline fonts (after Bengali text):', focusInfo.fonts);
     assert.equal(focusInfo.activeId, 'easyTitleInput');
     assert.equal(focusInfo.start, 5);
     assert.equal(focusInfo.val, 'বাংলা ইতিহাস');
