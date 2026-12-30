@@ -57,6 +57,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 
 /**
@@ -88,6 +89,10 @@ public class MainActivity extends Activity {
 
     private WebView webView;
     private StudioLibrary library;
+    private DampySecurityManager security;
+    private View lockOverlay;
+    private final AtomicBoolean mp4Encoding = new AtomicBoolean(false);
+    private final AtomicBoolean mp4Cancel = new AtomicBoolean(false);
     private boolean showingEditor;
     private String requestedTab;
     private int screenGeneration;
@@ -114,6 +119,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        security = new DampySecurityManager(this);
+        if (savedInstanceState == null) {
+            security.resetSessionForColdStart();
+        }
+        security.applyWindowFlag(this);
         WeeklyResearchScheduler.ensureScheduled(getApplicationContext());
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             onBackInvokedCallback = BackInvokedCompat.register(this);
@@ -133,6 +143,7 @@ public class MainActivity extends Activity {
             openEditor();
         } else if (savedInstanceState != null && savedInstanceState.getBoolean("editor")) openEditor();
         else showLibrary();
+        refreshLockUi();
     }
 
     @Override
@@ -398,12 +409,54 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (security != null) {
+            boolean externalBusy;
+            synchronized (this) {
+                externalBusy = awaitingFilePicker || pendingFile != null || copyingExport;
+            }
+            security.onForeground(System.currentTimeMillis(), externalBusy);
+            refreshLockUi();
+        }
+    }
+
+    @Override
     protected void onPause() {
         // Ask the editor to store unsaved inputs before Android can stop or kill the app
         // (for example while a file picker is open on a low-memory phone).
         if (webView != null) webView.evaluateJavascript(
                 "window.dampyFlushDraft&&window.dampyFlushDraft()", null);
+        if (security != null) {
+            security.markPaused(System.currentTimeMillis());
+        }
         super.onPause();
+    }
+
+    void refreshLockUi() {
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed() || security == null) return;
+            security.applyWindowFlag(this);
+            ViewGroup content = findViewById(android.R.id.content);
+            if (content == null) return;
+            if (security.isLocked()) {
+                if (lockOverlay == null) {
+                    lockOverlay = security.buildLockOverlay(this, this::refreshLockUi);
+                }
+                if (lockOverlay.getParent() == null) {
+                    content.addView(lockOverlay, new FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                }
+                lockOverlay.bringToFront();
+            } else if (lockOverlay != null && lockOverlay.getParent() instanceof ViewGroup) {
+                ((ViewGroup) lockOverlay.getParent()).removeView(lockOverlay);
+                lockOverlay = null;
+            }
+            if (webView != null) {
+                webView.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('dampy-security-changed'));", null);
+            }
+        });
     }
 
     @Override
@@ -414,6 +467,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean handleBackNavigation() {
+        if (security != null && security.isLocked()) return false;
         if (library!=null && library.back()) return true;
         if (webView!=null) {
             if(webView.canGoBack()){webView.goBack();return true;}
@@ -490,6 +544,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        mp4Cancel.set(true);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && onBackInvokedCallback != null) {
             BackInvokedCompat.unregister(this, onBackInvokedCallback);
             onBackInvokedCallback = null;
@@ -832,6 +887,137 @@ public class MainActivity extends Activity {
         public void setUnsavedEdits(boolean dirty) {
             hasUnsavedEdits = dirty;
         }
+
+        @JavascriptInterface
+        public String getSecurityStatus() {
+            return security == null ? "{\"available\":false,\"native\":true}" : security.getStatusJson();
+        }
+
+        @JavascriptInterface
+        public void openSecuritySetup() {
+            runOnUiThread(() -> {
+                if (security != null && !isFinishing() && !isDestroyed()) {
+                    security.showSecurityDialog(MainActivity.this, MainActivity.this::refreshLockUi);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void lockNow() {
+            runOnUiThread(() -> {
+                if (security != null && security.isPinConfigured()) {
+                    security.lockNow();
+                    refreshLockUi();
+                } else {
+                    showLongToast("Set a native PIN first to lock DAMPY Studio.");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void setSecureScreen(boolean enabled) {
+            runOnUiThread(() -> {
+                if (security != null) {
+                    security.setSecureScreenEnabled(enabled);
+                    security.applyWindowFlag(MainActivity.this);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public boolean hasOfflineSpeechPack() {
+            // Honest gate: no bundled offline-only speech model is installed/verified.
+            return false;
+        }
+
+        @JavascriptInterface
+        public boolean hasNativeMp4Encoder() {
+            return DampyMp4Encoder.isAvcEncoderAvailable();
+        }
+
+        @JavascriptInterface
+        public void cancelPromoMp4() {
+            mp4Cancel.set(true);
+        }
+
+        @JavascriptInterface
+        public boolean exportPromoMp4(String payloadJson) {
+            if (!DampyMp4Encoder.isAvcEncoderAvailable()) {
+                dispatchWebEvent("dampy-mp4-complete", "{\"ok\":false,\"error\":\"No hardware or software H.264 encoder available.\"}");
+                return false;
+            }
+            if (!mp4Encoding.compareAndSet(false, true)) {
+                showLongToast("An MP4 render is already running.");
+                return false;
+            }
+            synchronized (MainActivity.this) {
+                if (incomingFile != null || pendingFile != null || copyingExport || isDestroyed()) {
+                    mp4Encoding.set(false);
+                    showLongToast("Finish or cancel the current export before rendering an MP4.");
+                    return false;
+                }
+            }
+            mp4Cancel.set(false);
+            new Thread(() -> {
+                File staged = null;
+                boolean handedOff = false;
+                try {
+                    DampyMp4Encoder.Spec spec = DampyMp4Encoder.Spec.fromJson(payloadJson);
+                    String fileName = sanitizeFileName(
+                            spec.title.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "")
+                                    + "-" + spec.width + "x" + spec.height + "-promo.mp4");
+                    if (fileName.startsWith("-")) fileName = "dampy" + fileName;
+                    staged = File.createTempFile(STAGED_EXPORT_PREFIX, ".tmp", getCacheDir());
+                    DampyMp4Encoder.EncodeResult res = DampyMp4Encoder.encode(
+                            spec, staged, mp4Cancel,
+                            (pct, frame, total, phase) -> {
+                                String detail = "{\"pct\":" + pct + ",\"frame\":" + frame
+                                        + ",\"totalFrames\":" + total + ",\"phase\":"
+                                        + org.json.JSONObject.quote(phase) + "}";
+                                dispatchWebEvent("dampy-mp4-progress", detail);
+                            });
+                    synchronized (MainActivity.this) {
+                        if (incomingFile != null || pendingFile != null || copyingExport || isDestroyed()) {
+                            throw new IOException("Another export started while encoding.");
+                        }
+                        pendingFile = staged;
+                        pendingFileName = fileName;
+                        retainedForRecreation = false;
+                        handedOff = true;
+                    }
+                    org.json.JSONObject out = res.toJson();
+                    out.put("fileName", fileName);
+                    dispatchWebEvent("dampy-mp4-complete", out.toString());
+                    promptForStagedExport(staged, fileName, "video/mp4");
+                } catch (Exception e) {
+                    Log.e(TAG, "MP4 encode failed", e);
+                    org.json.JSONObject err = new org.json.JSONObject();
+                    try {
+                        err.put("ok", false);
+                        err.put("cancelled", mp4Cancel.get());
+                        err.put("error", e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+                    } catch (Exception ignored) { }
+                    dispatchWebEvent("dampy-mp4-complete", err.toString());
+                    showLongToast(mp4Cancel.get() ? "MP4 render cancelled." : "Could not encode H.264 MP4.");
+                } finally {
+                    if (!handedOff && staged != null) deleteStaged(staged);
+                    mp4Encoding.set(false);
+                }
+            }, "DampyMp4Encode").start();
+            return true;
+        }
+    }
+
+    private void dispatchWebEvent(String name, String jsonDetail) {
+        runOnUiThread(() -> {
+            if (webView != null && !isDestroyed()) {
+                webView.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent("
+                                + org.json.JSONObject.quote(name)
+                                + ",{detail:" + jsonDetail + "}));",
+                        null);
+            }
+        });
     }
 
     static String sanitizeFileName(String name) {

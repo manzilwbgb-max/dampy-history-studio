@@ -86,7 +86,11 @@ run_offline_phase() {
   echo "OFFLINE CHECK [$phase]: airplane_mode_on=$apm wifi_on=$wifi_on mobile_data=$data_on"
   adb logcat -c
   local rc=0
-  timeout --foreground 300 adb shell am instrument -w -r -e dampyPhase "$phase" "$@" com.dampy.history.test/androidx.test.runner.AndroidJUnitRunner \
+  local class_args=()
+  if [[ " $* " != *" -e class "* ]]; then
+    class_args=(-e class com.dampy.history.NativeExportTest)
+  fi
+  timeout --foreground 300 adb shell am instrument -w -r -e dampyPhase "$phase" "${class_args[@]}" "$@" com.dampy.history.test/androidx.test.runner.AndroidJUnitRunner \
     | tr -d '\r' | tee "$report" || rc=$?
   adb logcat -d -s DampyWeb:V AndroidRuntime:E chromium:E libc:F DampyQA:I > "$log" || true
   if (( rc == 124 )); then
@@ -659,6 +663,19 @@ with ZipFile(p) as z:
     assert len([n for n in names if n.startswith("assets/aplus/")]) == 12
 print(f"PASS: Android DocumentsUI DAMPY_BIN_BACKUP_V1 verified ({p.stat().st_size} B, {len(names)} STORE entries, PB/HC wraps + 20 plates + 12 A+ + cover).")
 PY
+adb shell pm clear com.dampy.history
+adb logcat -c
+timeout --foreground 180 adb shell am instrument -w -r -e class com.dampy.history.NativeSecurityAndMp4Test com.dampy.history.test/androidx.test.runner.AndroidJUnitRunner \
+  | tr -d '\r' | tee "$out/security-mp4-instrumentation.txt"
+if ! grep -Eq 'OK \(3 tests\)' "$out/security-mp4-instrumentation.txt"; then
+  echo "=== FAILURE LOGCAT [NativeSecurityAndMp4Test] ==="
+  adb logcat -d -s DampyWeb:V DampySecurity:V DampyQA:I AndroidRuntime:E libc:F || true
+  exit 1
+fi
+adb logcat -d -s DampyWeb:V DampySecurity:V DampyQA:I AndroidRuntime:E libc:F > "$out/security-mp4-logcat.txt" || true
+grep 'DampyQA' "$out/security-mp4-logcat.txt" || true
+echo "PASS: Native AndroidKeyStore PIN/lockout/FLAG_SECURE + real MediaCodec H.264 MP4 encode/decode verified on KVM."
+adb shell pm clear com.dampy.history
 grep -h 'storage-full' "$out/storage-full-instrumentation.txt" "$out/storage-full-logcat.txt" 2>/dev/null | head -n 3 || true
 echo "PASS: Unsaved typing survived backgrounding, full storage was reported, and a damaged saved edition did not lock the library."
 if [[ "${UPGRADE_VERIFY_PHASE:-0}" == "1" ]]; then

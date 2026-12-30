@@ -57,8 +57,8 @@ async function makeFixtures(page) {
     });
     await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
     const cacheNames = await page.evaluate(async () => caches.keys());
-    assert(cacheNames.includes('dampy-history-shell-v12-easy-pro-marketing-v3'), 'Expected v12-easy-pro-marketing-v3 cache');
-    console.log('PASS SW v12-easy-pro-marketing-v3 active');
+    assert(cacheNames.includes('dampy-history-shell-v13-native-security-mp4'), 'Expected v13-native-security-mp4 cache');
+    console.log('PASS SW v13-native-security-mp4 active');
 
     await context.setOffline(true);
     await page.goto(root + '/?source=pwa');

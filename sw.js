@@ -1,5 +1,5 @@
 // Offline cache for the DAMPY web app. Bump CACHE when the app files change.
-const CACHE = 'dampy-history-shell-v12-easy-pro-marketing-v3';
+const CACHE = 'dampy-history-shell-v13-native-security-mp4';
 const APP_FILES = [
   './',
   'index.html',
