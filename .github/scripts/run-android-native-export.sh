@@ -86,7 +86,11 @@ run_offline_phase() {
   echo "OFFLINE CHECK [$phase]: airplane_mode_on=$apm wifi_on=$wifi_on mobile_data=$data_on"
   adb logcat -c
   local rc=0
-  timeout --foreground 300 adb shell am instrument -w -r -e dampyPhase "$phase" "$@" com.dampy.history.test/androidx.test.runner.AndroidJUnitRunner \
+  local class_args=()
+  if [[ " $* " != *" -e class "* ]]; then
+    class_args=(-e class com.dampy.history.NativeExportTest)
+  fi
+  timeout --foreground 300 adb shell am instrument -w -r -e dampyPhase "$phase" "${class_args[@]}" "$@" com.dampy.history.test/androidx.test.runner.AndroidJUnitRunner \
     | tr -d '\r' | tee "$report" || rc=$?
   adb logcat -d -s DampyWeb:V AndroidRuntime:E chromium:E libc:F DampyQA:I > "$log" || true
   if (( rc == 124 )); then
