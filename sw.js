@@ -1,5 +1,5 @@
 // Offline cache for the DAMPY web app. Bump CACHE when the app files change.
-const CACHE = 'dampy-history-shell-v11-wrap-streaming-backup';
+const CACHE = 'dampy-history-shell-v12-easy-pro-marketing-v3';
 const APP_FILES = [
   './',
   'index.html',
@@ -11,8 +11,14 @@ const APP_FILES = [
   'icon-maskable-512.png',
   'vendor/tailwind.css',
   'vendor/dampy-publishing.css',
+  'vendor/dampy-fonts.css',
+  'vendor/dampy-v3.css',
+  'vendor/fonts/cinzel-latin-wght-normal.woff2',
+  'vendor/fonts/plus-jakarta-sans-latin-wght-normal.woff2',
+  'vendor/fonts/noto-sans-bengali-bengali-wght-normal.woff2',
   'vendor/dampy-royalty.js',
   'vendor/dampy-select.js',
+  'vendor/dampy-revenue-v3.js',
   'vendor/dampy-research.js',
   'vendor/dampy-bookrun.js',
   'vendor/dampy-weekly.js',
@@ -21,6 +27,9 @@ const APP_FILES = [
   'vendor/dampy-result.js',
   'vendor/dampy-hybrid.js',
   'vendor/dampy-publishing-ui.js',
+  'vendor/dampy-marketing.js',
+  'vendor/dampy-guide.js',
+  'vendor/dampy-v3-ui.js',
   'vendor/dampy-legacy-restore.js',
   'vendor/dampy-production-pdf.js',
   'vendor/dampy-print-font.js',

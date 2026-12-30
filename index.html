@@ -17,6 +17,8 @@
   <!-- Libraries are bundled locally so the app also works offline and inside the Android app. -->
   <link rel="stylesheet" href="vendor/tailwind.css" />
   <link rel="stylesheet" href="vendor/dampy-publishing.css" />
+  <link rel="stylesheet" href="vendor/dampy-fonts.css" />
+  <link rel="stylesheet" href="vendor/dampy-v3.css" />
   <script src="vendor/chart.umd.js"></script>
   <script src="vendor/lucide.min.js"></script>
   <script src="vendor/pdf-lib.min.js" defer></script>
@@ -26,6 +28,7 @@
   <script src="vendor/dampy-legacy-restore.js" defer></script>
   <script src="vendor/dampy-royalty.js" defer></script>
   <script src="vendor/dampy-select.js" defer></script>
+  <script src="vendor/dampy-revenue-v3.js" defer></script>
   <script src="vendor/dampy-research.js" defer></script>
   <script src="vendor/dampy-bookrun.js" defer></script>
   <script src="vendor/dampy-weekly.js" defer></script>
@@ -34,6 +37,9 @@
   <script src="vendor/dampy-result.js" defer></script>
   <script src="vendor/dampy-hybrid.js" defer></script>
   <script src="vendor/dampy-publishing-ui.js" defer></script>
+  <script src="vendor/dampy-marketing.js" defer></script>
+  <script src="vendor/dampy-guide.js" defer></script>
+  <script src="vendor/dampy-v3-ui.js" defer></script>
   <style>
     :root {
       --bg-base: #0b0f17;
@@ -5797,6 +5803,78 @@ html{scroll-padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));}
         status.textContent='Production ZIP generated. Confirm all target illustration assets, source/licence records, print interiors and official KDP templates before upload.';
       } catch(err){status.textContent='Could not generate package: '+err.message;showToast('Generation failed: '+err.message);}
     }
+
+    // Thin V3 UI bridge — delegates directly to the real store, IndexedDB drafts, and export engine.
+    let dampyV3SaveTimer = null;
+    window.DampyStudioBridge = {
+      getState: () => state,
+      saveState: () => saveState(),
+      scheduleSave: () => {
+        saveState();
+        clearTimeout(dampyV3SaveTimer);
+        dampyV3SaveTimer = setTimeout(() => {
+          if (pubDraftReadable && !pubPendingDraftImages) pubWriteDraft().catch(() => {});
+        }, 350);
+      },
+      saveDraftNow: async () => {
+        saveState();
+        await pubWrapQueue;
+        if (!pubDraftReadable) throw Error('Stored draft is unreadable; saving paused to protect it.');
+        if (pubPendingDraftImages) throw Error('Wait for images to finish loading before saving.');
+        await pubWriteDraft();
+      },
+      readCurrentDraft: () => dampyDraftStore('readonly', 'current'),
+      storeProjectSnapshot: (id, snap) => dampyDraftStore('readwrite', 'project-' + id, snap),
+      loadProjectSnapshot: (id) => dampyDraftStore('readonly', 'project-' + id),
+      makeBlankDraft: () => {
+        const blank = Object.fromEntries(pubDraftFields.map(([, key]) => [key, '']));
+        blank.pageCount = '128';
+        blank.interiorType = 'premium';
+        blank.plateTarget = '60';
+        blank.editionLayout = 'standard';
+        blank.editionScope = 'both_pb_hc';
+        blank.coverPassthrough = false;
+        blank.cover = null;
+        blank.aplusAssets = [];
+        blank.plateAssets = [];
+        blank.wrapPdfs = pubWrapRecordEmpty();
+        return blank;
+      },
+      applyProjectSnapshot: async (pkg, draft) => {
+        if (pkg && typeof pkg === 'object') Object.assign(state.pkg, pkg);
+        saveState();
+        await dampyDraftStore('readwrite', 'current', draft);
+        await pubRestoreLocal();
+        renderHeaderAndBanner();
+      },
+      getCounts: () => {
+        const ms = String(document.getElementById('pubManuscript')?.value || '').trim();
+        return {
+          words: ms ? ms.split(/\s+/u).length : 0,
+          plates: pubPlateAssets.length,
+          plateTarget: Number(document.getElementById('pubPlateTarget')?.value) || 60,
+          aplus: pubAplusAssets.length,
+          hasCover: Boolean(pubCoverDataUrl),
+          hasPbWrap: Boolean(pubWrapAssets?.paperback),
+          hasHcWrap: Boolean(pubWrapAssets?.hardcover)
+        };
+      },
+      getPlateSummaries: () => pubPlateAssets.map((a, idx) => ({
+        id: 'plate-' + (idx + 1),
+        name: a.name || ('plate-' + (idx + 1)),
+        origin: a.origin || '',
+        credit: a.credit || '',
+        caption: a.caption || '',
+        width: a.width || 0,
+        height: a.height || 0,
+        selectedForMarketing: true
+      })),
+      switchTab: (tabId) => switchTab(tabId),
+      renderHeaderAndBanner: () => renderHeaderAndBanner(),
+      saveBlob: (blob, name, cb) => saveBlob(blob, name, cb),
+      createZipBlob: (files) => createZipBlob(files),
+      exportReviewBundle: () => pubExportReviewBundle()
+    };
 
   </script>
 

@@ -113,10 +113,10 @@
     }
     return '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; base-uri \'none\'; form-action \'none\'"><title>DAMPY · Kindle Create return</title>'+
       '<style>body{max-width:36em;margin:6vh auto;padding:1em;font:17px/1.55 system-ui;color:#12343b}label{display:block;margin:1.3em 0}button{background:#095c56;color:white;padding:1em;border:0;border-radius:8px}input{max-width:100%}</style>'+
-      '<h1>Return from Kindle Create</h1><p>Open the original DOCX in Kindle Create. Check headings, references, pictures and reading order. Save the project and export the KPF. Keep the entire project folder. If you change the text, return to Studio and start a new handoff.</p>'+
-      '<label>Original Manuscript.docx<br><input type="file" id="doc" accept=".docx"></label><label>Desktop KPF and/or KCB or zipped project folder<br><input id="files" type="file" multiple></label>'+
-      '<label><input id="owner" type="checkbox"> I reviewed these original Kindle Create files against this exact manuscript. A KCB alone may need its companion files.</label>'+
-      '<button id="go">Save return receipt</button><p id="status" role="status"></p><p>Local checks cover file identity and supported containers. Amazon review remains pending.</p>'+
+      '<h1>Return from Kindle Create</h1><p>Open the original DOCX in Kindle Create on Windows or macOS. Check headings, references, pictures and reading order. Keep the .kcb file and its project folder as your editable backup, and export the .kpf separately. If you change the text, return to Studio and start a new handoff.</p>'+
+      '<label>Original Manuscript.docx<br><input type="file" id="doc" accept=".docx"></label><label>Desktop KPF and/or KCB backup or zipped project folder<br><input id="files" type="file" multiple></label>'+
+      '<label><input id="owner" type="checkbox"> I reviewed these original Kindle Create files against this exact manuscript. A KCB is a project backup only and may need its companion files.</label>'+
+      '<button id="go">Save return receipt</button><p id="status" role="status"></p><p><strong>Important:</strong> Matching SHA-256 hashes prove file integrity only — they do NOT prove genuine Kindle Create format. An official Windows/macOS Kindle Create round-trip test and Amazon Previewer review remain required.</p>'+
       '<script>const binding='+JSON.stringify(binding)+',sha='+sha.toString()+';'+desktopFiles.toString()+';document.getElementById("go").onclick='+run.toString()+';</script></html>';
   }
   async function current(get){
