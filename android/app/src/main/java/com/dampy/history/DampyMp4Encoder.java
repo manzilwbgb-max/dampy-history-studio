@@ -198,12 +198,20 @@ final class DampyMp4Encoder {
         final String audioCodecName;
         final String audioSource;
         final boolean narrationSynthesized;
+        final String narrationStatus;
         final boolean hasAudio;
         final boolean lowRamFallback;
         final String fallbackReason;
         final int visualShotsUsed;
         final String mimeType;
         final int colorFormat;
+
+        static String classifyNarrationStatus(String audioSource, boolean narrationSynthesized) {
+            if (narrationSynthesized && "tts-offline".equals(audioSource)) return "spoken-offline-tts";
+            if ("user-audio".equals(audioSource)) return "user-provided-audio";
+            if ("ambient-cue-bed".equals(audioSource)) return "ambient-only-no-narration";
+            return "none";
+        }
 
         EncodeResult(File file, long bytes, String sha256, int width, int height,
                      int requestedWidth, int requestedHeight, int fps, long durationMs,
@@ -223,6 +231,7 @@ final class DampyMp4Encoder {
             this.audioCodecName = audioCodecName;
             this.audioSource = audioSource;
             this.narrationSynthesized = narrationSynthesized;
+            this.narrationStatus = classifyNarrationStatus(audioSource, narrationSynthesized);
             this.hasAudio = hasAudio;
             this.lowRamFallback = lowRamFallback;
             this.fallbackReason = fallbackReason;
@@ -247,6 +256,7 @@ final class DampyMp4Encoder {
                 obj.put("audioCodecName", audioCodecName == null ? JSONObject.NULL : audioCodecName);
                 obj.put("audioSource", audioSource == null ? "none" : audioSource);
                 obj.put("narrationSynthesized", narrationSynthesized);
+                obj.put("narrationStatus", narrationStatus);
                 obj.put("hasAudio", hasAudio);
                 obj.put("lowRamFallback", lowRamFallback);
                 obj.put("fallbackReason", fallbackReason == null ? JSONObject.NULL : fallbackReason);

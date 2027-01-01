@@ -436,7 +436,76 @@ async function runCase(id, label, fn) {
     assert.ok(WB.sha256Utf8('ok').length === 64);
   });
 
+  await runCase('MKT-03', 'YouTube chapter rules omit 15s & <10s tail, separate shot timings, and distinguish ambient from narration', () => {
+    const base = M.makeDefaultMarketing({ id: 'bch', title: 'Chapter Test' });
+    // 15s clip -> public chapters strictly omitted, shot timings preserved separately.
+    const m15 = {
+      ...base,
+      duration: '15',
+      shots: [
+        { id: 's1', order: 1, durationSec: 5, motion: 'zoom-in', caption: 'Hook', epistemicTag: 'FACT' },
+        { id: 's2', order: 2, durationSec: 5, motion: 'pan-right', caption: 'Clue', epistemicTag: 'FACT' },
+        { id: 's3', order: 3, durationSec: 5, motion: 'zoom-out', caption: 'Outro', epistemicTag: 'FACT' }
+      ]
+    };
+    const e15 = M.evaluateYouTubeChapters(m15);
+    assert.equal(e15.valid, false);
+    assert.equal(e15.reason, 'OMITTED_SHORT_UNDER_30S');
+    assert.equal(e15.publicChaptersText, '');
+    assert.equal(M.buildYouTubeChapters(m15), '');
+    assert.equal(e15.shotTimings.length, 3);
+    assert.equal(e15.shotTimings[2].startSec, 10);
+
+    // 30s with valid 3 x 10s -> PASS (including final 10s segment).
+    const m30ok = {
+      ...base,
+      duration: '30',
+      shots: [
+        { id: 's1', order: 1, durationSec: 10, motion: 'zoom-in', caption: 'Opening', epistemicTag: 'FACT' },
+        { id: 's2', order: 2, durationSec: 10, motion: 'pan-right', caption: 'Archive', epistemicTag: 'FACT' },
+        { id: 's3', order: 3, durationSec: 10, motion: 'zoom-out', caption: 'Close', epistemicTag: 'FACT' }
+      ]
+    };
+    const e30ok = M.evaluateYouTubeChapters(m30ok);
+    assert.equal(e30ok.valid, true);
+    assert.equal(e30ok.chapters.length, 3);
+    assert.match(e30ok.publicChaptersText, /^00:00 Opening\n00:10 Archive\n00:20 Close$/);
+
+    // 30s with custom 12+12+6 -> FAIL because final segment is only 6s (< 10s).
+    const e30badTail = M.evaluateYouTubeChapters(m30ok, [
+      { startSec: 0, label: 'Start' },
+      { startSec: 12, label: 'Middle' },
+      { startSec: 24, label: 'Short Tail' }
+    ]);
+    assert.equal(e30badTail.valid, false);
+    assert.equal(e30badTail.reason, 'OMITTED_MIN_10S_CHAPTER_RULE');
+    assert.equal(e30badTail.publicChaptersText, '');
+
+    // 30s default shots (5+12+13) keep 3 shotTimings, auto-bucket gives only 2 >=10s buckets -> omitted.
+    const e30default = M.evaluateYouTubeChapters(base);
+    assert.equal(e30default.valid, false);
+    assert.equal(e30default.reason, 'OMITTED_NEEDS_3_CHAPTERS');
+    assert.equal(e30default.shotTimings.length, 3);
+
+    // 60s with 6 x 10s -> PASS (6 valid chapters >= 10s).
+    const m60ok = {
+      ...base,
+      duration: '60',
+      shots: [0, 1, 2, 3, 4, 5].map(i => ({ id: `s${i + 1}`, order: i + 1, durationSec: 10, motion: 'zoom-in', caption: `Beat ${i + 1}`, epistemicTag: 'FACT' }))
+    };
+    const e60ok = M.evaluateYouTubeChapters(m60ok);
+    assert.equal(e60ok.valid, true);
+    assert.equal(e60ok.chapters.length, 6);
+    assert.ok(e60ok.chapters.every(c => c.durationSec >= 10));
+
+    // Ambient cue bed is NEVER labeled spoken narration (even if flag is mistakenly true).
+    assert.equal(M.classifyNarrationStatus('ambient-cue-bed', false), 'ambient-only-no-narration');
+    assert.equal(M.classifyNarrationStatus('ambient-cue-bed', true), 'ambient-only-no-narration');
+    assert.equal(M.classifyNarrationStatus('tts-offline', true), 'spoken-offline-tts');
+    assert.equal(M.classifyNarrationStatus('user-audio', false), 'user-provided-audio');
+  });
+
   const passed = results.filter(r => r.ok).length;
-  console.log(`\n${passed}/${results.length} V3 node acceptance checks PASS (12 Guide AC + 16 Revenue RRI + 2 Marketing logic groups)`);
+  console.log(`\n${passed}/${results.length} V3 node acceptance checks PASS (12 Guide AC + 16 Revenue RRI + 3 Marketing logic groups)`);
   if (passed !== results.length) process.exitCode = 1;
 })();
