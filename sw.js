@@ -1,5 +1,5 @@
 // Offline cache for the DAMPY web app. Bump CACHE when the app files change.
-const CACHE = 'dampy-history-shell-v14-shorts-1080p-audio';
+const CACHE = 'dampy-history-shell-v15-imp06-chapters-tts';
 const APP_FILES = [
   './',
   'index.html',

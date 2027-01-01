@@ -1425,7 +1425,16 @@
     const b169 = new Uint8Array(await (await new Promise(r => c169.toBlob(r, 'image/png'))).arrayBuffer());
     const srt = M().buildCaptions(p.marketing, 'srt');
     const vtt = M().buildCaptions(p.marketing, 'vtt');
-    const chapters = M().buildYouTubeChapters ? M().buildYouTubeChapters(p.marketing) : '';
+    const chEval = M().evaluateYouTubeChapters
+      ? M().evaluateYouTubeChapters(p.marketing)
+      : { valid: false, reason: 'UNAVAILABLE', totalSec: 0, chapters: [], publicChaptersText: '', shotTimings: [] };
+    const chaptersBlock = chEval.valid
+      ? `Chapters:\n${chEval.publicChaptersText}`
+      : `Chapters: (omitted — ${chEval.reason})`;
+    const shotTimingsBlock = (chEval.shotTimings || []).map(st => `${st.timestamp} [Shot ${st.order}, ${st.durationSec}s] ${st.label}`).join('\n');
+    const narrationStatus = M().classifyNarrationStatus
+      ? M().classifyNarrationStatus(p.marketing.lastRender?.audioSource || 'none', Boolean(p.marketing.lastRender?.narrationSynthesized))
+      : 'none';
     const seoCheck = M().validateSeoAndClaims(p.marketing);
     const rights = M().checkAssetList(B().getPlateSummaries());
     const files = [
@@ -1433,9 +1442,9 @@
       { name: 'thumb_16x9_1920x1080.png', data: b169 },
       { name: 'captions.srt', data: srt },
       { name: 'captions.vtt', data: vtt },
-      { name: 'SEO_Copy.txt', data: `YouTube Title: ${p.marketing.youtubeSeo.title}\nDescription: ${p.marketing.youtubeSeo.description}\n\nChapters:\n${chapters}\n\nHashtags: ${p.marketing.youtubeSeo.hashtags.join(' ')}\n\n(SEPARATE) Amazon KDP Backend Keywords:\n${p.marketing.kdpKeywords.map((k, i) => `${i + 1}. ${k}`).join('\n')}\n\n${seoCheck.proposalLabel}\n` },
-      { name: 'seo.json', data: JSON.stringify({ youtubeSeo: p.marketing.youtubeSeo, chapters, kdpKeywords: p.marketing.kdpKeywords, validation: seoCheck }, null, 2) },
-      { name: 'Rights_And_Credits.json', data: JSON.stringify({ passed: rights.passed, heldExcluded: rights.held, aiDisclosure: p.marketing.aiDisclosure, epistemicTag: p.marketing.epistemicTag }, null, 2) }
+      { name: 'SEO_Copy.txt', data: `YouTube Title: ${p.marketing.youtubeSeo.title}\nDescription: ${p.marketing.youtubeSeo.description}\n\n${chaptersBlock}\n\nHashtags: ${p.marketing.youtubeSeo.hashtags.join(' ')}\n\nInternal Shot Timings (NOT public YouTube chapters):\n${shotTimingsBlock}\n\n(SEPARATE) Amazon KDP Backend Keywords:\n${p.marketing.kdpKeywords.map((k, i) => `${i + 1}. ${k}`).join('\n')}\n\nAudio Narration Status: ${narrationStatus}\n${seoCheck.proposalLabel}\n` },
+      { name: 'seo.json', data: JSON.stringify({ youtubeSeo: p.marketing.youtubeSeo, youtubeChapters: { valid: chEval.valid, reason: chEval.reason, chapters: chEval.chapters, text: chEval.publicChaptersText }, shotTimings: chEval.shotTimings, kdpKeywords: p.marketing.kdpKeywords, narrationStatus, validation: seoCheck }, null, 2) },
+      { name: 'Rights_And_Credits.json', data: JSON.stringify({ passed: rights.passed, heldExcluded: rights.held, aiDisclosure: p.marketing.aiDisclosure, epistemicTag: p.marketing.epistemicTag, narrationStatus, ambientAudioIsSpokenNarration: false }, null, 2) }
     ];
     if (p.marketing.lastRender?.blob) {
       const vidBytes = new Uint8Array(await p.marketing.lastRender.blob.arrayBuffer());

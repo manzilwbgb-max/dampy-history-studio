@@ -376,6 +376,195 @@ public class NativeSecurityAndMp4Test {
         }
     }
 
+    @Test
+    public void nativeShorts30sAnd60sWithCaptionsThumbTtsAndCancelRecovery() throws Exception {
+        Context ctx = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        String offlineVoice = DampyNarrationEngine.probeOfflineVoice(ctx, "en");
+        boolean hasOfflineVoice = offlineVoice != null && !offlineVoice.isEmpty();
+        Log.i(TAG, "OFFLINE_TTS_VOICE=" + (hasOfflineVoice ? offlineVoice : "NONE_INSTALLED"));
+
+        File img1 = writeSyntheticPlateJpeg(ctx.getCacheDir(), "dampy-qa30-p1-", 0xFF0B3552, 0xFFE5B35D);
+        File img2 = writeSyntheticPlateJpeg(ctx.getCacheDir(), "dampy-qa30-p2-", 0xFF3E2614, 0xFFF2D28E);
+        Map<String, File> staged = new HashMap<>();
+        staged.put("plate-1", img1);
+        staged.put("plate-2", img2);
+
+        File out30 = File.createTempFile("dampy-qa-30s-", ".mp4", ctx.getCacheDir());
+        File out60 = File.createTempFile("dampy-qa-60s-", ".mp4", ctx.getCacheDir());
+        File outMidCancel = File.createTempFile("dampy-qa-midcancel-", ".mp4", ctx.getCacheDir());
+        File outRecovery = File.createTempFile("dampy-qa-recovery-", ".mp4", ctx.getCacheDir());
+        File thumbPng = File.createTempFile("dampy-qa-thumb-", ".png", ctx.getCacheDir());
+        try {
+            // A. Real 30s 1080x1920 H.264+AAC encode (3 x 10s beats)
+            String payload30 = "{"
+                    + "\"width\":1080,\"height\":1920,\"fps\":24,\"durationSec\":30,"
+                    + "\"title\":\"Atlas 30s KVM Verification\","
+                    + "\"includeAudio\":true,\"ambientBed\":true,\"narrationMode\":\"auto\",\"narrationLang\":\"en\","
+                    + "\"shots\":["
+                    + "  {\"caption\":\"Chapter One: 1906 river map\",\"narration\":\"Chapter one: the nineteen oh six river map.\",\"epistemicTag\":\"FACT\",\"durationSec\":10,\"motion\":\"zoom-in\",\"assetId\":\"plate-1\",\"isAi\":false},"
+                    + "  {\"caption\":\"Chapter Two: Bookbindery receipt\",\"narration\":\"Chapter two: the fresh rent receipt.\",\"epistemicTag\":\"RECONSTRUCTION\",\"durationSec\":10,\"motion\":\"pan-right\",\"assetId\":\"plate-2\",\"isAi\":true},"
+                    + "  {\"caption\":\"Chapter Three: Midnight lanterns\",\"narration\":\"Chapter three: lantern boats at the crossing.\",\"epistemicTag\":\"FACT\",\"durationSec\":10,\"motion\":\"zoom-out\",\"assetId\":\"plate-1\",\"isAi\":false}"
+                    + "]}";
+            DampyMp4Encoder.EncodeResult r30 = DampyMp4Encoder.encode(
+                    ctx, DampyMp4Encoder.Spec.fromJson(payload30), staged, out30, new AtomicBoolean(false), null);
+            assertEquals(1080, r30.width);
+            assertEquals(1920, r30.height);
+            assertEquals(30_000L, r30.durationMs);
+            assertTrue("30s MP4 must contain audio", r30.hasAudio);
+            if (hasOfflineVoice) {
+                assertTrue("With offline TTS voice installed, narration must synthesize", r30.narrationSynthesized);
+                assertEquals("spoken-offline-tts", r30.narrationStatus);
+            } else {
+                assertFalse("Ambient cue bed must NEVER claim spoken narration", r30.narrationSynthesized);
+                assertEquals("ambient-only-no-narration", r30.narrationStatus);
+            }
+            verifyTracksAndThumb(out30, 29_500_000L, thumbPng, true);
+            Log.i(TAG, "NATIVE_SHORTS_30S_PASS bytes=" + r30.bytes + " audioSource=" + r30.audioSource
+                    + " narrationStatus=" + r30.narrationStatus + " narrationSynthesized=" + r30.narrationSynthesized
+                    + " sha256=" + r30.sha256);
+
+            // B. Real 60s 1080x1920 H.264+AAC encode (6 x 10s beats)
+            String payload60 = "{"
+                    + "\"width\":1080,\"height\":1920,\"fps\":24,\"durationSec\":60,"
+                    + "\"title\":\"Atlas 60s KVM Verification\","
+                    + "\"includeAudio\":true,\"ambientBed\":true,\"narrationMode\":\"auto\",\"narrationLang\":\"en\","
+                    + "\"shots\":["
+                    + "  {\"caption\":\"Beat 1: Shifting delta\",\"narration\":\"Beat one.\",\"epistemicTag\":\"FACT\",\"durationSec\":10,\"motion\":\"zoom-in\",\"assetId\":\"plate-1\",\"isAi\":false},"
+                    + "  {\"caption\":\"Beat 2: Admiralty chart\",\"narration\":\"Beat two.\",\"epistemicTag\":\"FACT\",\"durationSec\":10,\"motion\":\"pan-left\",\"assetId\":\"plate-2\",\"isAi\":true},"
+                    + "  {\"caption\":\"Beat 3: Bindery ledger\",\"narration\":\"Beat three.\",\"epistemicTag\":\"RECONSTRUCTION\",\"durationSec\":10,\"motion\":\"pan-right\",\"assetId\":\"plate-1\",\"isAi\":false},"
+                    + "  {\"caption\":\"Beat 4: Clock tower boal\",\"narration\":\"Beat four.\",\"epistemicTag\":\"RECONSTRUCTION\",\"durationSec\":10,\"motion\":\"zoom-in\",\"assetId\":\"plate-2\",\"isAi\":true},"
+                    + "  {\"caption\":\"Beat 5: Estate crossing\",\"narration\":\"Beat five.\",\"epistemicTag\":\"FACT\",\"durationSec\":10,\"motion\":\"pan-left\",\"assetId\":\"plate-1\",\"isAi\":false},"
+                    + "  {\"caption\":\"Beat 6: Printing press\",\"narration\":\"Beat six.\",\"epistemicTag\":\"RECONSTRUCTION\",\"durationSec\":10,\"motion\":\"zoom-out\",\"assetId\":\"plate-2\",\"isAi\":true}"
+                    + "]}";
+            DampyMp4Encoder.EncodeResult r60 = DampyMp4Encoder.encode(
+                    ctx, DampyMp4Encoder.Spec.fromJson(payload60), staged, out60, new AtomicBoolean(false), null);
+            assertEquals(1080, r60.width);
+            assertEquals(1920, r60.height);
+            assertEquals(60_000L, r60.durationMs);
+            assertTrue("60s MP4 must contain audio", r60.hasAudio);
+            verifyTracksAndThumb(out60, 59_500_000L, null, false);
+            Log.i(TAG, "NATIVE_SHORTS_60S_PASS bytes=" + r60.bytes + " audioSource=" + r60.audioSource
+                    + " narrationStatus=" + r60.narrationStatus + " narrationSynthesized=" + r60.narrationSynthesized
+                    + " sha256=" + r60.sha256);
+
+            // C. Mid-encode cancellation + temp cleanup + immediate low-RAM recovery encode
+            AtomicBoolean cancelFlag = new AtomicBoolean(false);
+            AtomicBoolean sawCancelException = new AtomicBoolean(false);
+            try {
+                DampyMp4Encoder.encode(ctx, DampyMp4Encoder.Spec.fromJson(payload30), staged, outMidCancel, cancelFlag,
+                        (pct, frame, total, phase) -> {
+                            if (pct >= 10) cancelFlag.set(true);
+                        });
+                fail("Mid-encode cancelled job must throw IOException");
+            } catch (IOException expected) {
+                sawCancelException.set(true);
+                assertFalse("Mid-cancelled output file must be cleaned up", outMidCancel.exists());
+            }
+            assertTrue(sawCancelException.get());
+
+            String recoveryPayload = "{\"width\":1080,\"height\":1920,\"fps\":24,\"durationSec\":2,"
+                    + "\"title\":\"Post-Cancel Recovery\",\"includeAudio\":true,\"narrationMode\":\"cue-bed\",\"forceLowRam\":true}";
+            DampyMp4Encoder.EncodeResult rec = DampyMp4Encoder.encode(
+                    ctx, DampyMp4Encoder.Spec.fromJson(recoveryPayload), null, outRecovery, new AtomicBoolean(false), null);
+            assertTrue(rec.lowRamFallback);
+            assertEquals(720, rec.width);
+            assertEquals(1280, rec.height);
+            assertEquals("ambient-only-no-narration", rec.narrationStatus);
+            DampyMp4Encoder.verifyFtypBox(outRecovery);
+            Log.i(TAG, "NATIVE_CANCEL_RECOVERY_PASS midCancelCleaned=true recoveryBytes=" + rec.bytes);
+        } finally {
+            //noinspection ResultOfMethodCallIgnored
+            out30.delete();
+            //noinspection ResultOfMethodCallIgnored
+            out60.delete();
+            //noinspection ResultOfMethodCallIgnored
+            outMidCancel.delete();
+            //noinspection ResultOfMethodCallIgnored
+            outRecovery.delete();
+            //noinspection ResultOfMethodCallIgnored
+            thumbPng.delete();
+            //noinspection ResultOfMethodCallIgnored
+            img1.delete();
+            //noinspection ResultOfMethodCallIgnored
+            img2.delete();
+        }
+    }
+
+    private static void verifyTracksAndThumb(File mp4, long minDurUs, File thumbPngOut, boolean checkCaptionDiff) throws Exception {
+        DampyMp4Encoder.verifyFtypBox(mp4);
+        MediaExtractor ex = new MediaExtractor();
+        try {
+            ex.setDataSource(mp4.getAbsolutePath());
+            MediaFormat vFmt = null;
+            MediaFormat aFmt = null;
+            for (int i = 0; i < ex.getTrackCount(); i++) {
+                MediaFormat f = ex.getTrackFormat(i);
+                String mime = f.getString(MediaFormat.KEY_MIME);
+                if (DampyMp4Encoder.MIME_AVC.equalsIgnoreCase(mime)) vFmt = f;
+                else if (DampyNarrationEngine.MIME_AAC.equalsIgnoreCase(mime)) aFmt = f;
+            }
+            assertNotNull("Missing video/avc track", vFmt);
+            assertNotNull("Missing audio/mp4a-latm track", aFmt);
+            assertEquals(1080, vFmt.getInteger(MediaFormat.KEY_WIDTH));
+            assertEquals(1920, vFmt.getInteger(MediaFormat.KEY_HEIGHT));
+            assertTrue("Video duration short: " + vFmt.getLong(MediaFormat.KEY_DURATION), vFmt.getLong(MediaFormat.KEY_DURATION) >= minDurUs);
+            assertTrue("Audio duration short: " + aFmt.getLong(MediaFormat.KEY_DURATION), aFmt.getLong(MediaFormat.KEY_DURATION) >= minDurUs);
+        } finally {
+            ex.release();
+        }
+
+        MediaMetadataRetriever ret = new MediaMetadataRetriever();
+        try {
+            ret.setDataSource(mp4.getAbsolutePath());
+            assertEquals("yes", ret.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_VIDEO));
+            assertEquals("yes", ret.extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO));
+            Bitmap f1 = ret.getFrameAtTime(1_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+            assertNotNull(f1);
+            try {
+                assertEquals(1080, f1.getWidth());
+                assertEquals(1920, f1.getHeight());
+                if (thumbPngOut != null) {
+                    try (FileOutputStream os = new FileOutputStream(thumbPngOut)) {
+                        assertTrue(f1.compress(Bitmap.CompressFormat.PNG, 100, os));
+                    }
+                    assertTrue("Rendered thumbnail PNG must be non-empty", thumbPngOut.length() > 10_000);
+                }
+                if (checkCaptionDiff) {
+                    Bitmap f2 = ret.getFrameAtTime(12_000_000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                    assertNotNull(f2);
+                    try {
+                        int diff = 0;
+                        for (int x = 180; x <= 900; x += 60) {
+                            int p1 = f1.getPixel(x, 1450);
+                            int p2 = f2.getPixel(x, 1450);
+                            diff += Math.abs(Color.red(p1) - Color.red(p2))
+                                    + Math.abs(Color.green(p1) - Color.green(p2))
+                                    + Math.abs(Color.blue(p1) - Color.blue(p2));
+                        }
+                        assertTrue("Expected synchronized caption/plate delta across 10s boundary (diff=" + diff + ")", diff > 100);
+                    } finally {
+                        f2.recycle();
+                    }
+                }
+            } finally {
+                f1.recycle();
+            }
+        } finally {
+            ret.release();
+        }
+
+        MediaPlayer mp = new MediaPlayer();
+        try {
+            mp.setDataSource(mp4.getAbsolutePath());
+            mp.prepare();
+            assertEquals(1080, mp.getVideoWidth());
+            assertEquals(1920, mp.getVideoHeight());
+            assertTrue(mp.getDuration() >= (minDurUs / 1000L));
+        } finally {
+            mp.release();
+        }
+    }
+
     private static File writeSyntheticPlateJpeg(File dir, String prefix, int colorA, int colorB) throws IOException {
         Bitmap bm = Bitmap.createBitmap(720, 960, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(bm);

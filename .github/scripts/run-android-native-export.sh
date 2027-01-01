@@ -665,9 +665,9 @@ print(f"PASS: Android DocumentsUI DAMPY_BIN_BACKUP_V1 verified ({p.stat().st_siz
 PY
 adb shell pm clear com.dampy.history
 adb logcat -c
-timeout --foreground 240 adb shell am instrument -w -r -e class com.dampy.history.NativeSecurityAndMp4Test com.dampy.history.test/androidx.test.runner.AndroidJUnitRunner \
+timeout --foreground 480 adb shell am instrument -w -r -e class com.dampy.history.NativeSecurityAndMp4Test com.dampy.history.test/androidx.test.runner.AndroidJUnitRunner \
   | tr -d '\r' | tee "$out/security-mp4-instrumentation.txt"
-if ! grep -Eq 'OK \(4 tests\)' "$out/security-mp4-instrumentation.txt"; then
+if ! grep -Eq 'OK \(5 tests\)' "$out/security-mp4-instrumentation.txt"; then
   echo "=== FAILURE LOGCAT [NativeSecurityAndMp4Test] ==="
   adb logcat -d -s DampyWeb:V DampySecurity:V DampyMp4Encoder:V DampyNarration:V DampyQA:I AndroidRuntime:E libc:F || true
   exit 1

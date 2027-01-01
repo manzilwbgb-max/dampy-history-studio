@@ -251,17 +251,126 @@
     return lines.join('\n');
   }
 
-  function buildYouTubeChapters(marketing) {
+  function formatChapterTime(sec) {
+    const whole = Math.max(0, Math.floor(Number(sec) || 0));
+    const h = Math.floor(whole / 3600);
+    const m = Math.floor((whole % 3600) / 60);
+    const s = whole % 60;
+    const p2 = n => String(n).padStart(2, '0');
+    return h > 0 ? `${h}:${p2(m)}:${p2(s)}` : `${p2(m)}:${p2(s)}`;
+  }
+
+  function buildShotTimings(marketing) {
     let sec = 0;
-    const rows = [];
-    (marketing?.shots || []).forEach((s, idx) => {
-      const m = String(Math.floor(sec / 60)).padStart(2, '0');
-      const rem = String(Math.floor(sec % 60)).padStart(2, '0');
-      const label = escText(s.caption || `Chapter Beat ${idx + 1}`).slice(0, 60);
-      rows.push(`${m}:${rem} ${label}`);
-      sec += Math.max(1, Number(s.durationSec) || 1);
+    return (marketing?.shots || []).map((s, idx) => {
+      const dur = Math.max(1, Number(s.durationSec) || 1);
+      const row = {
+        id: s.id || `s${idx + 1}`,
+        order: idx + 1,
+        startSec: sec,
+        endSec: sec + dur,
+        durationSec: dur,
+        timestamp: formatChapterTime(sec),
+        label: escText(s.caption || `Shot ${idx + 1}`).slice(0, 60)
+      };
+      sec += dur;
+      return row;
     });
-    return rows.join('\n');
+  }
+
+  /**
+   * Public YouTube chapters validator & builder.
+   * Rules (strict):
+   * - Kept strictly separate from shotTimings[].
+   * - Videos under 30s (e.g., 15s Shorts) omit public chapters entirely.
+   * - Requires >= 3 chapters, starting at 00:00, monotonically increasing,
+   *   and EVERY chapter INCLUDING the final segment must be >= 10 seconds.
+   */
+  function evaluateYouTubeChapters(marketing, customChapters = null) {
+    const shotTimings = buildShotTimings(marketing);
+    const totalFromShots = shotTimings.length ? shotTimings[shotTimings.length - 1].endSec : 0;
+    const declaredDur = Number(marketing?.durationSec || marketing?.duration || 0) || 0;
+    const totalSec = totalFromShots > 0 ? totalFromShots : declaredDur;
+
+    if (totalSec < 30) {
+      return { valid: false, reason: 'OMITTED_SHORT_UNDER_30S', totalSec, chapters: [], publicChaptersText: '', shotTimings };
+    }
+
+    let candidates = [];
+    if (Array.isArray(customChapters) && customChapters.length > 0) {
+      candidates = customChapters.map((c, idx) => ({
+        startSec: Math.max(0, Math.floor(Number(c.startSec) || 0)),
+        label: escText(c.label || `Chapter ${idx + 1}`).slice(0, 60)
+      }));
+    } else if (Array.isArray(marketing?.youtubeChapters) && marketing.youtubeChapters.length > 0) {
+      candidates = marketing.youtubeChapters.map((c, idx) => ({
+        startSec: Math.max(0, Math.floor(Number(c.startSec) || 0)),
+        label: escText(c.label || `Chapter ${idx + 1}`).slice(0, 60)
+      }));
+    } else {
+      // Group consecutive shots into >= 10s buckets; never invent or distort shot timings.
+      let bucketStart = 0;
+      let bucketDur = 0;
+      let bucketLabel = '';
+      shotTimings.forEach((st, idx) => {
+        if (bucketDur === 0) {
+          bucketStart = st.startSec;
+          bucketLabel = st.label;
+        }
+        bucketDur += st.durationSec;
+        const remaining = totalSec - st.endSec;
+        if (bucketDur >= 10 && remaining >= 10) {
+          candidates.push({ startSec: bucketStart, label: bucketLabel });
+          bucketDur = 0;
+        } else if (idx === shotTimings.length - 1) {
+          candidates.push({ startSec: bucketStart, label: bucketLabel });
+        }
+      });
+    }
+
+    if (candidates.length < 3) {
+      return { valid: false, reason: 'OMITTED_NEEDS_3_CHAPTERS', totalSec, chapters: [], publicChaptersText: '', shotTimings };
+    }
+    if (candidates[0].startSec !== 0) {
+      return { valid: false, reason: 'OMITTED_FIRST_CHAPTER_NOT_00_00', totalSec, chapters: [], publicChaptersText: '', shotTimings };
+    }
+    for (let i = 0; i < candidates.length; i++) {
+      const start = candidates[i].startSec;
+      const nextStart = i < candidates.length - 1 ? candidates[i + 1].startSec : totalSec;
+      if (i > 0 && start <= candidates[i - 1].startSec) {
+        return { valid: false, reason: 'OMITTED_NON_MONOTONIC_CHAPTERS', totalSec, chapters: [], publicChaptersText: '', shotTimings };
+      }
+      if (nextStart - start < 10) {
+        return { valid: false, reason: 'OMITTED_MIN_10S_CHAPTER_RULE', totalSec, chapters: [], publicChaptersText: '', shotTimings };
+      }
+    }
+
+    const chapters = candidates.map((c, i) => ({
+      startSec: c.startSec,
+      endSec: i < candidates.length - 1 ? candidates[i + 1].startSec : totalSec,
+      durationSec: (i < candidates.length - 1 ? candidates[i + 1].startSec : totalSec) - c.startSec,
+      timestamp: formatChapterTime(c.startSec),
+      label: c.label
+    }));
+    const publicChaptersText = chapters.map(c => `${c.timestamp} ${c.label}`).join('\n');
+    return { valid: true, reason: 'OK', totalSec, chapters, publicChaptersText, shotTimings };
+  }
+
+  function buildYouTubeChapters(marketing, customChapters = null) {
+    return evaluateYouTubeChapters(marketing, customChapters).publicChaptersText;
+  }
+
+  function classifyNarrationStatus(audioSource, narrationSynthesized) {
+    if (narrationSynthesized === true && (audioSource === 'tts-offline' || audioSource === 'spoken-offline-tts')) {
+      return 'spoken-offline-tts';
+    }
+    if (audioSource === 'user-audio' || audioSource === 'user-provided-audio') {
+      return 'user-provided-audio';
+    }
+    if (audioSource === 'ambient-cue-bed') {
+      return 'ambient-only-no-narration';
+    }
+    return 'none';
   }
 
   function drawWrappedText(ctx, text, x, y, maxW, lineH, maxLines) {
@@ -683,7 +792,10 @@
     validateSeoAndClaims,
     formatSrtTime,
     buildCaptions,
+    buildShotTimings,
+    evaluateYouTubeChapters,
     buildYouTubeChapters,
+    classifyNarrationStatus,
     renderFrameToCanvas,
     detectVideoSupport,
     renderLocalVideo,
