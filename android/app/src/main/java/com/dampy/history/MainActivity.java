@@ -978,8 +978,12 @@ public class MainActivity extends Activity {
                 obj.put("avc", DampyMp4Encoder.isAvcEncoderAvailable());
                 obj.put("aac", DampyNarrationEngine.isAacEncoderAvailable());
                 String voice = DampyNarrationEngine.probeOfflineVoice(MainActivity.this, "en");
+                String voiceBn = DampyNarrationEngine.probeOfflineVoice(MainActivity.this, "bn");
                 obj.put("offlineTtsAvailable", voice != null);
                 obj.put("offlineTtsVoice", voice == null ? org.json.JSONObject.NULL : voice);
+                obj.put("offlineTtsAvailableBn", voiceBn != null);
+                obj.put("offlineTtsVoiceBn", voiceBn == null ? org.json.JSONObject.NULL : voiceBn);
+                obj.put("ambientIsSpokenNarration", false);
                 obj.put("maxResolution", "1080x1920");
                 obj.put("supportsAudioTrack", DampyNarrationEngine.isAacEncoderAvailable());
                 obj.put("lowRamFallback", true);

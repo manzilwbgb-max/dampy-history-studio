@@ -3,6 +3,7 @@ package com.dampy.history;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -471,7 +472,42 @@ public class NativeSecurityAndMp4Test {
             assertEquals(1280, rec.height);
             assertEquals("ambient-only-no-narration", rec.narrationStatus);
             DampyMp4Encoder.verifyFtypBox(outRecovery);
-            Log.i(TAG, "NATIVE_CANCEL_RECOVERY_PASS midCancelCleaned=true recoveryBytes=" + rec.bytes);
+            // IMP07 regression checks: BN offline probe, malformed WAV chunkSize guard, and pre-cancelled audio abort.
+            String bnVoice = DampyNarrationEngine.probeOfflineVoice(ctx, "bn");
+            Log.i(TAG, "OFFLINE_TTS_VOICE_BN=" + (bnVoice == null ? "NONE_INSTALLED" : bnVoice));
+            File badWav = File.createTempFile("dampy-bad-wav-", ".wav", ctx.getCacheDir());
+            try (FileOutputStream fos = new FileOutputStream(badWav)) {
+                byte[] header = new byte[48];
+                // RIFF....WAVEfmt <0xFFFFFFFF> (would previously overflow/loop on signed int chunkSize)
+                header[0]='R'; header[1]='I'; header[2]='F'; header[3]='F';
+                header[4]=40;
+                header[8]='W'; header[9]='A'; header[10]='V'; header[11]='E';
+                header[12]='f'; header[13]='m'; header[14]='t'; header[15]=' ';
+                header[16]=(byte)0xFF; header[17]=(byte)0xFF; header[18]=(byte)0xFF; header[19]=(byte)0xFF;
+                fos.write(header);
+                fos.flush();
+                assertNull("Malformed WAV with unsigned 0xFFFFFFFF chunkSize must be rejected",
+                        DampyNarrationEngine.readWavMono44100(badWav));
+            } finally {
+                //noinspection ResultOfMethodCallIgnored
+                badWav.delete();
+            }
+            File preCancelM4a = File.createTempFile("dampy-precancel-", ".m4a", ctx.getCacheDir());
+            try {
+                boolean threwCancel = false;
+                try {
+                    DampyNarrationEngine.encodeAudioTrack(ctx, DampyMp4Encoder.Spec.fromJson(payload30),
+                            null, preCancelM4a, new AtomicBoolean(true));
+                } catch (IOException expected) {
+                    threwCancel = true;
+                }
+                assertTrue("Pre-cancelled encodeAudioTrack must abort without falling back to cue bed", threwCancel);
+                assertTrue("Pre-cancelled audio file must remain empty/absent", !preCancelM4a.exists() || preCancelM4a.length() == 0);
+            } finally {
+                //noinspection ResultOfMethodCallIgnored
+                preCancelM4a.delete();
+            }
+            Log.i(TAG, "NATIVE_CANCEL_RECOVERY_PASS midCancelCleaned=true preCancelAborted=true badWavRejected=true recoveryBytes=" + rec.bytes);
         } finally {
             //noinspection ResultOfMethodCallIgnored
             out30.delete();

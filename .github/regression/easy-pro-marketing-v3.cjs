@@ -162,7 +162,32 @@ const ROOT = ORIGIN.replace(/\/$/, '');
     assert.equal(frameCheck.f916.height, 1920);
     assert.equal(frameCheck.f169.width, 1920);
     assert.equal(frameCheck.f169.height, 1080);
-    console.log('PASS Marketing V3 separation & 9:16/16:9 Canvas rendering');
+    // IMP07: Live chapter status updates on 15s/30s switch & dampy-mp4-complete persists honest narrationStatus
+    await page.click('[data-mkt-dur="15"]');
+    const ch15 = await page.textContent('#mktChapterStatus');
+    assert.match(ch15 || '', /OMITTED_SHORT_UNDER_30S/);
+    await page.click('[data-mkt-dur="30"]');
+    const ch30 = await page.textContent('#mktChapterStatus');
+    assert.doesNotMatch(ch30 || '', /OMITTED_SHORT_UNDER_30S/);
+    const mp4State = await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent('dampy-mp4-complete', {
+        detail: {
+          ok: true, width: 1080, height: 1920, durationMs: 30000, bytes: 12172319,
+          hasAudio: true, audioSource: 'ambient-cue-bed', narrationSynthesized: true,
+          sha256: '6d78fef119810e38f2e38ac9c3fcf6706cb075bb414e4cfb838745d450f6ad0f', visualShotsUsed: 3
+        }
+      }));
+      const p = window.DampyV3.state.projects[window.DampyV3.state.activeProjectId];
+      return {
+        status: p.marketing.lastRender?.narrationStatus,
+        blob: p.marketing.lastRender?.blob,
+        meta: document.getElementById('mktRenderMeta')?.textContent || ''
+      };
+    });
+    assert.equal(mp4State.status, 'ambient-only-no-narration');
+    assert.equal(mp4State.blob, null);
+    assert.match(mp4State.meta, /NOT spoken narration/);
+    console.log('PASS Marketing V3 separation, 9:16/16:9 Canvas rendering, live chapter status & honest MP4 narrationStatus');
 
     // 7. Responsive overflow check across 320/360/393/412/768/1366
     for (const vw of [320, 360, 393, 412, 768, 1366]) {

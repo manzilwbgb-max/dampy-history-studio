@@ -1,6 +1,7 @@
 package com.dampy.history;
 
 import android.content.Context;
+import android.media.AudioFormat;
 import android.media.MediaCodec;
 import android.media.MediaCodecInfo;
 import android.media.MediaCodecList;
@@ -139,12 +140,18 @@ final class DampyNarrationEngine {
         if (codecName == null) {
             throw new IllegalStateException("No audio/mp4a-latm (AAC) encoder available on this device.");
         }
+        if (cancelled != null && cancelled.get()) {
+            throw new IOException("Audio encode cancelled.");
+        }
         int totalSamples = spec.durationSec * SAMPLE_RATE;
         int[] shotStartSamples = computeShotStarts(spec.shots, totalSamples);
 
         // 1. User-supplied authorized local audio file (decoded to mono 44.1 kHz PCM).
         if (userAudioFile != null && userAudioFile.isFile() && userAudioFile.length() > 0) {
             short[] pcm = decodeLocalAudioToMonoPcm(userAudioFile, totalSamples, cancelled);
+            if (cancelled != null && cancelled.get()) {
+                throw new IOException("Audio decode cancelled.");
+            }
             if (pcm != null && pcm.length > 0) {
                 encodePcmArrayToAac(codecName, pcm, totalSamples, outputM4a, cancelled);
                 return new AudioResult(outputM4a, "user-audio", false, codecName,
@@ -155,6 +162,9 @@ final class DampyNarrationEngine {
         // 2. Offline-only Android TextToSpeech narration (only if explicitly installed offline voice exists).
         if (context != null && !"cue-bed".equalsIgnoreCase(spec.narrationMode)) {
             short[] ttsMix = trySynthesizeOfflineTts(context, spec, totalSamples, shotStartSamples, cancelled);
+            if (cancelled != null && cancelled.get()) {
+                throw new IOException("Audio narration cancelled.");
+            }
             if (ttsMix != null) {
                 encodePcmArrayToAac(codecName, ttsMix, totalSamples, outputM4a, cancelled);
                 return new AudioResult(outputM4a, "tts-offline", true, codecName,
@@ -163,6 +173,9 @@ final class DampyNarrationEngine {
         }
 
         // 3. Guaranteed streaming low-RAM documentary ambient harmonic pad + beat transition chimes.
+        if (cancelled != null && cancelled.get()) {
+            throw new IOException("Audio encode cancelled.");
+        }
         encodeAmbientCueBedToAac(codecName, spec.durationSec, shotStartSamples, outputM4a, cancelled);
         return new AudioResult(outputM4a, "ambient-cue-bed", false, codecName,
                 spec.durationSec * 1000L, "Offline ambient cue bed synthesized (no offline TTS voice pack installed on device).");
@@ -274,8 +287,8 @@ final class DampyNarrationEngine {
         }
     }
 
-    private static short[] readWavMono44100(File wav) {
-        if (!wav.isFile() || wav.length() < 44) return null;
+    static short[] readWavMono44100(File wav) {
+        if (wav == null || !wav.isFile() || wav.length() < 44) return null;
         byte[] data;
         try (FileInputStream in = new FileInputStream(wav);
              ByteArrayOutputStream out = new ByteArrayOutputStream()) {
@@ -299,9 +312,11 @@ final class DampyNarrationEngine {
         int pos = 12;
         while (pos + 8 <= data.length) {
             int chunkId = bb.getInt(pos);
-            int chunkSize = bb.getInt(pos + 4);
+            long chunkSize = bb.getInt(pos + 4) & 0xFFFFFFFFL;
             pos += 8;
-            if (chunkId == 0x20746d66 && chunkSize >= 16 && pos + chunkSize <= data.length) { // "fmt "
+            if (chunkSize > (long) (data.length - pos)) return null; // malformed/truncated chunk
+            int safeChunkSize = (int) chunkSize;
+            if (chunkId == 0x20746d66 && safeChunkSize >= 16) { // "fmt "
                 int audioFormat = bb.getShort(pos) & 0xFFFF;
                 if (audioFormat != 1) return null; // PCM only
                 channels = bb.getShort(pos + 2) & 0xFFFF;
@@ -309,10 +324,12 @@ final class DampyNarrationEngine {
                 bitsPerSample = bb.getShort(pos + 14) & 0xFFFF;
             } else if (chunkId == 0x61746164) { // "data"
                 dataOffset = pos;
-                dataLen = Math.min(Math.max(0, chunkSize), data.length - pos);
+                dataLen = safeChunkSize;
                 break;
             }
-            pos += chunkSize + (chunkSize & 1);
+            long nextPos = (long) pos + safeChunkSize + (safeChunkSize & 1);
+            if (nextPos <= pos || nextPos > data.length) break;
+            pos = (int) nextPos;
         }
         if (dataOffset < 0 || bitsPerSample != 16 || channels < 1 || srcRate < 8000) return null;
         int frameBytes = channels * 2;
@@ -349,6 +366,8 @@ final class DampyNarrationEngine {
             String mime = fmt.getString(MediaFormat.KEY_MIME);
             int srcRate = fmt.containsKey(MediaFormat.KEY_SAMPLE_RATE) ? fmt.getInteger(MediaFormat.KEY_SAMPLE_RATE) : SAMPLE_RATE;
             int srcCh = fmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT) ? fmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT) : 1;
+            int pcmEncoding = fmt.containsKey(MediaFormat.KEY_PCM_ENCODING)
+                    ? fmt.getInteger(MediaFormat.KEY_PCM_ENCODING) : AudioFormat.ENCODING_PCM_16BIT;
 
             decoder = MediaCodec.createDecoderByType(mime);
             decoder.configure(fmt, null, null, 0);
@@ -356,7 +375,8 @@ final class DampyNarrationEngine {
 
             ByteArrayOutputStream pcmBytes = new ByteArrayOutputStream();
             int maxSrcSamples = (int) (((long) maxSamples * srcRate) / SAMPLE_RATE) + srcRate;
-            int maxBytes = Math.min(20 * 1024 * 1024, maxSrcSamples * Math.max(1, srcCh) * 2);
+            int bytesPerSample = pcmBytesPerSample(pcmEncoding);
+            int maxBytes = Math.min(20 * 1024 * 1024, maxSrcSamples * Math.max(1, srcCh) * bytesPerSample);
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
             boolean inDone = false;
             boolean outDone = false;
@@ -377,7 +397,21 @@ final class DampyNarrationEngine {
                     }
                 }
                 int outIdx = decoder.dequeueOutputBuffer(info, TIMEOUT_US);
-                if (outIdx >= 0) {
+                if (outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                    MediaFormat outFmt = decoder.getOutputFormat();
+                    if (outFmt.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                        srcRate = Math.max(8000, outFmt.getInteger(MediaFormat.KEY_SAMPLE_RATE));
+                    }
+                    if (outFmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                        srcCh = Math.max(1, outFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT));
+                    }
+                    if (outFmt.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
+                        pcmEncoding = outFmt.getInteger(MediaFormat.KEY_PCM_ENCODING);
+                        bytesPerSample = pcmBytesPerSample(pcmEncoding);
+                        maxSrcSamples = (int) (((long) maxSamples * srcRate) / SAMPLE_RATE) + srcRate;
+                        maxBytes = Math.min(20 * 1024 * 1024, maxSrcSamples * srcCh * bytesPerSample);
+                    }
+                } else if (outIdx >= 0) {
                     ByteBuffer outBuf = decoder.getOutputBuffer(outIdx);
                     if (outBuf != null && info.size > 0) {
                         byte[] chunk = new byte[info.size];
@@ -391,14 +425,28 @@ final class DampyNarrationEngine {
                 }
             }
             byte[] raw = pcmBytes.toByteArray();
-            int frameBytes = Math.max(1, srcCh) * 2;
+            bytesPerSample = pcmBytesPerSample(pcmEncoding);
+            int frameBytes = Math.max(1, srcCh) * bytesPerSample;
             int frames = raw.length / frameBytes;
             ByteBuffer bb = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN);
             short[] mono = new short[frames];
             for (int i = 0; i < frames; i++) {
-                int sum = 0;
-                for (int c = 0; c < srcCh; c++) sum += bb.getShort(i * frameBytes + c * 2);
-                mono[i] = (short) (sum / Math.max(1, srcCh));
+                float sum = 0f;
+                for (int c = 0; c < srcCh; c++) {
+                    int off = i * frameBytes + c * bytesPerSample;
+                    if (pcmEncoding == AudioFormat.ENCODING_PCM_FLOAT) {
+                        float sample = Math.max(-1f, Math.min(1f, bb.getFloat(off)));
+                        sum += sample * 32767f;
+                    } else if (pcmEncoding == AudioFormat.ENCODING_PCM_8BIT) {
+                        sum += ((raw[off] & 0xFF) - 128) * 256f;
+                    } else {
+                        sum += bb.getShort(off);
+                    }
+                }
+                int mixed = Math.round(sum / Math.max(1, srcCh));
+                if (mixed > 32767) mixed = 32767;
+                else if (mixed < -32768) mixed = -32768;
+                mono[i] = (short) mixed;
             }
             return resampleLinear(mono, srcRate, SAMPLE_RATE);
         } catch (Exception e) {
@@ -411,6 +459,12 @@ final class DampyNarrationEngine {
             }
             extractor.release();
         }
+    }
+
+    private static int pcmBytesPerSample(int pcmEncoding) {
+        if (pcmEncoding == AudioFormat.ENCODING_PCM_FLOAT) return 4;
+        if (pcmEncoding == AudioFormat.ENCODING_PCM_8BIT) return 1;
+        return 2;
     }
 
     private static short[] resampleLinear(short[] src, int srcRate, int dstRate) {
