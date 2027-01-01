@@ -57,8 +57,8 @@ async function makeFixtures(page) {
     });
     await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
     const cacheNames = await page.evaluate(async () => caches.keys());
-    assert(cacheNames.includes('dampy-history-shell-v15-imp06-chapters-tts'), 'Expected v15-imp06-chapters-tts cache');
-    console.log('PASS SW v15-imp06-chapters-tts active');
+    assert(cacheNames.includes('dampy-history-shell-v16-imp07-audio-ui'), 'Expected v16-imp07-audio-ui cache');
+    console.log('PASS SW v16-imp07-audio-ui active');
 
     await context.setOffline(true);
     await page.goto(root + '/?source=pwa');

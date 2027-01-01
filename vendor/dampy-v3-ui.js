@@ -862,6 +862,7 @@
               <textarea id="mktYtDesc" class="d3-textarea" rows="2"></textarea>
               <label class="d3-label" for="mktYtTags">Hashtags (space separated)</label>
               <input id="mktYtTags" type="text" class="d3-input" autocomplete="off" />
+              <div id="mktChapterStatus" class="d3-card-muted d3-mono" style="font-size:12px;white-space:pre-line;" role="status" aria-live="polite"></div>
               <div id="mktSeoWarnings" class="d3-muted" role="status" aria-live="polite"></div>
             </div>
 
@@ -918,7 +919,9 @@
       badge.className = 'd3-status-chip d3-badge-pass';
       if (mp4Btn) mp4Btn.hidden = false;
       if (mp4Status) {
-        mp4Status.textContent = `Native Android MediaCodec ready (1080×1920, ${caps.aac ? 'AAC audio' : 'video only'}, offline TTS: ${caps.offlineTtsAvailable ? 'available' : 'not installed — cue-bed fallback'}). Low-RAM devices auto-fallback to 720×1280.`;
+        const enTxt = caps.offlineTtsAvailable ? 'installed' : 'none';
+        const bnTxt = caps.offlineTtsAvailableBn ? 'installed' : 'none';
+        mp4Status.textContent = `Native Android MediaCodec ready (1080×1920, ${caps.aac ? 'AAC audio' : 'video only'}, offline TTS EN: ${enTxt} · BN: ${bnTxt}; ambient cue bed is NOT spoken narration). Low-RAM devices auto-fallback to 720×1280.`;
       }
     } else {
       badge.textContent = enc.label;
@@ -981,6 +984,7 @@
         $('mktHookEditor').value = p.marketing.hooks[dur] || '';
         markStale();
         renderShotList();
+        updateSeoValidationInPlace();
         drawMarketingCanvas();
       });
     });
@@ -1070,11 +1074,39 @@
       if (d.ok) {
         if (prog) { prog.hidden = false; prog.value = 100; }
         if (errBox) errBox.hidden = true;
-        const audioLabel = d.hasAudio ? `audio=${d.audioSource || 'aac'}` : 'silent';
+        const p = ensureActiveProject();
+        const audioSource = d.hasAudio ? (d.audioSource || 'none') : 'none';
+        const narrationSynthesized = Boolean(d.narrationSynthesized);
+        const narrationStatus = M().classifyNarrationStatus
+          ? M().classifyNarrationStatus(audioSource, narrationSynthesized)
+          : (d.narrationStatus || 'none');
+        if (p && p.marketing) {
+          p.marketing.lastRender = {
+            blob: null,
+            ext: 'mp4',
+            mimeType: 'video/mp4',
+            isMp4: true,
+            nativeExport: true,
+            width: d.width,
+            height: d.height,
+            durationMs: d.durationMs,
+            bytes: d.bytes,
+            sha256: d.sha256 || '',
+            audioSource,
+            narrationSynthesized,
+            narrationStatus,
+            lowRamFallback: Boolean(d.lowRamFallback),
+            fallbackReason: d.fallbackReason || null,
+            visualShotsUsed: d.visualShotsUsed || 0
+          };
+        }
+        const audioLabel = d.hasAudio
+          ? `narrationStatus=${narrationStatus}${narrationStatus === 'ambient-only-no-narration' ? ' (NOT spoken narration)' : ''}`
+          : 'silent (narrationStatus=none)';
         const fallbackNote = d.lowRamFallback ? ` · 720p low-RAM fallback (${d.fallbackReason || 'auto'})` : '';
         if (lbl) lbl.textContent = `State: READY (TESTED · Native ${d.width}×${d.height} H.264${d.hasAudio ? ' + AAC' : ''})`;
         if (meta) meta.textContent = `${d.width}×${d.height} · ${Math.round((d.durationMs || 0) / 1000)}s · ${d.bytes} B · ${audioLabel} · visuals=${d.visualShotsUsed || 0}${fallbackNote} · sha256=${String(d.sha256 || '').slice(0, 12)}…`;
-        toast(`Native MP4 ready (${d.width}×${d.height}, ${d.bytes} B) — choose save location.`);
+        toast(`Native MP4 ready (${d.width}×${d.height}, ${d.bytes} B, ${narrationStatus}) — choose save location.`);
       } else {
         if (lbl) lbl.textContent = d.cancelled ? 'State: IDLE (Cancelled)' : 'State: ERROR (NATIVE_MP4)';
         if (errBox) { errBox.textContent = d.error || 'Native MP4 encode failed.'; errBox.hidden = false; }
@@ -1139,6 +1171,17 @@
     if (warn) {
       warn.textContent = [...res.errors, ...res.warnings, res.proposalLabel].filter(Boolean).join(' · ');
       warn.style.color = res.errors.length ? '#B42318' : '#465B55';
+    }
+    const chBox = $('mktChapterStatus');
+    if (chBox && M().evaluateYouTubeChapters) {
+      const ch = M().evaluateYouTubeChapters(p.marketing);
+      if (ch.valid) {
+        chBox.textContent = `Public YouTube Chapters (${ch.chapters.length} valid, >=10s each incl. final; separate from ${ch.shotTimings.length} shot timings):\n${ch.publicChaptersText}`;
+        chBox.style.color = '#0B6B43';
+      } else {
+        chBox.textContent = `Public YouTube Chapters: omitted — ${ch.reason} (${ch.shotTimings.length} internal shot timings kept separate; never emitted as public chapters).`;
+        chBox.style.color = '#465B55';
+      }
     }
   }
 
